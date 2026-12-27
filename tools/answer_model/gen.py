@@ -32,7 +32,8 @@ def shard(job):
             im, sc = pg.features(g)
             X.append(np.round(im * 255).astype(np.uint8)), S.append(sc.astype(np.float32)), Y.append(y)
     p = np.random.default_rng(seed).permutation(len(Y))
-    np.save(out + '_x.npy', np.stack(X)[p]), np.save(out + '_s.npy', np.stack(S)[p]), np.save(out + '_y.npy', np.array(Y, np.int64)[p])
+    # 그림은 거의 빈칸이라 압축해 둔다 (압축하지 않으면 파일 하나가 400 MB)
+    np.savez_compressed(out + '.npz', x=np.stack(X)[p], s=np.stack(S)[p], y=np.array(Y, np.int64)[p])
     return len(Y)
 
 

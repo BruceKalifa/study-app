@@ -3,10 +3,13 @@ import 'package:flutter/material.dart';
 import '../app/app_state.dart';
 import '../app/book_shelf.dart';
 import '../app/goals.dart';
+import '../app/layout.dart';
+import '../app/school_look.dart';
 import '../app/theme.dart';
 import '../core/problem.dart';
 import '../core/subject_book.dart';
-import '../widgets/logo.dart';
+import '../widgets/billing_parts.dart' show SoftFields;
+import '../widgets/common.dart';
 import '../widgets/track_picker.dart';
 import 'workbook_store_screen.dart' show WorkbookCatalog;
 
@@ -77,155 +80,158 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     if (widget.editing && Navigator.of(context).canPop()) Navigator.of(context).pop();
   }
 
+  static const _titles = ['이름과 학교', '목표', '교재 고르기'];
+  static const _notes = [
+    '학교와 과정에 맞는 교재가 보여요.',
+    '여러 개 골라도 돼요. 목표에 맞춰 D-day와 오늘의 세트를 짜요.',
+    '고른 교재가 "내 교재"에 담기고, 그 문제로 오늘의 세트가 만들어져요. 나중에 더 담을 수 있어요.',
+  ];
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    const titles = ['반가워요!', '목표가 무엇인가요?', '풀 교재를 골라요'];
-    const subs = [
-      '학교와 과정에 맞는 교재를 보여 드릴게요.',
-      '고른 과정에 맞는 목표예요. 여러 개 골라도 돼요. 목표에 맞춰 D-day와 오늘의 세트를 짜 드려요.',
-      '학교별 수업 교재와 인적성 교재가 있어요. 고른 교재가 "내 교재"에 담기고, 내 교재의 문제로 오늘의 세트가 만들어져요. 나중에 언제든 더 담을 수 있어요.',
-    ];
+    final l = AppLayout.of(context);
+    // 가로로 넓은 화면은 왼쪽에 제목과 단추, 오른쪽에 고를 것. 위아래로 쌓으면 접은 폴드 가로에서 칸이 안 보인다.
+    final split = l.wide || l.short;
     final last = _step == 2;
     // 과목 책은 문제집 여러 개가 들어 있어도 한 권으로 센다
     final picked = groupBooks([for (final id in _workbooks) app.bank.workbook(id) ?? app.lockedWorkbook(id) ?? Workbook(id: id, title: id, course: '')]);
     final n = picked.length;
-    return Scaffold(
+
+    final head = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      Text('${_step + 1} / 3', style: AppText.note),
+      const SizedBox(height: 4),
+      PageTitle(_titles[_step], note: _notes[_step]),
+    ]);
+    final chosen = Text(
+      n == 0 ? '아직 고른 교재가 없어요' : '내 교재 $n권: ${[for (final g in picked) g.title].join(', ')}',
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: AppText.note,
+    );
+    final back = TextButton(onPressed: () => setState(() => _step--), child: const Text('이전'));
+    final next = FilledButton(
+      key: Key(last ? 'onb-start' : 'onb-next'),
+      onPressed: _grades.isEmpty || (_step == 1 && _goals.isEmpty)
+          ? null // 학교·과정, 목표를 하나 이상 골라야 넘어간다
+          : (last
+              ? () => _finish(app)
+              : () => setState(() {
+                    _step++;
+                    if (_step == 1) _syncGoals();
+                  })),
+      child: Text(last
+          ? (widget.editing
+              ? '저장하기'
+              : n == 0
+                  ? '나중에 고르고 시작하기'
+                  : '$n권 담고 시작하기')
+          : '다음'),
+    );
+    final body = KeyedSubtree(key: ValueKey(_step), child: _body(app));
+
+    // 줄이 너무 길어지지 않게 가운데 한 단으로 (아래 줄은 화면 끝까지)
+    Widget column(Widget child) =>
+        Align(
+            alignment: Alignment.topCenter,
+            heightFactor: 1,
+            child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 696), child: child));
+
+    return SchoolLookPreview(
+        grades: _grades,
+        child: SoftFields(
+        child: Scaffold(
       backgroundColor: AppColors.paper,
-      appBar: widget.editing ? AppBar(title: const Text('학습 설정')) : null,
+      appBar: widget.editing ? AppBar(title: const Text('학습 설정'), toolbarHeight: l.short ? 48 : null) : null,
       body: SafeArea(
-        child: Center(
+        child: Align(
+          alignment: Alignment.topCenter,
           child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: last ? 1100 : 820),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(28, 28, 28, 24),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Row(children: [
-                  if (!widget.editing) const LogoWord(height: 46),
-                  const Spacer(),
-                  for (var i = 0; i < 3; i++)
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 220),
-                      width: i == _step ? 28 : 10,
-                      height: 10,
-                      margin: const EdgeInsets.only(left: 6),
-                      decoration: BoxDecoration(
-                        color: i <= _step ? AppColors.accent : AppColors.lineStrong,
-                        borderRadius: BorderRadius.circular(5),
+            constraints: BoxConstraints(maxWidth: split ? 1240 : double.infinity),
+            child: split
+                ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    SizedBox(
+                      width: l.short ? 300 : 400,
+                      child: SingleChildScrollView(
+                        padding: EdgeInsets.fromLTRB(l.gutter, l.top, 0, 20),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          head,
+                          if (last) ...[const SizedBox(height: 16), chosen],
+                          SizedBox(height: l.short ? 16 : 32),
+                          Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                            next,
+                            if (_step > 0) back,
+                          ]),
+                        ]),
                       ),
                     ),
-                ]),
-                const SizedBox(height: 30),
-                Text(titles[_step], style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800, letterSpacing: -1.4)),
-                const SizedBox(height: 8),
-                Text(subs[_step], style: const TextStyle(fontSize: 16, color: AppColors.inkSoft, height: 1.5)),
-                const SizedBox(height: 22),
-                Expanded(
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 220),
-                    layoutBuilder: (current, previous) => Stack(
-                      alignment: Alignment.topLeft,
-                      children: [...previous, if (current != null) current],
-                    ),
-                    child: KeyedSubtree(
-                      key: ValueKey(_step),
-                      child: SingleChildScrollView(child: SizedBox(width: double.infinity, child: _body(app))),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Row(children: [
-                  if (_step > 0)
-                    OutlinedButton(
-                      onPressed: () => setState(() => _step--),
-                      style: OutlinedButton.styleFrom(minimumSize: const Size(120, 56)),
-                      child: const Text('이전'),
-                    ),
-                  if (last) ...[
-                    const SizedBox(width: 16),
                     Expanded(
-                      child: Text(
-                        n == 0 ? '아직 고른 교재가 없어요' : '내 교재 $n권: ${[for (final g in picked) g.title].join(', ')}',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.inkSoft),
+                      child: SingleChildScrollView(
+                        padding: EdgeInsets.fromLTRB(l.short ? 40 : 72, l.top, l.gutter, 24),
+                        child: body,
                       ),
                     ),
-                  ] else
-                    const Spacer(),
-                  const SizedBox(width: 12),
-                  FilledButton.icon(
-                    key: Key(last ? 'onb-start' : 'onb-next'),
-                    onPressed: _grades.isEmpty || (_step == 1 && _goals.isEmpty)
-                        ? null // 학교·과정, 목표를 하나 이상 골라야 넘어간다
-                        : (last
-                            ? () => _finish(app)
-                            : () => setState(() {
-                                  _step++;
-                                  if (_step == 1) _syncGoals();
-                                })),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(220, 58),
-                      backgroundColor: last ? AppColors.accent : AppColors.ink,
+                  ])
+                : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Expanded(
+                      child: SingleChildScrollView(
+                        padding: EdgeInsets.fromLTRB(l.gutter, l.top, l.gutter, 24),
+                        child: column(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          head,
+                          const SizedBox(height: 28),
+                          body,
+                        ])),
+                      ),
                     ),
-                    icon: Icon(last ? Icons.rocket_launch_rounded : Icons.arrow_forward_rounded),
-                    label: Text(last
-                        ? (widget.editing
-                            ? '저장하기'
-                            : n == 0
-                                ? '나중에 고르고 시작하기'
-                                : '$n권 담고 시작하기')
-                        : '다음'),
-                  ),
-                ]),
-              ]),
-            ),
+                    const Divider(),
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(l.gutter, 12, l.gutter, 12),
+                      child: column(Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        if (last) ...[chosen, const SizedBox(height: 10)],
+                        Row(children: [
+                          if (_step > 0) back,
+                          const Spacer(),
+                          next,
+                        ]),
+                      ])),
+                    ),
+                  ]),
           ),
         ),
       ),
-    );
+    )));
   }
 
   Widget _body(AppState app) {
     switch (_step) {
       case 0:
-        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const _Label('이름'),
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           TextField(
             key: const Key('onb-name'),
             controller: _name,
-            decoration: const InputDecoration(hintText: '이름 또는 닉네임'),
+            decoration: const InputDecoration(labelText: '이름', hintText: '이름 또는 닉네임'),
           ),
-          const SizedBox(height: 26),
-          const _Label('학교·과정'),
-          const Padding(
-            padding: EdgeInsets.only(bottom: 10),
-            child: Text('여러 개 골라도 돼요. 대학생이면 학교를 골라 주세요',
-                style: TextStyle(fontSize: 13.5, color: AppColors.inkMuted, fontWeight: FontWeight.w600)),
-          ),
-          TrackPicker(grades: _grades, big: true, onChanged: () => setState(() {})),
+          const SizedBox(height: 24),
+          const SectionHeader('학교·과정', subtitle: '여러 개 골라도 돼요. 대학생이면 학교를 골라 주세요'),
+          TrackPicker(grades: _grades, onChanged: () => setState(() {})),
         ]);
       case 1:
         final sections = goalSections(_grades);
-        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          for (final (grade, options) in sections) ...[
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          for (final (i, (grade, options)) in sections.indexed) ...[
+            if (i > 0) const SizedBox(height: 28),
             // 과정을 둘 이상 골랐을 때만 과정 이름으로 나눠 보여 준다
-            if (sections.length > 1) _Label(grade),
+            if (sections.length > 1) SectionHeader(grade),
             for (final o in options)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: _GoalCard(
-                  key: Key('goal-${o.label}'),
-                  title: o.label,
-                  desc: o.desc,
-                  icon: o.icon,
-                  selected: _goals.contains(o.label),
-                  onTap: () => setState(() {
-                    if (!_goals.remove(o.label)) _goals.add(o.label);
-                  }),
-                ),
+              PickRow(
+                key: Key('goal-${o.label}'),
+                label: o.label,
+                note: o.desc,
+                selected: _goals.contains(o.label),
+                onTap: () => setState(() {
+                  if (!_goals.remove(o.label)) _goals.add(o.label);
+                }),
               ),
-            const SizedBox(height: 6),
           ],
         ]);
       default:
@@ -242,59 +248,5 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           }),
         );
     }
-  }
-}
-
-class _Label extends StatelessWidget {
-  const _Label(this.text, {this.color = AppColors.inkSoft});
-  final String text;
-  final Color color;
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Text(text, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: color)),
-      );
-}
-
-class _GoalCard extends StatelessWidget {
-  const _GoalCard(
-      {super.key, required this.title, required this.desc, required this.icon, required this.selected, required this.onTap});
-  final String title, desc;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected ? AppColors.ink : AppColors.surface,
-      borderRadius: BorderRadius.circular(20),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: selected ? AppColors.ink : AppColors.line),
-          ),
-          child: Row(children: [
-            Icon(icon, size: 30, color: selected ? AppColors.accent : AppColors.inkSoft),
-            const SizedBox(width: 18),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title,
-                    style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: selected ? Colors.white : AppColors.ink)),
-                const SizedBox(height: 4),
-                Text(desc,
-                    style: TextStyle(
-                        fontSize: 14.5, color: selected ? Colors.white.withValues(alpha: 0.75) : AppColors.inkSoft)),
-              ]),
-            ),
-            if (selected) const Icon(Icons.check_circle_rounded, color: AppColors.accent),
-          ]),
-        ),
-      ),
-    );
   }
 }

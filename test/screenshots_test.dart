@@ -461,7 +461,7 @@ void main() {
     }
 
     // 2..11 tabs
-    const tabs = ['내 교재', '오답노트', '학습관리', '커뮤니티', '설정'];
+    const tabs = ['내 교재', '오답', '학습 관리', '커뮤니티', '설정'];
     for (var i = 0; i < tabs.length; i++) {
       final target = tabs[i] == '설정' ? find.byTooltip(app.profile.name) : find.text(tabs[i]).first;
       await tester.ensureVisible(target);
@@ -470,14 +470,14 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
-      if (tabs[i] == '커뮤니티' || tabs[i] == '학습관리') {
+      if (tabs[i] == '커뮤니티' || tabs[i] == '학습 관리') {
         for (var k = 0; k < 4; k++) {
           await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 700)));
           await tester.pump(const Duration(milliseconds: 100));
         }
       }
       await _shot(tester, '${(i + 2).toString().padLeft(2, '0')}_${['shelf', 'wrongnote', 'planner', 'community', 'settings'][i]}');
-      if (tabs[i] == '학습관리') {
+      if (tabs[i] == '학습 관리') {
         await tester.tap(find.text('분석'));
         await tester.pump(const Duration(milliseconds: 500));
         await _shot(tester, '04b_planner_stats');
@@ -770,7 +770,7 @@ void main() {
       await tester.tap(find.byKey(const Key('more-설정')));
       await tester.pump(const Duration(milliseconds: 700));
       await _shot(tester, '${name}_settings');
-      await tester.tap(find.byIcon(Icons.collections_bookmark_outlined));
+      await tester.tap(find.descendant(of: find.byKey(const Key('phone-nav')), matching: find.text('내 교재')));
       await tester.pump(const Duration(milliseconds: 700));
       await _shot(tester, '${name}_shelf');
     }

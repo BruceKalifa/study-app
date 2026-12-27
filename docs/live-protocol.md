@@ -20,7 +20,7 @@
 |---|---|---|
 | `hello` | `token`(로그인 토큰), `device` | 접속 직후 1회. 누구인지는 서버가 토큰으로 정한다. 10초 안에 보내지 않거나 토큰이 틀리면 4401 로 끊는다 |
 | `page` | `problemId`, `title`, `stem`(LaTeX 포함 원문), `choices`(배열 또는 null), `pageHeight` | 학생이 문제를 열거나 바꿈. 서버는 그 학생의 필기 상태를 비운다 |
-| `stroke_begin` | `id`(문자열), `tool`(`pen`/`highlighter`), `color`(`#RRGGBB`), `width`(논리 좌표 기준 굵기), `points`(배열) | 획 시작 |
+| `stroke_begin` | `id`(문자열), `tool`(`pen`/`highlighter`), `pen`(펜 종류, 없으면 만년필), `color`(`#RRGGBB`), `width`(논리 좌표 기준 굵기), `points`(배열) | 획 시작 |
 | `stroke_points` | `id`, `points` | 획 진행 중 추가 점 (약 50ms 마다 묶어서) |
 | `stroke_end` | `id` | 획 끝 |
 | `erase` | `ids`(문자열 배열) | 획 삭제(지우개, 실행취소) |

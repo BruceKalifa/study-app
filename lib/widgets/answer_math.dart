@@ -67,6 +67,9 @@ String _term(String s) {
 String? _bare(String s) =>
     s.length > 2 && s[0] == '(' && _match(s, 0) == s.length - 1 ? _expr(s.substring(1, s.length - 1)) : null;
 
+/// 함수 이름은 곧은 글자로 (ln, sin …).
+final RegExp _fnName = RegExp(r'(arcsin|arccos|arctan|sinh|cosh|tanh|sin|cos|tan|log|ln|exp)(?![a-z])');
+
 /// [i] 에서 시작하는 인수 하나 (수 · 글자 · 괄호 묶음 · 루트, 뒤에 붙은 지수까지)와 그다음 자리.
 (String, int) _factor(String s, int i) {
   var j = i;
@@ -76,6 +79,9 @@ String? _bare(String s) =>
     if (i + 1 >= s.length) return (r'\sqrt{\ }', i + 1);
     final (inner, next) = _factor(s, i + 1);
     return ('\\sqrt{${_bare(s.substring(i + 1, next)) ?? inner}}', next);
+  } else if (_fnName.matchAsPrefix(s, i) case final m?) {
+    t = '\\${m[1]} ';
+    j = m.end;
   } else if (RegExp(r'[0-9.]').hasMatch(c)) {
     while (j < s.length && RegExp(r'[0-9.]').hasMatch(s[j])) {
       j++;

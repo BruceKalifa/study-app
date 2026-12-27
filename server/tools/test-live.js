@@ -157,6 +157,15 @@ async function main() {
   student.sendJ({ type: 'stroke_end', id: 'h1' });
   await waitFor(teacher, (m) => m.type === 'stroke_end' && m.id === 'h1');
 
+  for (const [id, pen, want] of [['p1', 'brush', 'brush'], ['p2', 'crayon', undefined]]) {
+    student.sendJ({ type: 'stroke_begin', id, tool: 'pen', pen, color: '#112233', width: 3, points: pts1 });
+    const m = await waitFor(teacher, (x) => x.type === 'stroke_begin' && x.id === id);
+    ok(m && m.pen === want, `펜 종류 중계: ${pen} → ${want || '뺀다'}`);
+    student.sendJ({ type: 'erase', ids: [id] });
+    await waitFor(teacher, (x) => x.type === 'erase' && x.ids[0] === id);
+  }
+  ok(sb && !('pen' in sb), '펜이 없는 예전 획에는 붙이지 않는다');
+
   console.log('4) 잘못된 입력 / ping');
   student.send('{이건 JSON 이 아님');
   const bad = await waitFor(student, (m) => m.type === 'error');

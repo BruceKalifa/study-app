@@ -614,6 +614,12 @@ class AccountApi {
 
   Future<void> resolve(String id) => _req('POST', '/api/questions/${Uri.encodeComponent(id)}/resolve', body: const {});
 
+  // ── 버그·불편 신고 (docs/feedback-api.md) ──
+  Future<Map<String, dynamic>> sendFeedback(Map<String, Object?> report) =>
+      _req('POST', '/api/feedback', body: report, timeout: const Duration(seconds: 60));
+  Future<List<Map<String, dynamic>>> myFeedback() async => _lm((await _req('GET', '/api/feedback'))['reports']);
+  Future<void> sendErrors(Map<String, Object?> body) => _req('POST', '/api/feedback/errors', body: body);
+
   // ── 교재 창고 (선생님이 올린 .pulinote) ──
 
   /// 내가 받을 수 있는 교재들 (학생: 연결된 선생님이 올린 것, 선생님: 내가 올린 것).

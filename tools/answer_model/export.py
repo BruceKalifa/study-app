@@ -49,7 +49,9 @@ if a.parity:
                 p = net(torch.tensor(im, dtype=torch.float32)[None], torch.tensor(sc, dtype=torch.float32)[None]).softmax(1)[0].numpy()
             cases.append({'answer': text, 'group': list(g), 'inkSum': [round(float(v), 4) for v in im.sum((1, 2))],
                           'numbers': [round(float(v), 5) for v in sc], 'top': LABELS[int(p.argmax())], 'probs': [round(float(v), 5) for v in p]})
+    flat = lambda st: [[round(float(v), 1) for q in s for v in q] for s in st]
     json.dump({'about': 'tools/answer_model/export.py 가 만든다. 획은 손으로 정한 것.',
-               'answers': [{'text': t, 'strokes': [[round(float(v), 1) for q in s for v in q] for s in st]} for t, st in shapes.ANSWERS], 'groups': cases},
+               'answers': [{'text': t, 'strokes': flat(st)} for t, st in shapes.ANSWERS],
+               'more': [{'text': t, 'symbols': k, 'strokes': flat(st)} for t, k, st in shapes.MORE], 'groups': cases},
               open(a.parity, 'w', encoding='utf8', newline='\n'), ensure_ascii=False, separators=(',', ':'))
     print('parity groups', len(cases))

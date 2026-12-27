@@ -1,18 +1,21 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app/app_state.dart';
+import '../app/layout.dart';
+import '../app/records.dart' show Attempt;
 import '../app/theme.dart';
 import '../core/problem.dart' show stageLabel;
 import '../services/account_api.dart';
 import '../widgets/common.dart';
 import '../widgets/logo.dart';
-import '../widgets/math_text.dart';
 import '../widgets/problem_brief.dart';
 import '../widgets/update_dialog.dart' show UpdateTile;
-import 'community_screen.dart' show CommunityScreen;
+import 'community_screen.dart' show CommunityScreen, plainLine;
+import 'feedback_screen.dart';
 import 'library_screen.dart' show CourseBrowser;
 import 'questions_screen.dart';
 
@@ -27,13 +30,8 @@ class TeacherShell extends StatefulWidget {
 class _TeacherShellState extends State<TeacherShell> {
   int _tab = 0;
 
-  static const _tabs = [
-    (Icons.groups_outlined, Icons.groups_rounded, '학생'),
-    (Icons.forum_outlined, Icons.forum_rounded, '질문함'),
-    (Icons.menu_book_outlined, Icons.menu_book_rounded, '문제 보기'),
-    (Icons.diversity_3_outlined, Icons.diversity_3_rounded, '커뮤니티'),
-    (Icons.settings_outlined, Icons.settings_rounded, '설정'),
-  ];
+  static const _tabs = ['학생', '질문함', '문제 보기', '커뮤니티', '설정'];
+  static const _settings = 4;
 
   Widget _page() => switch (_tab) {
         0 => const TeacherStudentsScreen(),
@@ -43,122 +41,160 @@ class _TeacherShellState extends State<TeacherShell> {
         _ => const TeacherSettingsScreen(),
       };
 
+  void _go(int i) => setState(() => _tab = i);
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final open = app.openQuestions;
-    final wide = MediaQuery.sizeOf(context).width >= 760;
+    final layout = AppLayout.of(context);
     final body = AnimatedSwitcher(
       duration: const Duration(milliseconds: 200),
       child: KeyedSubtree(key: ValueKey(_tab), child: _page()),
     );
-    if (!wide) {
+    _MenuItem item(int i, {bool center = false}) => _MenuItem(
+          key: Key('t-tab-$i'),
+          label: _tabs[i],
+          count: i == 1 ? app.openQuestions : 0,
+          selected: _tab == i,
+          center: center,
+          onTap: () => _go(i),
+        );
+    if (!layout.sideMenu) {
       return Scaffold(
-        body: SafeArea(child: body),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _tab,
-          onDestinationSelected: (i) => setState(() => _tab = i),
-          destinations: [
-            for (final (icon, active, label) in _tabs)
-              NavigationDestination(icon: Icon(icon), selectedIcon: Icon(active), label: label),
-          ],
+        body: SafeArea(bottom: false, child: body),
+        bottomNavigationBar: SafeArea(
+          top: false,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Divider(),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(children: [
+                for (var i = 0; i < _tabs.length; i++)
+                  Expanded(flex: 3 + _tabs[i].length, child: item(i, center: true)),
+              ]),
+            ),
+          ]),
         ),
       );
     }
+    final short = layout.short;
     return Scaffold(
-      body: Row(children: [
-        Container(
-          width: 96,
-          color: AppColors.rail,
-          child: SafeArea(
-            right: false,
-            child: Column(children: [
-              const SizedBox(height: 18),
-              const LogoMark(height: 52),
-              const SizedBox(height: 8),
-              const Text('선생님', style: TextStyle(color: Colors.white60, fontWeight: FontWeight.w700, fontSize: 11.5)),
-              const SizedBox(height: 18),
-              for (var i = 0; i < _tabs.length; i++)
-                _RailButton(
-                  key: Key('t-tab-$i'),
-                  icon: _tab == i ? _tabs[i].$2 : _tabs[i].$1,
-                  label: _tabs[i].$3,
-                  selected: _tab == i,
-                  badge: i == 1 && open > 0 ? '$open' : null,
-                  onTap: () => setState(() => _tab = i),
-                ),
-              const Spacer(),
-              Tooltip(
-                message: app.profile.name,
-                child: CircleAvatar(
-                  radius: 21,
-                  backgroundColor: AppColors.correct,
-                  child: Text(app.profile.initial,
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 17)),
-                ),
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SizedBox(
+            width: 132,
+            child: SafeArea(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(24, short ? 14 : 28, 0, short ? 8 : 24),
+                child: Align(
+                    alignment: Alignment.centerLeft, child: LogoWord(height: short ? 22 : 28)),
               ),
-              const SizedBox(height: 18),
-            ]),
+              // 화면이 낮으면 메뉴만 밀리고 설정은 늘 아래에 남는다
+              Expanded(
+                child: ListView(padding: EdgeInsets.zero, children: [
+                  for (var i = 0; i < _settings; i++) item(i),
+                ]),
+              ),
+              item(_settings),
+              if (!short)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 0, 12, 0),
+                  child: Text(app.profile.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.note),
+                ),
+              SizedBox(height: short ? 6 : 24),
+            ])),
           ),
-        ),
-        Expanded(child: SafeArea(left: false, child: body)),
-      ]),
+          const VerticalDivider(),
+          Expanded(child: SafeArea(bottom: false, child: body)),
+        ]),
+      ),
     );
   }
 }
 
-class _RailButton extends StatelessWidget {
-  const _RailButton(
-      {super.key, required this.icon, required this.label, required this.selected, required this.onTap, this.badge});
-  final IconData icon;
+/// 글자 메뉴 한 칸. 고른 것만 먹색.
+class _MenuItem extends StatelessWidget {
+  const _MenuItem(
+      {super.key,
+      required this.label,
+      required this.selected,
+      required this.onTap,
+      this.count = 0,
+      this.center = false});
   final String label;
   final bool selected;
   final VoidCallback onTap;
-  final String? badge;
+
+  /// 답을 기다리는 질문 수.
+  final int count;
+  final bool center;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: SizedBox(
-          width: 80,
-          child: Column(children: [
-            Stack(clipBehavior: Clip.none, children: [
-              Container(
-                width: 56,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: selected ? AppColors.highlight : Colors.transparent,
-                  borderRadius: BorderRadius.circular(17),
+    final shape = BorderRadius.circular(AppTheme.radiusSmall);
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Padding(
+        padding:
+            center ? const EdgeInsets.symmetric(vertical: 5) : const EdgeInsets.symmetric(horizontal: 12, vertical: 1),
+        child: Material(
+          color: selected && !center ? AppColors.paperDeep : AppColors.paper,
+          borderRadius: shape,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: shape,
+            child: Container(
+              height: center ? 46 : 44,
+              padding: center ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: 12),
+              alignment: center ? Alignment.center : Alignment.centerLeft,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Flexible(
+                  child: Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.row.copyWith(
+                          fontSize: center ? 14 : 15.5,
+                          fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                          color: selected ? AppColors.ink : AppColors.inkMuted)),
                 ),
-                child: Icon(icon, color: selected ? AppColors.ink : Colors.white60, size: 23),
-              ),
-              if (badge != null)
-                Positioned(
-                  right: 4,
-                  top: -2,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                    decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(10)),
-                    child: Text(badge!, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+                if (count > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 5),
+                    child: Text('$count',
+                        style: AppText.note.copyWith(color: AppColors.accent, fontWeight: FontWeight.w600)),
                   ),
-                ),
-            ]),
-            const SizedBox(height: 4),
-            Text(label,
-                style: TextStyle(
-                    color: selected ? Colors.white : Colors.white60,
-                    fontSize: 12,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600)),
-          ]),
+              ]),
+            ),
+          ),
         ),
       ),
     );
   }
 }
+
+/// 표의 숫자 칸 하나 (오른쪽 맞춤). 머리줄과 줄이 같은 너비를 쓴다.
+class _Cell extends StatelessWidget {
+  const _Cell(this.text, this.width, {this.head = false});
+  final String text;
+  final double width;
+  final bool head;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: width,
+        child: Text(text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.right,
+            style: head ? AppText.note : AppText.row.copyWith(fontSize: 15, color: AppColors.inkSoft)),
+      );
+}
+
+String _acc(int solved, double v) => solved == 0 ? '–' : pct(v);
 
 String _ago(int? ms) {
   if (ms == null || ms == 0) return '아직 기록 없음';
@@ -239,85 +275,85 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+    AppScope.of(context);
+    final layout = AppLayout.of(context);
     final list = _list;
     final shown = list == null
         ? <StudentSummary>[]
-        : [for (final s in list) if (_q.isEmpty || s.name.contains(_q)) s];
+        : [
+            for (final s in list)
+              if (_q.isEmpty || s.name.contains(_q)) s
+          ];
     final today = list?.fold<int>(0, (n, s) => n + s.today.solved) ?? 0;
     final active = list?.where((s) => s.today.solved > 0).length ?? 0;
 
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
-        padding: EdgeInsets.fromLTRB(MediaQuery.of(context).size.width < 600 ? 16 : 32, 28, MediaQuery.of(context).size.width < 600 ? 16 : 32, 40),
+        padding: EdgeInsets.fromLTRB(layout.gutter, layout.top, layout.gutter, 40),
         children: [
-          LayoutBuilder(builder: (context, hb) {
-            // 폰처럼 좁으면 제목이 한 글자씩 세로로 쪼개지지 않게 검색칸을 제목 아래로 내린다.
-            final narrow = hb.maxWidth < 560;
-            final title = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${app.profile.name} 선생님의 학생',
-                  style: TextStyle(fontSize: narrow ? 24 : 30, fontWeight: FontWeight.w800, letterSpacing: -1.2)),
-              const SizedBox(height: 4),
-              Text(
-                list == null ? '불러오는 중…' : '학생 ${list.length}명 · 오늘 공부한 학생 $active명 · 오늘 푼 문제 $today개',
-                style: const TextStyle(fontSize: 15, color: AppColors.inkSoft, fontWeight: FontWeight.w600),
-              ),
-            ]);
+          LayoutBuilder(builder: (context, box) {
             final search = TextField(
-              decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: '학생 이름'),
+              decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: '학생 이름', isDense: true),
               onChanged: (v) => setState(() => _q = v.trim()),
             );
-            final refresh = IconButton(key: const Key('t-refresh'), tooltip: '새로고침', onPressed: _load, icon: const Icon(Icons.refresh_rounded));
-            if (narrow) {
-              return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                title,
-                const SizedBox(height: 14),
-                Row(children: [Expanded(child: search), const SizedBox(width: 8), refresh]),
-              ]);
-            }
-            return Row(children: [
-              Expanded(child: title),
-              SizedBox(width: 220, child: search),
-              const SizedBox(width: 8),
-              refresh,
-            ]);
+            return PageTitle(
+              '학생',
+              note: list == null ? '불러오는 중…' : '${list.length}명 · 오늘 $active명이 $today문항 풀이',
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (box.maxWidth < 560) Expanded(child: search) else SizedBox(width: 190, child: search),
+                const SizedBox(width: 4),
+                SectionAction('새로고침', key: const Key('t-refresh'), onTap: _load),
+              ]),
+            );
           }),
-          const SizedBox(height: 20),
-          _InviteCard(code: _code, onNew: _newCode),
-          const SizedBox(height: 22),
+          SizedBox(height: layout.short ? 4 : 16),
+          // 학생이 아직 없으면 초대가 지금 할 일이다
+          if (list != null && list.isEmpty)
+            FocusPanel(child: _InviteRow(code: _code, onNew: _newCode))
+          else
+            _InviteRow(code: _code, onNew: _newCode),
+          SizedBox(height: layout.short ? 4 : 20),
           if (_error != null)
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.cloud_off_rounded, color: AppColors.wrong),
-                title: Text(_error!),
-                trailing: TextButton(onPressed: _load, child: const Text('다시 시도')),
-              ),
-            )
+            LedgerRow(_error!, trailing: SectionAction('다시 시도', onTap: _load))
           else if (list == null)
             const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator()))
           else if (list.isEmpty)
             const EmptyState(
-              icon: Icons.group_add_rounded,
               title: '아직 연결된 학생이 없어요',
-              message: '학생에게 위의 초대 코드를 알려 주세요.\n학생 앱의 "질문" 탭이나 설정에서 코드를 입력하면 연결돼요.',
+              message: '학생에게 초대 코드를 알려 주세요.\n학생이 앱의 설정에서 코드를 입력하면 풀이 기록과 질문이 여기로 와요.',
             )
           else
             LayoutBuilder(builder: (context, box) {
-              final cols = box.maxWidth >= 1200 ? 3 : (box.maxWidth >= 760 ? 2 : 1);
-              final w = (box.maxWidth - (cols - 1) * 14) / cols;
-              return Wrap(spacing: 14, runSpacing: 14, children: [
+              final cols = _studentColumns(box.maxWidth);
+              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(children: [
+                    Expanded(child: Text('이름', style: AppText.note)),
+                    for (final c in cols) _Cell(c.$1, c.$2, head: true),
+                  ]),
+                ),
                 for (final s in shown)
-                  SizedBox(
-                    width: w,
-                    child: _StudentCard(
-                      student: s,
-                      onTap: () async {
-                        await TeacherStudentScreen.open(context, s.id, s.name);
-                        _load();
-                      },
-                    ),
+                  LedgerRow(
+                    s.name,
+                    key: Key('t-student-${s.id}'),
+                    note: [
+                      if (s.grade.isNotEmpty) s.grade,
+                      (s.lastActiveAt ?? 0) == 0 ? '아직 기록 없음' : '마지막 풀이 ${_ago(s.lastActiveAt)}'
+                    ].join(' · '),
+                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      for (final c in cols) _Cell(c.$3(s), c.$2),
+                    ]),
+                    onTap: () async {
+                      await TeacherStudentScreen.open(context, s.id, s.name);
+                      _load();
+                    },
                   ),
+                if (shown.isEmpty)
+                  Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 20),
+                      child: Text('찾는 이름이 없어요', style: AppText.note)),
               ]);
             }),
         ],
@@ -326,109 +362,42 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
   }
 }
 
-class _InviteCard extends StatelessWidget {
-  const _InviteCard({required this.code, required this.onNew});
+/// 학생 표의 숫자 칸 (이름, 너비, 값). 넓을수록 칸이 는다.
+List<(String, double, String Function(StudentSummary))> _studentColumns(double w) => [
+      ('오늘', w < 560 ? 48 : 72, (s) => '${s.today.solved}'),
+      if (w >= 900) ('오늘 정답률', 110, (s) => _acc(s.today.solved, s.today.accuracy)),
+      if (w >= 560) ('이번 주', 76, (s) => '${s.week.solved}'),
+      if (w >= 900) ('이번 주 시간', 130, (s) => s.week.timeMs == 0 ? '–' : fmtDuration(s.week.timeMs)),
+      if (w >= 560) ('전체', 76, (s) => '${s.solved}'),
+      ('전체 정답률', w < 560 ? 80 : 96, (s) => _acc(s.solved, s.accuracy)),
+      if (w >= 560) ('남은 오답', 84, (s) => '${s.wrongOpen}'),
+    ];
+
+class _InviteRow extends StatelessWidget {
+  const _InviteRow({required this.code, required this.onNew});
   final String code;
   final VoidCallback onNew;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        gradient: const LinearGradient(colors: [Color(0xFF14523F), Color(0xFF1F7A5C)]),
-      ),
-      child: Row(children: [
-        const Icon(Icons.vpn_key_rounded, color: Colors.white, size: 30),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('학생 초대 코드', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 4),
-            SelectableText(code.isEmpty ? '······' : code,
-                key: const Key('t-invite-code'),
-                style: const TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w800, letterSpacing: 6)),
-            const SizedBox(height: 4),
-            Text('학생이 앱에서 이 코드를 입력하면 연결되고, 그 학생의 풀이 기록과 질문이 여기에 와요.',
-                style: TextStyle(color: Colors.white.withValues(alpha: 0.8))),
-          ]),
-        ),
+  Widget build(BuildContext context) => Row(children: [
+        Text('초대 코드', style: AppText.note),
         const SizedBox(width: 12),
-        FilledButton.tonalIcon(
-          onPressed: code.isEmpty
-              ? null
-              : () {
-                  Clipboard.setData(ClipboardData(text: code));
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('초대 코드를 복사했어요')));
-                },
-          icon: const Icon(Icons.copy_rounded),
-          label: const Text('복사'),
+        Flexible(
+          child: SelectableText(code.isEmpty ? '······' : code,
+              key: const Key('t-invite-code'),
+              maxLines: 1,
+              style: AppText.row.copyWith(fontWeight: FontWeight.w600, letterSpacing: 1.5)),
         ),
         const SizedBox(width: 8),
-        TextButton(
-          onPressed: onNew,
-          style: TextButton.styleFrom(foregroundColor: Colors.white),
-          child: const Text('새 코드'),
-        ),
-      ]),
-    );
-  }
-}
-
-class _StudentCard extends StatelessWidget {
-  const _StudentCard({required this.student, required this.onTap});
-  final StudentSummary student;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = student;
-    final todayAcc = s.today.solved == 0 ? null : s.today.accuracy;
-    return Card(
-      key: Key('t-student-${s.id}'),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              CircleAvatar(
-                radius: 22,
-                backgroundColor: AppColors.blue,
-                child: Text(s.name.isEmpty ? '?' : String.fromCharCode(s.name.runes.first),
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18)),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(s.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                  Text('${s.grade.isEmpty ? '' : '${s.grade} · '}마지막 풀이 ${_ago(s.lastActiveAt)}',
-                      style: const TextStyle(fontSize: 12.5, color: AppColors.inkMuted, fontWeight: FontWeight.w600)),
-                ]),
-              ),
-              if (s.wrongOpen > 0) Pill('오답 ${s.wrongOpen}', color: AppColors.wrong),
-            ]),
-            const SizedBox(height: 16),
-            Row(children: [
-              _mini('오늘', '${s.today.solved}문제', todayAcc == null ? '-' : '정답률 ${pct(todayAcc)}'),
-              _mini('이번 주', '${s.week.solved}문제', fmtDuration(s.week.timeMs)),
-              _mini('전체', '${s.solved}문제', s.solved == 0 ? '-' : '정답률 ${pct(s.accuracy)}'),
-            ]),
-          ]),
-        ),
-      ),
-    );
-  }
-
-  Widget _mini(String label, String value, String sub) => Expanded(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(label, style: const TextStyle(fontSize: 12, color: AppColors.inkMuted, fontWeight: FontWeight.w700)),
-          Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
-          Text(sub, style: const TextStyle(fontSize: 12, color: AppColors.inkSoft, fontWeight: FontWeight.w600)),
-        ]),
-      );
+        SectionAction('복사',
+            onTap: code.isEmpty
+                ? null
+                : () {
+                    Clipboard.setData(ClipboardData(text: code));
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('초대 코드를 복사했어요')));
+                  }),
+        SectionAction('새 코드', onTap: onNew),
+      ]);
 }
 
 // ───────────────────────────────────────────────────────────── one student
@@ -449,6 +418,7 @@ class _TeacherStudentScreenState extends State<TeacherStudentScreen> {
   StudentDetail? _d;
   String? _error;
   bool _openOnly = true;
+  int _tab = 0;
 
   @override
   void initState() {
@@ -493,32 +463,35 @@ class _TeacherStudentScreenState extends State<TeacherStudentScreen> {
   void _showWrong(WrongItem w) {
     final app = AppScope.read(context);
     final p = app.problem(w.problemId) ?? app.problem(w.baseId);
+    final small = AppLayout.of(context).narrow || AppLayout.of(context).short;
     showDialog<void>(
       context: context,
       builder: (c) => Dialog(
-        insetPadding: const EdgeInsets.all(40),
+        insetPadding: EdgeInsets.all(small ? 12 : 40),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760, maxHeight: 820),
           child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            padding: EdgeInsets.fromLTRB(small ? 20 : 28, 12, small ? 8 : 16, 0),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(children: [
                 Expanded(
                   child: Text(w.topic.isEmpty ? w.unit : w.topic,
-                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.section.copyWith(fontSize: 18)),
                 ),
-                IconButton(onPressed: () => Navigator.pop(c), icon: const Icon(Icons.close_rounded)),
+                IconButton(tooltip: '닫기', onPressed: () => Navigator.pop(c), icon: const Icon(Icons.close_rounded)),
               ]),
               Text(
                 '${fmtDate(w.wrongAt)}에 틀림 · ${w.tries}번 풀어서 ${w.correct}번 맞힘'
                 '${w.open ? ' · 오답노트에 있음' : ' · 복습으로 해결'}',
-                style: const TextStyle(color: AppColors.inkMuted, fontWeight: FontWeight.w600),
+                style: AppText.note,
               ),
-              const Divider(height: 26),
-              Expanded(
+              const SizedBox(height: 14),
+              Flexible(
                 child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(right: 12, bottom: 24),
                   child: p == null
-                      ? Text('이 기기에 없는 문제예요 (${w.problemId}). 문항을 받은 뒤 다시 열어 보세요.\n학생 답: ${w.answer} · 정답: ${w.expected}')
+                      ? Text(
+                          '이 기기에 없는 문제예요 (${w.problemId}). 문항을 받은 뒤 다시 열어 보세요.\n학생 답: ${w.answer} · 정답: ${w.expected}')
                       : ProblemBrief(problem: p, studentAnswer: w.answer, showSolution: true),
                 ),
               ),
@@ -532,12 +505,14 @@ class _TeacherStudentScreenState extends State<TeacherStudentScreen> {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
+    final layout = AppLayout.of(context);
     final d = _d;
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.name),
+        toolbarHeight: layout.short ? 48 : null,
+        title: Text(widget.name, style: AppText.titleSmall),
         actions: [
-          IconButton(tooltip: '새로고침', onPressed: _load, icon: const Icon(Icons.refresh_rounded)),
+          SectionAction('새로고침', onTap: _load),
           PopupMenuButton<int>(
             onSelected: (_) => _remove(),
             itemBuilder: (_) => const [PopupMenuItem(value: 0, child: Text('연결 끊기'))],
@@ -545,279 +520,267 @@ class _TeacherStudentScreenState extends State<TeacherStudentScreen> {
           const SizedBox(width: 8),
         ],
       ),
-      body: d == null
-          ? Center(child: _error != null ? Text(_error!) : const CircularProgressIndicator())
-          : DefaultTabController(
-              length: 4,
-              child: Column(children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(28, 4, 28, 8),
-                  child: _summary(app, d),
-                ),
-                const TabBar(
-                  isScrollable: true,
-                  tabAlignment: TabAlignment.start,
-                  tabs: [
-                    Tab(key: Key('t-tab-wrong'), text: '틀린 문제'),
-                    Tab(key: Key('t-tab-recent'), text: '최근 풀이'),
-                    Tab(key: Key('t-tab-subjects'), text: '과목 · 교재'),
-                    Tab(key: Key('t-tab-questions'), text: '질문'),
-                  ],
-                ),
-                Expanded(
-                  child: TabBarView(children: [
-                    _wrongTab(app, d),
-                    _recentTab(app, d),
-                    _subjectsTab(app, d),
-                    ListView(
-                      padding: const EdgeInsets.fromLTRB(28, 16, 28, 40),
-                      children: [QuestionsScreen(studentId: widget.studentId, embedded: true)],
-                    ),
-                  ]),
-                ),
-              ]),
-            ),
+      body: SafeArea(
+        top: false,
+        child: d == null
+            ? Center(child: _error != null ? Text(_error!) : const CircularProgressIndicator())
+            : _body(app, d, layout),
+      ),
     );
   }
 
-  Widget _summary(AppState app, StudentDetail d) {
+  Widget _body(AppState app, StudentDetail d, AppLayout layout) {
+    final g = layout.gutter;
+    final list = <Widget>[
+      TextTabs<int>(
+        items: const [(0, '틀린 문제'), (1, '최근 풀이'), (2, '과목 · 교재'), (3, '질문')],
+        selected: _tab,
+        keyOf: (v) => Key(const ['t-tab-wrong', 't-tab-recent', 't-tab-subjects', 't-tab-questions'][v]),
+        onChanged: (v) => setState(() => _tab = v),
+      ),
+      const SizedBox(height: 12),
+      ...switch (_tab) {
+        0 => _wrongTab(app, d),
+        1 => _recentTab(app, d),
+        2 => _subjectsTab(app, d),
+        _ => [QuestionsScreen(studentId: widget.studentId, embedded: true)],
+      },
+    ];
+    // 넓거나 눕힌 화면: 왼쪽 요약, 오른쪽 목록
+    if (layout.size.width >= 800) {
+      return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SizedBox(
+          width: layout.wide ? 420 : 300,
+          child: ListView(padding: EdgeInsets.fromLTRB(g, 8, 0, 32), children: _summary(d)),
+        ),
+        Expanded(child: ListView(padding: EdgeInsets.fromLTRB(layout.wide ? 56 : 28, 0, g, 40), children: list)),
+      ]);
+    }
+    return ListView(
+        padding: EdgeInsets.fromLTRB(g, 4, g, 40), children: [..._summary(d), const SizedBox(height: 20), ...list]);
+  }
+
+  List<Widget> _summary(StudentDetail d) {
     final s = d.student;
-    final maxDay = d.byDay.fold<int>(1, (m, x) => x.t.solved > m ? x.t.solved : m);
+    final exam = DateTime.fromMillisecondsSinceEpoch(d.examDate), now = DateTime.now();
     final dday = d.examDate == 0
         ? null
-        : DateTime.fromMillisecondsSinceEpoch(d.examDate).difference(DateTime.now()).inDays + 1;
-    return Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-      Expanded(
-        flex: 5,
-        child: Wrap(spacing: 12, runSpacing: 12, children: [
-          _tile('오늘', '${s.today.solved}문제', s.today.solved == 0 ? '아직 안 풀었어요' : '정답 ${s.today.correct} · ${fmtDuration(s.today.timeMs)}'),
-          _tile('이번 주', '${s.week.solved}문제', '정답률 ${s.week.solved == 0 ? '-' : pct(s.week.accuracy)}'),
-          _tile('전체', '${s.solved}문제', '정답률 ${s.solved == 0 ? '-' : pct(s.accuracy)}'),
-          _tile('오답노트', '${s.wrongOpen}문제', '아직 해결 못 한 문제', color: AppColors.wrong),
-          _tile(
-            '목표',
-            d.goal.isEmpty ? '-' : d.goal,
-            [if (d.grade.isNotEmpty) d.grade, if (dday != null) '${d.examName.isEmpty ? '시험' : d.examName} D-$dday'].join(' · '),
-          ),
-        ]),
-      ),
-      const SizedBox(width: 20),
-      // 최근 14일 막대
-      SizedBox(
-        width: 300,
-        height: 96,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('최근 14일', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.inkMuted)),
-          const SizedBox(height: 6),
-          Expanded(
-            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              for (final x in d.byDay)
-                Expanded(
-                  child: Tooltip(
-                    message: '${x.day.substring(5)} · ${x.t.solved}문제 (정답 ${x.t.correct})',
-                    child: Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 2),
-                      height: 4 + 66 * x.t.solved / maxDay,
-                      decoration: BoxDecoration(
-                        color: x.t.solved == 0 ? AppColors.line : AppColors.blue,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                  ),
-                ),
-            ]),
-          ),
-        ]),
-      ),
-    ]);
+        : DateTime.utc(exam.year, exam.month, exam.day).difference(DateTime.utc(now.year, now.month, now.day)).inDays;
+    final examName = d.examName.isEmpty ? '시험' : d.examName;
+    Widget line(String name, int solved, double acc, int? ms) => LedgerRow(
+          name,
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            _Cell('$solved', 44),
+            _Cell(_acc(solved, acc), 54),
+            _Cell(ms == null || ms == 0 ? '–' : _shortTime(ms), 76),
+          ]),
+        );
+    return [
+      const SectionHeader('푼 문항',
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            _Cell('문항', 44, head: true),
+            _Cell('정답률', 54, head: true),
+            _Cell('시간', 76, head: true),
+          ])),
+      line('오늘', s.today.solved, s.today.accuracy, s.today.timeMs),
+      line('이번 주', s.week.solved, s.week.accuracy, s.week.timeMs),
+      line('전체', s.solved, s.accuracy, null),
+      LedgerRow('남은 오답', value: '${s.wrongOpen}문항'),
+      if (dday != null || d.goal.isNotEmpty || d.grade.isNotEmpty)
+        LedgerRow(
+          dday != null ? examName : (d.goal.isNotEmpty ? d.goal : d.grade),
+          note: switch ([if (d.grade.isNotEmpty) d.grade, if (dday != null && d.goal.isNotEmpty) d.goal].join(' · ')) {
+            '' => null,
+            final n => n,
+          },
+          value: dday == null ? null : (dday > 0 ? 'D-$dday' : (dday == 0 ? '오늘' : '지남')),
+        ),
+      if (d.byDay.isNotEmpty) ...[const SizedBox(height: 20), _DayLines(d.byDay)],
+    ];
   }
 
-  Widget _tile(String label, String value, String sub, {Color color = AppColors.ink}) => Container(
-        width: 170,
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.line),
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.inkMuted)),
-          const SizedBox(height: 4),
-          Text(value, style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: color, letterSpacing: -0.6)),
-          Text(sub,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, color: AppColors.inkSoft, fontWeight: FontWeight.w600)),
-        ]),
-      );
-
-  Widget _wrongTab(AppState app, StudentDetail d) {
-    final list = [for (final w in d.wrong) if (!_openOnly || w.open) w];
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(28, 16, 28, 40),
-      children: [
-        Row(children: [
-          Text(_openOnly ? '오답노트에 남은 문제 ${list.length}개' : '한 번이라도 틀린 문제 ${list.length}개',
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-          const Spacer(),
-          FilterChip(
-            key: const Key('t-open-only'),
-            label: const Text('해결 못 한 것만'),
-            selected: _openOnly,
-            selectedColor: AppColors.ink,
-            checkmarkColor: Colors.white,
-            labelStyle: TextStyle(color: _openOnly ? Colors.white : AppColors.ink, fontWeight: FontWeight.w700),
-            onSelected: (v) => setState(() => _openOnly = v),
-          ),
-        ]),
-        const SizedBox(height: 12),
-        if (list.isEmpty)
-          const EmptyState(icon: Icons.verified_rounded, title: '틀린 문제가 없어요')
-        else
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: Column(children: [
-              for (var i = 0; i < list.length; i++) ...[
-                if (i > 0) const Divider(height: 1),
-                _wrongRow(app, list[i]),
-              ],
-            ]),
-          ),
-      ],
-    );
+  List<Widget> _wrongTab(AppState app, StudentDetail d) {
+    final list = [
+      for (final w in d.wrong)
+        if (!_openOnly || w.open) w
+    ];
+    return [
+      SectionHeader(
+        _openOnly ? '아직 못 푼 오답 ${list.length}' : '틀린 적 있는 문제 ${list.length}',
+        trailing: SectionAction(_openOnly ? '모두 보기' : '남은 것만',
+            key: const Key('t-open-only'), onTap: () => setState(() => _openOnly = !_openOnly)),
+      ),
+      if (list.isEmpty) const EmptyState(title: '틀린 문제가 없어요'),
+      for (final w in list) _wrongRow(app, w),
+    ];
   }
 
   Widget _wrongRow(AppState app, WrongItem w) {
     final p = app.problem(w.problemId) ?? app.problem(w.baseId);
-    final course = app.bank.subject(w.subjectId);
-    return InkWell(
-      key: Key('t-wrong-${w.baseId}'),
-      onTap: () => _showWrong(w),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-        child: Row(children: [
-          ResultMark(correct: w.lastCorrect, size: 26),
+    final choice = p != null && p.isChoice;
+    String ans(String a) => choice ? circled(int.tryParse(a) ?? 0) : a;
+    return LayoutBuilder(builder: (context, box) {
+      final stem = p == null ? w.problemId : plainLine(p.stem, 120);
+      return LedgerRow(
+        w.topic.isEmpty ? w.unit : w.topic,
+        key: Key('t-wrong-${w.baseId}'),
+        onTap: () => _showWrong(w),
+        note: [
+          app.bank.subject(w.subjectId)?.name ?? w.subjectId,
+          '${w.wrongs}번 틀림',
+          _ago(w.wrongAt),
+          if (w.lastCorrect) '다시 맞힘',
+        ].join(' · '),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (box.maxWidth >= 720)
+            SizedBox(
+              width: box.maxWidth * 0.34,
+              child: Text(stem, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppText.note),
+            ),
           const SizedBox(width: 12),
-          SizedBox(
-            width: 210,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(w.topic.isEmpty ? w.unit : w.topic,
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800)),
-              Text('${course?.name ?? w.subjectId} · ${w.unit}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12.5, color: AppColors.inkMuted, fontWeight: FontWeight.w600)),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 110),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Text('학생 ${ans(w.answer)}',
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.note.copyWith(color: AppColors.wrong)),
+              Text('정답 ${ans(w.expected)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.note),
             ]),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: p == null
-                ? Text(w.problemId, style: const TextStyle(color: AppColors.inkMuted))
-                : MathText(p.stem.replaceAll('\n', ' '), maxLines: 1, style: const TextStyle(color: AppColors.inkSoft, fontSize: 14)),
-          ),
-          const SizedBox(width: 12),
-          Text('학생 ${p != null && p.isChoice ? circled(int.tryParse(w.answer) ?? 0) : w.answer}',
-              style: const TextStyle(color: AppColors.wrong, fontWeight: FontWeight.w800)),
-          const SizedBox(width: 10),
-          Text('정답 ${w.expected}', style: const TextStyle(color: AppColors.correct, fontWeight: FontWeight.w800)),
-          const SizedBox(width: 12),
-          SizedBox(
-            width: 90,
-            child: Text('${w.wrongs}번 틀림\n${_ago(w.wrongAt)}',
-                textAlign: TextAlign.right,
-                style: const TextStyle(fontSize: 12, color: AppColors.inkMuted, fontWeight: FontWeight.w600)),
           ),
         ]),
+      );
+    });
+  }
+
+  List<Widget> _recentTab(AppState app, StudentDetail d) {
+    if (d.recent.isEmpty) return const [EmptyState(title: '아직 푼 문제가 없어요')];
+    return [
+      const SectionHeader('최근 풀이'),
+      for (final a in d.recent) _recentRow(app, a),
+    ];
+  }
+
+  Widget _recentRow(AppState app, Attempt a) {
+    final p = app.problem(a.problemId);
+    return LedgerRow(
+      a.topic.isEmpty ? a.unit : a.topic,
+      note: '${app.bank.subject(a.subjectId)?.name ?? a.subjectId} · ${fmtDate(a.at)} · ${fmtDuration(a.timeMs)}'
+          '${a.isVariant ? ' · 변형' : ''}',
+      trailing: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 130),
+        child: Text(
+          a.correct ? '맞음' : '학생 ${p != null && p.isChoice ? circled(int.tryParse(a.answer) ?? 0) : a.answer}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppText.note.copyWith(color: a.correct ? AppColors.inkSoft : AppColors.wrong),
+        ),
       ),
+      onTap: p == null
+          ? null
+          : () => _showWrong(WrongItem(
+                baseId: a.baseId,
+                problemId: a.problemId,
+                subjectId: a.subjectId,
+                unit: a.unit,
+                topic: a.topic,
+                answer: a.answer,
+                expected: a.expected,
+                wrongAt: a.at,
+                lastAt: a.at,
+                tries: 1,
+                correct: a.correct ? 1 : 0,
+                wrongs: a.correct ? 0 : 1,
+                lastCorrect: a.correct,
+                open: !a.correct,
+              )),
     );
   }
 
-  Widget _recentTab(AppState app, StudentDetail d) {
-    if (d.recent.isEmpty) return const EmptyState(icon: Icons.history_rounded, title: '아직 푼 문제가 없어요');
-    return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(28, 16, 28, 40),
-      itemCount: d.recent.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 6),
-      itemBuilder: (context, i) {
-        final a = d.recent[i];
-        final p = app.problem(a.problemId);
-        return Card(
-          margin: EdgeInsets.zero,
-          child: ListTile(
-            leading: ResultMark(correct: a.correct, size: 28),
-            title: Text(a.topic.isEmpty ? a.unit : a.topic, style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text(
-                '${app.bank.subject(a.subjectId)?.name ?? a.subjectId} · ${fmtDate(a.at)} · ${fmtDuration(a.timeMs)}'
-                '${a.isVariant ? ' · 변형' : ''}'),
-            trailing: Text(
-              a.correct ? '정답' : '학생 ${p != null && p.isChoice ? circled(int.tryParse(a.answer) ?? 0) : a.answer}',
-              style: TextStyle(fontWeight: FontWeight.w800, color: a.correct ? AppColors.correct : AppColors.wrong),
-            ),
-            onTap: p == null
-                ? null
-                : () => _showWrong(WrongItem(
-                      baseId: a.baseId,
-                      problemId: a.problemId,
-                      subjectId: a.subjectId,
-                      unit: a.unit,
-                      topic: a.topic,
-                      answer: a.answer,
-                      expected: a.expected,
-                      wrongAt: a.at,
-                      lastAt: a.at,
-                      tries: 1,
-                      correct: a.correct ? 1 : 0,
-                      wrongs: a.correct ? 0 : 1,
-                      lastCorrect: a.correct,
-                      open: !a.correct,
-                    )),
+  List<Widget> _subjectsTab(AppState app, StudentDetail d) => [
+        const SectionHeader('과목',
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              _Cell('문항', 56, head: true),
+              _Cell('정답률', 64, head: true),
+            ])),
+        if (d.bySubject.isEmpty) _none('아직 기록이 없어요'),
+        for (final e in d.bySubject.entries)
+          LedgerRow(
+            app.bank.subject(e.key)?.name ?? e.key,
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              _Cell('${e.value.solved}', 56),
+              _Cell(_acc(e.value.solved, e.value.accuracy), 64),
+            ]),
           ),
-        );
-      },
-    );
+        const SizedBox(height: 28),
+        const SectionHeader('담은 교재'),
+        if (d.workbooks.isEmpty) _none('아직 담은 교재가 없어요'),
+        for (final id in d.workbooks)
+          LedgerRow(
+            app.bank.workbook(id)?.title ?? id,
+            note: switch (app.bank.workbook(id)) { final w? => stageLabel(w.stage), _ => null },
+            value: switch (app.bank.workbook(id)) { final w? => '${w.problemIds.length}문항', _ => null },
+          ),
+      ];
+
+  Widget _none(String text) =>
+      Padding(padding: const EdgeInsets.symmetric(vertical: 16), child: Text(text, style: AppText.note));
+}
+
+/// 좁은 칸에 들어가는 시간 (초는 뺀다).
+String _shortTime(int ms) {
+  final m = (ms / 60000).round();
+  if (m < 60) return '$m분';
+  return m % 60 == 0 ? '${m ~/ 60}시간' : '${m ~/ 60}시간 ${m % 60}분';
+}
+
+/// 최근 14일: 하루에 세로줄 하나, 오늘만 파랑.
+class _DayLines extends StatelessWidget {
+  const _DayLines(this.days);
+  final List<DayTally> days;
+
+  static String _date(String day) {
+    final d = DateTime.tryParse(day);
+    return d == null ? day : '${d.month}월 ${d.day}일';
   }
 
-  Widget _subjectsTab(AppState app, StudentDetail d) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(28, 16, 28, 40),
-      children: [
-        const SectionHeader('과목별'),
-        if (d.bySubject.isEmpty)
-          const Text('아직 기록이 없어요', style: TextStyle(color: AppColors.inkMuted))
-        else
-          Card(
-            child: Column(children: [
-              for (final e in d.bySubject.entries)
-                ListTile(
-                  title: Text(app.bank.subject(e.key)?.name ?? e.key, style: const TextStyle(fontWeight: FontWeight.w800)),
-                  subtitle: Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: AccuracyBar(value: e.value.accuracy, color: accuracyColor(e.value.accuracy)),
+  @override
+  Widget build(BuildContext context) {
+    final top = days.fold<int>(1, (m, x) => x.t.solved > m ? x.t.solved : m);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        Expanded(child: Text('최근 14일', style: AppText.section)),
+        Text('하루 최대 $top문항', style: AppText.note),
+      ]),
+      const SizedBox(height: 10),
+      SizedBox(
+        height: 64,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          for (final x in days)
+            Expanded(
+              child: Tooltip(
+                message: '${_date(x.day)} · ${x.t.solved}문항, ${x.t.correct}문항 맞음',
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: FractionallySizedBox(
+                    heightFactor: x.t.solved / top,
+                    child: Container(
+                      width: 5,
+                      decoration: BoxDecoration(
+                          color: x == days.last ? AppColors.accent : AppColors.lineStrong,
+                          borderRadius: BorderRadius.circular(AppTheme.radiusSmall)),
+                    ),
                   ),
-                  trailing: Text('${e.value.solved}문제 · ${pct(e.value.accuracy)}',
-                      style: const TextStyle(fontWeight: FontWeight.w800)),
                 ),
-            ]),
-          ),
-        const SizedBox(height: 24),
-        const SectionHeader('학생의 내 교재'),
-        if (d.workbooks.isEmpty)
-          const Text('아직 담은 교재가 없어요', style: TextStyle(color: AppColors.inkMuted))
-        else
-          Card(
-            child: Column(children: [
-              for (final id in d.workbooks)
-                ListTile(
-                  leading: const Icon(Icons.menu_book_rounded),
-                  title: Text(app.bank.workbook(id)?.title ?? id, style: const TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: Text([
-                    if (app.bank.workbook(id) case final w?) ...[stageLabel(w.stage), '${w.problemIds.length}문항'],
-                  ].join(' · ')),
-                ),
-            ]),
-          ),
-      ],
-    );
+              ),
+            ),
+        ]),
+      ),
+      const Divider(),
+      const SizedBox(height: 4),
+      Row(children: [
+        Expanded(child: Text(_date(days.first.day), style: AppText.note)),
+        Text(_date(days.last.day), style: AppText.note),
+      ]),
+    ]);
   }
 }
 
@@ -829,34 +792,33 @@ class TeacherSettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
+    final layout = AppLayout.of(context);
     final a = app.account;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(32, 28, 32, 40),
+      padding: EdgeInsets.fromLTRB(layout.gutter, layout.top, layout.gutter, 40),
       children: [
-        const Text('설정', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -1.2)),
-        const SizedBox(height: 20),
-        const AccountCard(),
-        const SizedBox(height: 8),
-        const Card(child: Padding(padding: EdgeInsets.symmetric(horizontal: 18, vertical: 4), child: UpdateTile())),
-        const SizedBox(height: 8),
-        const SizedBox(height: 8),
-        Card(
-          child: Column(children: [
-            ListTile(
-              leading: const Icon(Icons.dns_outlined),
-              title: const Text('서버'),
-              subtitle: Text(a?.server.isNotEmpty == true ? a!.server : app.serverAddress),
-            ),
-            ListTile(
-              leading: const Icon(Icons.cloud_download_outlined),
-              title: const Text('문항 받기'),
-              subtitle: Text(app.syncMessage.isEmpty ? '서버에 올린 새 문항과 교재를 받아요' : app.syncMessage),
-              trailing: app.syncing ? const CircularProgressIndicator() : null,
-              onTap: app.syncing
-                  ? null
-                  : app.syncContent,
-            ),
-          ]),
+        Align(
+          alignment: Alignment.topLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const PageTitle('설정'),
+              SizedBox(height: layout.short ? 8 : 24),
+              const AccountCard(),
+              const SizedBox(height: 28),
+              Section('앱', children: [
+                if (!Platform.isIOS) ...const [UpdateTile(), Divider()],
+                LedgerRow(
+                  '문항 받기',
+                  note: app.syncMessage.isEmpty ? '서버에 올린 새 문항과 교재' : app.syncMessage,
+                  trailing: SectionAction(app.syncing ? '받는 중…' : '받기', onTap: app.syncing ? null : app.syncContent),
+                ),
+                LedgerRow('서버', note: a?.server.isNotEmpty == true ? a!.server : app.serverAddress),
+              ]),
+              const SizedBox(height: 28),
+              const FeedbackSection(),
+            ]),
+          ),
         ),
       ],
     );
@@ -879,7 +841,8 @@ class AccountCard extends StatelessWidget {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: cur, obscureText: true, decoration: const InputDecoration(labelText: '지금 비밀번호')),
             const SizedBox(height: 10),
-            TextField(controller: next, obscureText: true, decoration: const InputDecoration(labelText: '새 비밀번호 (6자 이상)')),
+            TextField(
+                controller: next, obscureText: true, decoration: const InputDecoration(labelText: '새 비밀번호 (6자 이상)')),
           ]),
         ),
         actions: [
@@ -914,117 +877,76 @@ class AccountCard extends StatelessWidget {
     if (ok == true && context.mounted) await AppScope.read(context).logout();
   }
 
+  Future<void> _leave(BuildContext context, PersonRef t) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('${t.name}과(와) 연결을 끊을까요?'),
+        content: const Text('선생님이 더 이상 내 풀이 기록을 볼 수 없어요.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('취소')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('끊기')),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    try {
+      await AppScope.read(context).leaveTeacher(t.id);
+    } on ApiError catch (e) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final a = app.account;
     if (a == null) {
-      return Card(
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: ActionRow(
-            leading: const Icon(Icons.person_off_outlined, color: AppColors.inkSoft),
-            actions: [
-              FilledButton(
-                key: const Key('settings-login'),
-                onPressed: app.showWelcome,
-                child: const Text('로그인 · 회원가입'),
-              ),
-            ],
-            child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('로그인하지 않고 쓰는 중', style: TextStyle(fontWeight: FontWeight.w800)),
-              SizedBox(height: 2),
-              Text('기록이 이 기기에만 저장돼요. 로그인하면 선생님과 연결하고 다른 기기에서도 이어서 풀 수 있어요.',
-                  style: TextStyle(color: AppColors.inkSoft, fontSize: 13.5)),
-            ]),
-          ),
-        ),
-      );
-    }
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          ActionRow(
-            leading: CircleAvatar(
-              radius: 24,
-              backgroundColor: a.isTeacher ? AppColors.correct : AppColors.blue,
-              child: Icon(a.isTeacher ? Icons.co_present_rounded : Icons.school_rounded, color: Colors.white),
+      return Section('계정', children: [
+        const SizedBox(height: 14),
+        ActionRow(
+          breakAt: 480,
+          actions: [
+            FilledButton(
+              key: const Key('settings-login'),
+              onPressed: app.showWelcome,
+              child: const Text('로그인 · 회원가입'),
             ),
-            actions: [
-              TextButton(onPressed: () => _password(context), child: const Text('비밀번호 바꾸기')),
-              OutlinedButton.icon(
-                key: const Key('logout'),
-                onPressed: () => _logout(context),
-                icon: const Icon(Icons.logout_rounded),
-                label: const Text('로그아웃'),
-              ),
-            ],
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${a.name} (${a.roleLabel})', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-              Text('아이디 ${a.loginId}', style: const TextStyle(color: AppColors.inkMuted, fontWeight: FontWeight.w600)),
-            ]),
-          ),
-          if (!a.isTeacher) ...[
-            const Divider(height: 28),
-            Row(children: [
-              const Icon(Icons.cloud_done_outlined, size: 18, color: AppColors.inkMuted),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  app.unsyncedCount == 0
-                      ? app.notes.waiting > 0
-                          ? '아직 서버에 안 올라간 필기 ${app.notes.waiting}장'
-                          : '풀이 기록과 필기가 서버에 저장돼 있어요${app.lastRecordsSync.isEmpty ? '' : ' (${app.lastRecordsSync})'}'
-                      : '아직 서버에 안 올라간 풀이 ${app.unsyncedCount}개${app.lastRecordsSync.isEmpty ? '' : ' · ${app.lastRecordsSync}'}',
-                  style: const TextStyle(color: AppColors.inkSoft, fontWeight: FontWeight.w600),
-                ),
-              ),
-              TextButton(
-                  onPressed: () {
-                    app.notes.sync();
-                    app.syncRecords();
-                  },
-                  child: const Text('지금 저장')),
-            ]),
-            const SizedBox(height: 8),
-            const Text('내 선생님', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.inkSoft)),
-            const SizedBox(height: 6),
-            if (app.myTeachers.isEmpty)
-              const Text('아직 연결된 선생님이 없어요', style: TextStyle(color: AppColors.inkMuted))
-            else
-              Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final t in app.myTeachers)
-                  InputChip(
-                    avatar: const Icon(Icons.co_present_rounded, size: 18),
-                    label: Text(t.name),
-                    onDeleted: () async {
-                      final ok = await showDialog<bool>(
-                        context: context,
-                        builder: (c) => AlertDialog(
-                          title: Text('${t.name}과(와) 연결을 끊을까요?'),
-                          content: const Text('선생님이 더 이상 내 풀이 기록을 볼 수 없어요.'),
-                          actions: [
-                            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('취소')),
-                            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('끊기')),
-                          ],
-                        ),
-                      );
-                      if (ok == true && context.mounted) {
-                        try {
-                          await AppScope.read(context).leaveTeacher(t.id);
-                        } on ApiError catch (e) {
-                          if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
-                        }
-                      }
-                    },
-                  ),
-              ]),
-            const SizedBox(height: 12),
-            const LinkTeacherCard(),
           ],
-        ]),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('로그인하지 않고 쓰는 중', style: AppText.row),
+            const SizedBox(height: 2),
+            Text('기록이 이 기기에만 저장돼요. 로그인하면 선생님과 연결하고 다른 기기에서도 이어서 풀 수 있어요.', style: AppText.note),
+          ]),
+        ),
+      ]);
+    }
+    return Section('계정', children: [
+      LedgerRow(
+        a.name,
+        note: '${a.roleLabel} · ${a.loginId}',
+        trailing: SectionAction('로그아웃', key: const Key('logout'), onTap: () => _logout(context)),
       ),
-    );
+      LedgerRow('비밀번호', trailing: SectionAction('바꾸기', onTap: () => _password(context))),
+      if (!a.isTeacher) ...[
+        LedgerRow(
+          '서버 저장',
+          note: app.unsyncedCount == 0
+              ? app.notes.waiting > 0
+                  ? '아직 서버에 안 올라간 필기 ${app.notes.waiting}장'
+                  : '풀이 기록과 필기가 저장돼 있어요${app.lastRecordsSync.isEmpty ? '' : ' (${app.lastRecordsSync})'}'
+              : '아직 서버에 안 올라간 풀이 ${app.unsyncedCount}개${app.lastRecordsSync.isEmpty ? '' : ' · ${app.lastRecordsSync}'}',
+          trailing: SectionAction('지금 저장', onTap: () {
+            app.notes.sync();
+            app.syncRecords();
+          }),
+        ),
+        for (final t in app.myTeachers)
+          LedgerRow(t.name,
+              note: '연결된 선생님 · 내 풀이 기록을 볼 수 있어요', trailing: SectionAction('연결 끊기', onTap: () => _leave(context, t))),
+        const SizedBox(height: 28),
+        const LinkTeacherCard(),
+      ],
+    ]);
   }
 }

@@ -1,19 +1,26 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
 import '../app/book_shelf.dart';
+import '../app/layout.dart';
 import '../app/theme.dart';
 import '../core/subject_book.dart';
 import '../screens/open_book.dart';
+import 'common.dart';
 import 'workbook_card.dart';
 
-const TextStyle kBookNote =
-    TextStyle(fontSize: 13, height: 1.45, fontWeight: FontWeight.w500, color: AppColors.inkMuted, fontFeatures: AppColors.tabular);
+const TextStyle kBookNote = AppText.note;
 
-/// "한양대판 · 개념 12장 · 문제 181문항"
+/// 본문 여백. 아주 넓은 창에서는 줄이 끝없이 길어지지 않게 오른쪽을 비운다. [width] 는 본문 칸의 너비.
+EdgeInsets bookPagePadding(BuildContext context, double width) {
+  final l = AppLayout.of(context);
+  return EdgeInsets.fromLTRB(l.gutter, l.top, math.max(l.gutter, width - l.gutter - 1400), 48);
+}
+
+/// "개념 12장 · 문제 181문항"
 String bookMeta(BookGroup g) => [
-      for (final s in g.schools)
-        if (!g.title.contains(s)) '$s판',
       if (g.isSeries) '${g.workbooks.length}회차',
       if (g.conceptCount > 0) '개념 ${g.conceptCount}장',
       if (g.problemCount > 0) '문제 ${g.problemCount}문항',
@@ -32,13 +39,36 @@ void toggleBook(BuildContext context, BookGroup g) {
     ));
 }
 
-/// 교재 목록의 한 줄: 이름, 구성, 진도, 담기. 카드 없이 가는 선으로만 나눈다.
+/// 줄 끝의 담기 / 담김.
+class ShelfButton extends StatelessWidget {
+  const ShelfButton({super.key, required this.on, required this.onPressed, this.label});
+  final bool on;
+  final VoidCallback onPressed;
+
+  /// 비우면 담기 / 담김.
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+        onPressed: onPressed,
+        style: TextButton.styleFrom(
+            minimumSize: const Size(56, 44),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            padding: const EdgeInsets.only(left: 12),
+            alignment: Alignment.centerRight,
+            foregroundColor: on ? AppColors.inkMuted : AppColors.ink),
+        child: Text(label ?? (on ? '담김' : '담기')),
+      );
+}
+
+/// 교재 목록의 한 줄: 이름, 구성, 진도, 담기.
 class BookRow extends StatelessWidget {
   const BookRow({
     super.key,
     required this.group,
     this.index,
     this.quiet = false,
+    this.current = false,
     this.selected,
     this.onToggle,
     this.canToggle = true,
@@ -51,6 +81,9 @@ class BookRow extends StatelessWidget {
 
   /// 같은 과목의 다른 판처럼, 한 단계 옅게 보일 줄.
   final bool quiet;
+
+  /// 지금 풀고 있는 책 (한 화면에 하나).
+  final bool current;
 
   /// 비우면 내 교재에 담겼는지를 쓴다 (가입할 때 고르는 화면은 아직 담기 전이라 따로 준다).
   final bool? selected;
@@ -66,136 +99,74 @@ class BookRow extends StatelessWidget {
     final g = group;
     final locked = app.isLockedBook(g);
     final has = selected ?? app.hasBook(g);
-    final (done, total) = app.bookProgress(g);
+    final (done, _) = app.bookProgress(g);
     final toggle = onToggle ?? () => toggleBook(context, g);
-    return Material(
-      type: MaterialType.transparency,
-      child: InkWell(
+    final meta = [bookMeta(g), if (done > 0) '$done문항 풀이'].where((s) => s.isNotEmpty).join(' · ');
+    final note = meta.isEmpty ? null : meta;
+    final lead = index == null ? null : '$index';
+    final Widget? trailing = locked
+        ? const Icon(Icons.lock_outline_rounded, size: 18, color: AppColors.inkMuted, semanticLabel: '잠긴 교재')
+        : canToggle
+            ? ShelfButton(key: Key('book-add-${g.id}'), on: has, onPressed: toggle)
+            : null;
+    final tap = canOpen || locked ? () => openBook(context, g) : toggle;
+    return LedgerRow(g.name,
         key: Key('book-${g.id}'),
-        onTap: canOpen || locked ? () => openBook(context, g) : toggle,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 72),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.line))),
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Row(children: [
-            if (index != null)
-              SizedBox(
-                width: 40,
-                child: Text('$index',
-                    style: const TextStyle(
-                        fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.inkMuted, fontFeatures: AppColors.tabular)),
-              ),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(g.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontSize: 16.5,
-                        height: 1.3,
-                        letterSpacing: -0.3,
-                        fontWeight: quiet ? FontWeight.w500 : FontWeight.w700,
-                        color: quiet || locked ? AppColors.inkSoft : AppColors.ink)),
-                const SizedBox(height: 2),
-                Text([bookMeta(g), if (done > 0) '$done문항 풀이'].where((s) => s.isNotEmpty).join(' · '), style: kBookNote),
-              ]),
-            ),
-            const SizedBox(width: 12),
-            if (locked)
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 12),
-                child: Icon(Icons.lock_outline_rounded, size: 19, color: AppColors.inkMuted, semanticLabel: '잠긴 교재'),
-              )
-            else if (canToggle)
-              TextButton(
-                key: Key('book-add-${g.id}'),
-                onPressed: toggle,
-                style: TextButton.styleFrom(
-                    minimumSize: const Size(72, 48), foregroundColor: has ? AppColors.inkMuted : AppColors.accent),
-                child: Text(has ? '담김' : '담기'),
-              )
-            else
-              const Icon(Icons.chevron_right_rounded, color: AppColors.inkMuted),
-          ]),
-        ),
-      ),
-    );
+        tag: EditionBox.of(g),
+        lead: lead,
+        note: note,
+        trailing: trailing,
+        accent: current && !locked,
+        quiet: quiet || locked,
+        onTap: tap);
   }
 }
 
-/// 작은 제목 하나와 오른쪽 글 — 목록 묶음의 머리.
+/// 목록 묶음의 머리.
 class QuietHead extends StatelessWidget {
   const QuietHead(this.title, {super.key, this.note = '', this.action});
   final String title, note;
   final Widget? action;
 
   @override
-  Widget build(BuildContext context) => Container(
-        constraints: const BoxConstraints(minHeight: 48),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.ink))),
-        child: Row(children: [
-          Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -0.4)),
-          const SizedBox(width: 12),
-          Expanded(child: Text(note, maxLines: 1, overflow: TextOverflow.ellipsis, style: kBookNote)),
-          if (action != null) action!,
-        ]),
-      );
+  Widget build(BuildContext context) => SectionHeader(title, subtitle: note.isEmpty ? null : note, trailing: action);
 }
 
-/// 형광펜 진도 — 한 화면에 하나.
+/// 진도: "28 / 88 문항 풀이" 와 가는 줄.
 class MarkedProgress extends StatelessWidget {
   const MarkedProgress({super.key, required this.done, required this.total, this.unit = '문항 풀이'});
   final int done, total;
   final String unit;
 
   @override
-  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text.rich(
-          TextSpan(children: [
-            TextSpan(text: '$done', style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800, letterSpacing: -1.2)),
-            TextSpan(
-                text: ' / $total $unit',
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.inkMuted)),
-          ]),
-          style: const TextStyle(height: 1.1, fontFeatures: AppColors.tabular),
-        ),
-        const SizedBox(height: 10),
-        Container(
-          height: 8,
-          color: AppColors.paperDeep,
-          alignment: Alignment.centerLeft,
-          child: FractionallySizedBox(
-            widthFactor: total == 0 ? 0 : (done / total).clamp(0.0, 1.0),
-            heightFactor: 1,
-            child: const ColoredBox(color: AppColors.highlight),
-          ),
-        ),
+  Widget build(BuildContext context) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Text('$done / $total $unit', style: AppText.note),
+        const SizedBox(height: 8),
+        AccuracyBar(value: total == 0 ? 0 : done / total),
       ]);
 }
 
-/// 내 교재·홈의 책 표지 한 칸. 과목 책은 한 권으로, 나머지는 예전 칸 그대로.
+/// 내 교재·홈의 책 한 줄: 이름 … 푼 문항 / 전체 문항.
 class BookCard extends StatelessWidget {
-  const BookCard({super.key, required this.group});
+  const BookCard({super.key, required this.group, this.brief = false});
   final BookGroup group;
+
+  /// 이름과 진도만 (홈).
+  final bool brief;
 
   @override
   Widget build(BuildContext context) {
-    if (!group.isBook) return WorkbookCard(workbook: group.first);
-    final app = AppScope.of(context);
-    final s = app.bank.subject(group.course);
-    final (done, total) = app.bookProgress(group);
-    return KeyedSubtree(
+    if (!group.isBook) return WorkbookCard(workbook: group.first, brief: brief);
+    final (done, total) = AppScope.of(context).bookProgress(group);
+    return BookProgressRow(
       key: Key('bookcard-${group.id}'),
-      child: BookCover(
-        color: Color(s?.color ?? 0xFF5B6475),
-        stage: '',
-        meta: s?.name ?? '',
-        title: group.title,
-        subtitle: bookMeta(group),
-        done: done,
-        total: total,
-        onTap: () => openBook(context, group),
-      ),
+      title: group.name,
+      tag: EditionBox.of(group),
+      note: brief ? '' : bookMeta(group),
+      done: done,
+      total: total,
+      onTap: () => openBook(context, group),
     );
   }
 }

@@ -1,14 +1,18 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
+import '../app/layout.dart';
 import '../app/records.dart';
+import '../app/school_look.dart';
 import '../app/theme.dart';
 import '../core/problem.dart';
+import '../widgets/analysis_panels.dart' show TextChoices;
 import '../widgets/answer_panel.dart' show expectedDisplay;
 import '../widgets/billing_parts.dart' show LockedNotice;
 import '../widgets/common.dart';
 import '../widgets/ink_preview.dart';
-import '../widgets/math_text.dart';
 import 'questions_screen.dart' show AskTeacherScreen;
 import 'solve_screen.dart';
 import '../widgets/problem_stem.dart';
@@ -65,136 +69,113 @@ class _WrongNoteScreenState extends State<WrongNoteScreen> {
       3: app.bookmarks.length,
     };
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(32, 28, 32, 40),
-      children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-          const Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('오답노트', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -1.0)),
-              SizedBox(height: 4),
-              Text('틀린 문제는 여기 모여요. 1일, 3일, 7일 뒤에 다시 맞히면 졸업해요.',
-                  style: TextStyle(color: AppColors.inkSoft, fontSize: 15, fontWeight: FontWeight.w500)),
-            ]),
-          ),
+    final l = AppLayout.of(context);
+    return LayoutBuilder(builder: (context, box) {
+      final cols = box.maxWidth - l.gutter * 2 >= 1040 ? 2 : 1;
+      final inner = math.min(box.maxWidth - l.gutter * 2, cols == 2 ? 1400.0 : 760.0);
+      return ListView(
+        padding: EdgeInsets.fromLTRB(l.gutter, l.top, math.max(l.gutter, box.maxWidth - l.gutter - inner), 48),
+        children: [
+          const PageTitle('오답노트', note: '1일, 3일, 7일 뒤에 다시 맞히면 졸업해요.'),
           if (due.isNotEmpty)
-            FilledButton.icon(
-              style: FilledButton.styleFrom(backgroundColor: AppColors.accent, minimumSize: const Size(0, 52)),
-              onPressed: () => SolveScreen.open(
-                context,
-                title: '오답 복습',
-                mode: 'review',
-                problems: [
-                  for (final s in due)
-                    if (app.problem(s.baseId) case final Problem p) app.hasVariant(p) ? app.makeVariant(p) : p,
-                ],
-              ),
-              icon: const Icon(Icons.replay_rounded),
-              label: Text('복습 시작 (${due.length})'),
-            ),
-        ]),
-        const SizedBox(height: 22),
-        // 상태: 한 줄짜리 구분 버튼 (개수는 고정폭 숫자)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: SegmentedButton<int>(
-              key: const Key('wn-tabs'),
-              showSelectedIcon: false,
-              segments: [
-                for (final (i, label) in [(0, '오늘 복습'), (1, '전체 오답'), (2, '졸업한 문제'), (3, '북마크')])
-                  ButtonSegment(
-                    value: i,
-                    label: Text.rich(TextSpan(children: [
-                      TextSpan(text: label),
-                      if (counts[i]! > 0)
-                        TextSpan(
-                            text: '  ${counts[i]}',
-                            style: const TextStyle(fontWeight: FontWeight.w600, fontFeatures: AppColors.tabular)),
-                    ])),
-                  ),
-              ],
-              selected: {_tab},
-              onSelectionChanged: (v) => setState(() => _tab = v.first),
-            ),
-        ),
-        // 과목: 조용한 칩 (선택하면 흑연 바탕)
-        if (solvedCourses.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            ChoiceChip(
-              label: const Text('모든 과목'),
-              selected: _subject == null,
-              selectedColor: AppColors.ink,
-              labelStyle: TextStyle(
-                  fontWeight: FontWeight.w700, color: _subject == null ? Colors.white : AppColors.inkSoft),
-              onSelected: (_) => setState(() => _subject = null),
-            ),
-            for (final s in solvedCourses)
-              ChoiceChip(
-                key: Key('wn-subject-${s.id}'),
-                avatar: Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(color: Color(s.color), shape: BoxShape.circle),
+            Padding(
+              padding: EdgeInsets.only(top: l.short ? 12 : 22),
+              child: FocusPanel(
+                padding: l.short ? const EdgeInsets.all(16) : null,
+                child: ActionRow(
+                  breakAt: 320,
+                  actions: [
+                    FilledButton(
+                      key: const Key('wn-start'),
+                      onPressed: () => SolveScreen.open(
+                        context,
+                        title: '오답 복습',
+                        mode: 'review',
+                        problems: [
+                          for (final s in due)
+                            if (app.problem(s.baseId) case final Problem p) app.hasVariant(p) ? app.makeVariant(p) : p,
+                        ],
+                      ),
+                      child: const Text('복습 시작'),
+                    ),
+                  ],
+                  child: Text('오늘 복습할 문제 ${due.length}개', style: AppText.row),
                 ),
-                label: Text(s.name),
-                selected: _subject == s.id,
-                selectedColor: AppColors.ink,
-                labelStyle: TextStyle(
-                    fontWeight: FontWeight.w700, color: _subject == s.id ? Colors.white : AppColors.inkSoft),
-                onSelected: (_) => setState(() => _subject = s.id),
               ),
-          ]),
-        ],
-        // 지금 보이는 목록을 그대로 다시 풀기 (오늘 복습을 모두 볼 때는 위의 "복습 시작" 이 같은 일을 한다)
-        if (shown.isNotEmpty && (_tab != 0 || _subject != null)) ...[
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              key: const Key('wn-redo-all'),
-              style: TextButton.styleFrom(
-                  foregroundColor: AppColors.accent, minimumSize: const Size(48, 48), padding: EdgeInsets.zero),
-              onPressed: () => SolveScreen.open(
-                context,
-                title: '다시 풀기',
-                mode: 'review',
-                problems: shown,
-              ),
-              child: Text('보이는 ${shown.length}문제 모두 다시 풀기', style: const TextStyle(fontWeight: FontWeight.w700)),
             ),
+          SizedBox(height: l.short ? 8 : 20),
+          TextTabs<int>(
+            key: const Key('wn-tabs'),
+            items: [
+              for (final (i, label) in [(0, '오늘 복습'), (1, '전체 오답'), (2, '졸업'), (3, '북마크')])
+                (i, counts[i]! > 0 ? '$label ${counts[i]}' : label),
+            ],
+            selected: _tab,
+            onChanged: (v) => setState(() => _tab = v),
           ),
-        ],
-        if (app.lockedNoteCount > 0) ...[
+          if (solvedCourses.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            TextChoices<String?>(
+              items: [(null, '모든 과목'), for (final s in solvedCourses) (s.id, s.name)],
+              selected: _subject,
+              onChanged: (v) => setState(() => _subject = v),
+              keyOf: (v) => v == null ? null : Key('wn-subject-$v'),
+            ),
+          ],
+          // 지금 보이는 목록을 그대로 다시 풀기 (오늘 복습을 모두 볼 때는 위의 버튼이 같은 일을 한다)
+          if (shown.isNotEmpty && (_tab != 0 || _subject != null))
+            Align(
+              alignment: Alignment.centerLeft,
+              child: _TextAction(
+                '보이는 ${shown.length}문제 모두 다시 풀기',
+                key: const Key('wn-redo-all'),
+                onTap: () => SolveScreen.open(context, title: '다시 풀기', mode: 'review', problems: shown),
+              ),
+            ),
+          if (app.lockedNoteCount > 0) LockedNotice('잠긴 교재의 오답·북마크가 ${app.lockedNoteCount}개 있어요.'),
           const SizedBox(height: 12),
-          LockedNotice('잠긴 교재의 오답·북마크가 ${app.lockedNoteCount}개 있어요.'),
+          if (list.isEmpty)
+            EmptyState(
+              title: _tab == 0
+                  ? '지금 복습할 문제가 없어요'
+                  : _tab == 3
+                      ? '북마크한 문제가 없어요'
+                      : '여기는 비어 있어요',
+              message: _tab == 0 ? '오늘 틀린 문제는 내일 이곳에 다시 나와요.' : null,
+            )
+          else
+            Wrap(spacing: 56, children: [
+              for (final s in list)
+                SizedBox(width: (inner - (cols - 1) * 56) / cols, child: _WrongEntry(key: ValueKey(s.baseId), state: s)),
+            ]),
         ],
-        const SizedBox(height: 24),
-        if (list.isEmpty)
-          EmptyState(
-            icon: _tab == 3 ? Icons.bookmark_border_rounded : Icons.check_circle_outline_rounded,
-            title: _tab == 0
-                ? '지금 복습할 문제가 없어요'
-                : _tab == 3
-                    ? '북마크한 문제가 없어요'
-                    : '여기는 비어 있어요',
-            message: _tab == 0 ? '오늘 틀린 문제는 내일 이곳에 다시 나와요.' : null,
-          )
-        else
-          LayoutBuilder(builder: (context, box) {
-            final cols = box.maxWidth >= 1100 ? 2 : 1;
-            final w = (box.maxWidth - (cols - 1) * 16) / cols;
-            return Wrap(spacing: 16, runSpacing: 16, children: [
-              for (final s in list) SizedBox(width: w, child: _WrongCard(state: s)),
-            ]);
-          }),
-      ],
-    );
+      );
+    });
   }
 }
 
-class _WrongCard extends StatelessWidget {
-  const _WrongCard({required this.state});
+/// 왼쪽 끝을 본문에 맞춘 글자 버튼.
+class _TextAction extends StatelessWidget {
+  const _TextAction(this.label, {super.key, required this.onTap, this.strong = true});
+  final String label;
+  final VoidCallback onTap;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+        style: TextButton.styleFrom(
+            minimumSize: const Size(44, 48),
+            padding: const EdgeInsets.only(right: 20),
+            alignment: Alignment.centerLeft,
+            foregroundColor: strong ? SchoolLook.of(context).accent : AppColors.inkSoft),
+        onPressed: onTap,
+        child: Text(label),
+      );
+}
+
+/// 오답 하나. 위에 가는 줄을 긋고 유형 … 복습할 날, 문제, 내 답과 정답, 할 수 있는 일.
+class _WrongEntry extends StatelessWidget {
+  const _WrongEntry({super.key, required this.state});
   final ProblemState state;
 
   String _when(int? at) {
@@ -212,144 +193,79 @@ class _WrongCard extends StatelessWidget {
     final app = AppScope.of(context);
     final p = app.problem(state.baseId);
     if (p == null) return const SizedBox();
-    final color = Color(app.bank.subject(p.subjectId)?.color ?? 0xFF2F6BFF);
     final wrongAns = state.lastWrongAnswer;
-    final dueNow = state.isDue(DateTime.now().millisecondsSinceEpoch);
-    final hasInk = state.lastWrongAttemptId != null &&
-        app.attempts.any((a) => a.id == state.lastWrongAttemptId && a.hasInk);
+    final hasInk =
+        state.lastWrongAttemptId != null && app.attempts.any((a) => a.id == state.lastWrongAttemptId && a.hasInk);
     final right = p.isEssay
         ? expectedDisplay(p)
         : p.isChoice
             ? circled(int.tryParse(p.answer) ?? 0)
             : '${p.answer} ${p.answerUnit ?? ''}'.trim();
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          // 머리: 과목 색 점 + 과목, 유형 · 오른쪽에 복습 단계
-          Row(children: [
-            Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-            const SizedBox(width: 8),
-            Text(p.subjectName,
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.inkMuted)),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(p.topic.isEmpty ? p.unit : p.topic,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, letterSpacing: -0.3)),
-            ),
-            const SizedBox(width: 12),
-            if (state.inWrongNote) ...[
-              _StageDots(stage: state.reviewStage),
-              const SizedBox(width: 10),
-              Text(_when(state.nextReviewAt),
-                  style: TextStyle(
-                      fontSize: 13, fontWeight: FontWeight.w700, color: dueNow ? AppColors.accent : AppColors.inkMuted)),
-            ] else if (state.resolvedAt != null)
-              const Pill('졸업', color: AppColors.correct, icon: Icons.school_rounded, dense: true),
-          ]),
-          const SizedBox(height: 14),
-          ProblemStem(p, maxLines: 4, style: const TextStyle(fontSize: 15, color: AppColors.ink, height: 1.6)),
-          const SizedBox(height: 14),
-          // 내 답 / 정답 — 종이색 한 칸에 나란히
-          Container(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-            decoration: BoxDecoration(color: AppColors.paper, borderRadius: BorderRadius.circular(12)),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  if (wrongAns != null)
-                    _kv('내 답', p.isChoice ? circled(int.tryParse(wrongAns) ?? 0) : wrongAns, AppColors.wrong),
-                  _kv(p.isEssay ? '모범' : '정답', right, AppColors.correct),
-                  const SizedBox(height: 2),
-                  Text('${state.attempts}번 풀어서 ${state.wrong}번 틀렸어요',
-                      style: const TextStyle(
-                          fontSize: 12.5, color: AppColors.inkMuted, fontWeight: FontWeight.w600, fontFeatures: AppColors.tabular)),
-                ]),
-              ),
-              if (hasInk) ...[
-                const SizedBox(width: 12),
-                SizedBox(width: 170, child: InkThumbnail(attemptId: state.lastWrongAttemptId!, height: 96)),
-              ],
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const Divider(),
+      const SizedBox(height: 16),
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Flexible(child: Text(p.topic.isEmpty ? p.unit : p.topic, style: AppText.section)),
+              const SizedBox(width: 6),
+              SolvedMark(correct: app.lastResult(state.baseId)),
             ]),
-          ),
-          if (state.note.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-              decoration: BoxDecoration(color: AppColors.highlightSoft, borderRadius: BorderRadius.circular(12)),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Icon(Icons.sticky_note_2_outlined, size: 17, color: AppColors.inkSoft),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(state.note, style: const TextStyle(color: AppColors.ink, fontWeight: FontWeight.w600)),
-                ),
-              ]),
-            ),
-          ],
-          const SizedBox(height: 12),
-          // 동작: 주 동작 하나(다시 풀기) + 글자 단추
-          Wrap(spacing: 4, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            FilledButton.icon(
-              style: FilledButton.styleFrom(minimumSize: const Size(0, 48), padding: const EdgeInsets.symmetric(horizontal: 18)),
-              onPressed: () => SolveScreen.open(context, title: '다시 풀기', mode: 'review', problems: [p]),
-              icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: const Text('다시 풀기'),
-            ),
-            const SizedBox(width: 4),
-            if (p.hasTemplate)
-              TextButton.icon(
-                style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
-                onPressed: () => SolveScreen.open(context,
-                    title: '변형으로 복습', mode: 'variant', problems: app.variantsFor(p, 3)),
-                icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                label: const Text('변형 3문제'),
-              ),
-            TextButton.icon(
-              style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
-              onPressed: () => _showSolution(context, p),
-              icon: const Icon(Icons.menu_book_outlined, size: 18),
-              label: const Text('해설'),
-            ),
-            TextButton.icon(
-              style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
-              onPressed: () => _editNote(context, app, state),
-              icon: const Icon(Icons.sticky_note_2_outlined, size: 18),
-              label: const Text('메모'),
-            ),
-            if (app.signedIn && !app.isTeacher)
-              TextButton.icon(
-                key: Key('wn-ask-${p.id}'),
-                style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
-                onPressed: () => AskTeacherScreen.open(context, problem: p),
-                icon: const Icon(Icons.contact_support_outlined, size: 18),
-                label: const Text('선생님께 질문'),
-              ),
-            if (state.inWrongNote)
-              TextButton.icon(
-                style: TextButton.styleFrom(minimumSize: const Size(0, 48), foregroundColor: AppColors.correct),
-                onPressed: () => app.markResolved(state.baseId),
-                icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
-                label: const Text('이해했어요'),
-              ),
+            Text('${p.subjectName} · ${state.attempts}번 풀어 ${state.wrong}번 틀림', style: AppText.note),
           ]),
-        ]),
-      ),
-    );
+        ),
+        const SizedBox(width: 16),
+        if (state.inWrongNote)
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text(_when(state.nextReviewAt), style: AppText.note.copyWith(color: AppColors.ink)),
+            Text('복습 ${state.reviewStage} / 3', style: AppText.note),
+          ])
+        else if (state.resolvedAt != null)
+          const Text('졸업', style: AppText.note),
+      ]),
+      const SizedBox(height: 10),
+      ProblemStem(p, maxLines: 4, style: AppText.row.copyWith(fontWeight: FontWeight.w400, height: 1.6)),
+      const SizedBox(height: 12),
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (wrongAns != null)
+              _kv('내 답', p.isChoice ? circled(int.tryParse(wrongAns) ?? 0) : wrongAns, AppColors.wrong),
+            _kv(p.isEssay ? '모범' : '정답', right, AppColors.ink),
+            if (state.note.isNotEmpty) _kv('메모', state.note, AppColors.ink),
+          ]),
+        ),
+        if (hasInk) ...[
+          const SizedBox(width: 12),
+          SizedBox(width: 150, child: InkThumbnail(attemptId: state.lastWrongAttemptId!, height: 88)),
+        ],
+      ]),
+      const SizedBox(height: 4),
+      Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+        _TextAction('다시 풀기', onTap: () => SolveScreen.open(context, title: '다시 풀기', mode: 'review', problems: [p])),
+        if (p.hasTemplate)
+          _TextAction('변형 3문제',
+              strong: false,
+              onTap: () =>
+                  SolveScreen.open(context, title: '변형으로 복습', mode: 'variant', problems: app.variantsFor(p, 3))),
+        _TextAction('해설', strong: false, onTap: () => _showSolution(context, p)),
+        _TextAction('메모', strong: false, onTap: () => _editNote(context, app, state)),
+        if (app.signedIn && !app.isTeacher)
+          _TextAction('선생님께 질문',
+              key: Key('wn-ask-${p.id}'), strong: false, onTap: () => AskTeacherScreen.open(context, problem: p)),
+        if (state.inWrongNote)
+          _TextAction('이해했어요', strong: false, onTap: () => app.markResolved(state.baseId)),
+      ]),
+      const SizedBox(height: 14),
+    ]);
   }
 
   Widget _kv(String k, String v, Color c) => Padding(
         padding: const EdgeInsets.only(bottom: 4),
         child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-          SizedBox(
-              width: 44,
-              child: Text(k, style: const TextStyle(fontSize: 13, color: AppColors.inkMuted, fontWeight: FontWeight.w600))),
-          Flexible(
-            child: Text(v,
-                style: TextStyle(fontSize: 16, color: c, fontWeight: FontWeight.w800, fontFeatures: AppColors.tabular)),
-          ),
+          SizedBox(width: 44, child: Text(k, style: AppText.note)),
+          Flexible(child: Text(v, style: AppText.row.copyWith(color: c))),
         ]),
       );
 
@@ -358,6 +274,7 @@ class _WrongCard extends StatelessWidget {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: const Text('오답 메모'),
         content: SizedBox(
           width: 460,
@@ -391,37 +308,12 @@ class _WrongCard extends StatelessWidget {
           width: 560,
           child: SingleChildScrollView(
             child: ProblemSolution(p,
-                style: TextStyle(
-                    fontSize: 16, color: AppColors.ink, height: 1.7, fontFamily: p.texStyle ? AppTheme.texSerif : null)),
+                style: AppText.row.copyWith(
+                    fontWeight: FontWeight.w400, height: 1.7, fontFamily: p.texStyle ? AppTheme.texSerif : null)),
           ),
         ),
         actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('닫기'))],
       ),
-    );
-  }
-}
-
-class _StageDots extends StatelessWidget {
-  const _StageDots({required this.stage});
-  final int stage;
-
-  @override
-  Widget build(BuildContext context) {
-    const total = 3;
-    return Tooltip(
-      message: '복습 단계 $stage / $total',
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        for (var i = 0; i < total; i++)
-          Container(
-            width: 14,
-            height: 4,
-            margin: EdgeInsets.only(left: i == 0 ? 0 : 3),
-            decoration: BoxDecoration(
-              color: i < stage ? AppColors.correct : AppColors.lineStrong,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-      ]),
     );
   }
 }

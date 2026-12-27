@@ -348,6 +348,12 @@ class AppSettings {
   /// 선생님만: 문항의 출처·머리표(기출 · 변형(원: …) 등)를 앱에서도 본다. 기본은 꺼짐 (올릴 때만 보면 되니까).
   bool showOrigin;
 
+  /// 메뉴와 버튼을 고른 학교에 맞춘 색으로 (lib/app/school_look.dart). 끄면 기본 파랑.
+  bool schoolColors;
+
+  /// 과목 책마다 마지막에 고른 갈래 (책 id → BookPart 이름).
+  final Map<String, String> bookParts;
+
   AppSettings({
     this.dailyGoal = 10,
     this.serverUrl = '',
@@ -360,7 +366,9 @@ class AppSettings {
     this.fullscreenSolve = true,
     this.examFont = true,
     this.showOrigin = false,
-  });
+    this.schoolColors = true,
+    Map<String, String>? bookParts,
+  }) : bookParts = bookParts ?? {};
 
   Map<String, dynamic> toJson() => {
         'dailyGoal': dailyGoal,
@@ -373,6 +381,8 @@ class AppSettings {
         'fullscreenSolve': fullscreenSolve,
         'examFont': examFont,
         'showOrigin': showOrigin,
+        'schoolColors': schoolColors,
+        if (bookParts.isNotEmpty) 'bookParts': bookParts,
       };
 
   static AppSettings fromJson(Map<String, dynamic> j) => AppSettings(
@@ -386,5 +396,10 @@ class AppSettings {
         fullscreenSolve: j['fullscreenSolve'] != false,
         examFont: j['examFont'] != false,
         showOrigin: j['showOrigin'] == true,
+        schoolColors: j['schoolColors'] != false,
+        bookParts: {
+          if (j['bookParts'] case final Map m)
+            for (final e in m.entries) '${e.key}': '${e.value}',
+        },
       );
 }

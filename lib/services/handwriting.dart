@@ -11,12 +11,13 @@ import 'answer_reader.dart';
 
 enum HandwritingStatus { unknown, downloading, ready, unavailable }
 
-/// 정답이 어떻게 생겼나 (필기를 읽을 때만 쓴다): 숫자·분수·√·π / 복소수(i 포함) / 글자 하나짜리 문자가 든 짧은 식 / 그 밖.
-enum AnswerShape { numeric, complex, formula, other }
+/// 정답이 어떻게 생겼나 (필기를 읽을 때만 쓴다): 숫자·분수·√·π / 복소수(i 포함) / 글자 하나짜리 문자가 든 짧은 식 /
+/// e · ln · sin … 이 든 수 / i 와 e · ln · sin … 이 든 수 / 그 밖.
+enum AnswerShape { numeric, complex, formula, constant, complexConstant, other }
 
 /// 답칸 필기 읽기. 모두 기기 안에서 한다.
 ///
-/// 숫자 · 복소수 · 짧은 식은 앱에 든 작은 모델([AnswerReader])이 먼저 읽고, 확신이 낮을 때만 Google ML Kit
+/// 숫자 · 복소수 · e 와 ln sin … 이 든 수 · 짧은 식은 앱에 든 작은 모델([AnswerReader])이 먼저 읽고, 확신이 낮을 때만 Google ML Kit
 /// (Digital Ink) 의 후보를 섞는다. 그 밖의 답(한글 · 영어 단어 · 구간)은 ML Kit 만 쓴다.
 class Handwriting {
   Handwriting._();
@@ -120,12 +121,23 @@ class Handwriting {
   }
 
   static bool _isNumber(AnswerShape shape) => shape == AnswerShape.numeric || shape == AnswerShape.complex;
+  static bool _hasWords(AnswerShape shape) => shape == AnswerShape.constant || shape == AnswerShape.complexConstant;
+  static bool _hasI(AnswerShape shape) => shape == AnswerShape.complex || shape == AnswerShape.complexConstant;
 
   static AnswerSymbols _symbolsOf(AnswerShape shape) => switch (shape) {
         AnswerShape.complex => AnswerSymbols.complex,
         AnswerShape.formula => AnswerSymbols.formula,
+        AnswerShape.constant => AnswerSymbols.constant,
+        AnswerShape.complexConstant => AnswerSymbols.complexConstant,
         _ => AnswerSymbols.numeric,
       };
+
+  /// 모델이 읽은 글자는 이미 정답 꼴에 맞게 고른 것이라 닮은 글자를 바꾸지 않는다 (ln 의 l 을 1 로 바꾸지 않게).
+  static String _ownText(String text, AnswerShape shape, bool list) {
+    if (!_hasWords(shape)) return cleanAnswer(text, shape: shape, keepComma: list);
+    // 5e-8 은 채점기가 5×10⁻⁸ 로 읽으므로 5·e-8 로 적는다
+    return text.replaceFirst(RegExp('^='), '').replaceAllMapped(RegExp(r'([0-9])e(?=[+-][0-9])'), (m) => '${m[1]}·e');
+  }
 
   /// 앱에 든 모델의 후보 [own] 과 ML Kit 의 후보 [other] 를 한 목록으로 (좋은 것부터).
   /// - 모델의 확신이 [sure] 이상이면 모델 것만.
@@ -136,13 +148,13 @@ class Handwriting {
       {AnswerShape shape = AnswerShape.numeric, bool list = false, int limit = 6}) {
     final mine = <String>[];
     for (final g in own) {
-      final t = cleanAnswer(g.text, shape: shape, keepComma: list);
+      final t = _ownText(g.text, shape, list);
       if (t.isNotEmpty && !mine.contains(t)) mine.add(t);
     }
     if (mine.isEmpty) return other.take(limit).toList();
     if (other.isEmpty || own.first.confidence >= sure) return mine.take(limit).toList();
     // (1)/(2) 와 1/2 는 같은 답으로 본다
-    String key(String t) => t.replaceAllMapped(RegExp(r'\(([0-9.]+|[πa-z])\)'), (m) => m[1]!);
+    String key(String t) => t.replaceAllMapped(RegExp(r'(?<![a-z])\(([0-9.]+|[πa-z])\)'), (m) => m[1]!);
     final others = {for (final t in other) key(t)};
     final both = [for (final t in mine.take(3)) if (others.contains(key(t))) t];
     final out = <String>[], seen = <String>{};
@@ -169,12 +181,15 @@ class Handwriting {
       ];
       // 분수를 위아래로 쓴 경우 (분자 / 가로줄 / 분모): 한 줄로 읽으면 "34" 처럼 되므로 따로 읽어 잇는다
       final f = splitFraction(strokes);
-      if (f != null && _isNumber(shape)) {
+      if (f != null && (_isNumber(shape) || _hasWords(shape))) {
         Future<List<String>> part(List<InkStroke> ss) async => ss.isEmpty
             ? const ['']
             : [
-                for (final t in [...await _readSigned(r, ss, shape: shape, list: list), ...await _read(r, ss)])
-                  cleanAnswer(t, shape: shape, keepComma: list)
+                if (_hasWords(shape))
+                  for (final t in await _read(r, ss)) variants(t, shape: shape, list: list).first
+                else
+                  for (final t in [...await _readSigned(r, ss, shape: shape, list: list), ...await _read(r, ss)])
+                    cleanAnswer(t, shape: shape, keepComma: list)
               ];
         final combos = combineFraction(
           await part(f.before),
@@ -491,7 +506,7 @@ class Handwriting {
         if (t.isEmpty || !seen.add(t)) continue;
         var score = k;
         if (!_looksLike(t, shape)) score += 100;
-        if (shape == AnswerShape.complex && !t.contains('i')) score += 40; // a complex answer has an i
+        if (_hasI(shape) && !t.replaceAll('sin', '').contains('i')) score += 40; // a complex answer has an i
         scored.add((t, score, scored.length));
       }
     }
@@ -500,26 +515,46 @@ class Handwriting {
   }
 
   static final RegExp _numericChars = RegExp(r'^[0-9+\-*/^().,√π±]+$');
-  static final RegExp _complexChars = RegExp(r'^[0-9+\-*/^().,√πi±]+$');
+  static final RegExp _complexChars = RegExp(r'^[0-9+\-*/^().,√πij±]+$');
   // 앱에 든 모델이 아는 문자로만 된 식 (낱말은 아니게: 문자가 셋 이상 이어지면 안 된다)
-  static final RegExp _formulaChars = RegExp(r'^[0-9+\-*/^().,√π±ixytne]+$');
+  static final RegExp _formulaChars = RegExp(r'^[0-9+\-*/^().,√π±ixytnerzscaC_θωλμαβφ]+$');
+  static final RegExp _wordChars = RegExp(r'^[0-9+\-*/^().,√π±e]+$');
+  static final RegExp _words = RegExp('(${AnswerLayout.functions.join('|')})(?![a-z])');
 
   static bool _looksLike(String t, AnswerShape shape) => switch (shape) {
         AnswerShape.numeric => _numericChars.hasMatch(t),
         AnswerShape.complex => _complexChars.hasMatch(t),
         AnswerShape.formula => _formulaChars.hasMatch(t),
+        AnswerShape.constant => _wordChars.hasMatch(t.replaceAll(_words, '')),
+        AnswerShape.complexConstant => _wordChars.hasMatch(t.replaceAll(_words, '').replaceAll(RegExp('[ij]'), '')),
         AnswerShape.other => true,
       };
 
   /// 정답이 쉼표로 이은 여러 값인지 (예: "1,3", "-2, 5").
   static bool isListAnswer(String answer) => answer.contains(',');
 
+  /// 정답을 적는 여러 방법을 하나로: pi·sqrt()·²·exp()·× 로 적은 교재도 π·√·^2·e^·* 로 적은 것과 같은 꼴로 본다.
+  static String _plain(String answer) => Grader.plainBraces(answer
+          .replaceAll(RegExp(r'\s'), '')
+          .replaceAll('−', '-')
+          .replaceAll(RegExp('[×·⋅]'), '*')
+          .replaceAll('²', '^2')
+          .replaceAll('³', '^3')
+          .replaceAllMapped(RegExp('[₀-₉]'), (m) => '_${m[0]!.codeUnitAt(0) - 0x2080}'))
+      .replaceAll(RegExp(r'sqrt(?=\()'), '√')
+      .replaceAll(RegExp(r'exp(?=\()'), 'e^')
+      .replaceAll(RegExp(r'(?<![a-zA-Z])pi(?![a-zA-Z])|(?<=[0-9)])pi(?![a-zA-Z])'), 'π');
+
   /// What the *expected answer* looks like — used only to read the handwriting, never to check it.
   static AnswerShape shapeOf(String answer) {
-    final a = Grader.plainBraces(answer.replaceAll(RegExp(r'\s'), '').replaceAll('−', '-'));
+    final a = _plain(answer);
     if (a.isEmpty) return AnswerShape.other;
     if (_numericChars.hasMatch(a)) return AnswerShape.numeric;
-    if (a.contains('i') && _complexChars.hasMatch(a)) return AnswerShape.complex;
+    if (_complexChars.hasMatch(a)) return AnswerShape.complex;
+    // e · ln · sin … 이 든 수: 함수 이름을 빼면 숫자와 e (와 i) 만 남는다. e 뿐이면 e^t 같은 식과 달리 문자가 없는 것.
+    final rest = a.replaceAll(_words, '');
+    if (_wordChars.hasMatch(rest)) return AnswerShape.constant;
+    if (_wordChars.hasMatch(rest.replaceAll(RegExp('[ij]'), ''))) return AnswerShape.complexConstant;
     if (_formulaChars.hasMatch(a) && !a.contains(RegExp(r'[a-z]{3}'))) return AnswerShape.formula;
     return AnswerShape.other;
   }
@@ -527,6 +562,16 @@ class Handwriting {
   /// The ways one recognizer output can be read, most likely first.
   @visibleForTesting
   static List<String> variants(String raw, {AnswerShape shape = AnswerShape.other, bool list = false}) {
+    if (_hasWords(shape)) {
+      // 함수 이름은 그대로 두고 (In2 · 1n2 는 ln2), 나머지 글자만 숫자로
+      final words = raw.replaceAll(' ', '').replaceAll(RegExp('[lI1|]n'), 'ln').replaceAll('l0g', 'log');
+      final inner = shape == AnswerShape.constant ? AnswerShape.numeric : AnswerShape.complex;
+      String part(String t) => t.isEmpty
+          ? ''
+          : t.splitMapJoin('e', onNonMatch: (x) => x.isEmpty ? '' : cleanAnswer(x, shape: inner, keepComma: true));
+      final t = words.splitMapJoin(_words, onNonMatch: part);
+      return [list ? t : t.replaceAll(',', '.')];
+    }
     if (shape == AnswerShape.complex) {
       // 허수단위: i 로 읽는 쪽과 숫자 1 로 읽는 쪽을 둘 다 낸다 (i 가 있는 쪽이 앞)
       final asI = cleanAnswer(raw.replaceAll(RegExp(r'[lI|jJıíì!¡]'), 'i'), shape: shape, keepComma: list);

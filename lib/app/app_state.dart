@@ -530,6 +530,9 @@ class AppState extends ChangeNotifier {
 
   bool isSolved(String baseId) => (states[baseId]?.attempts ?? 0) > 0;
 
+  /// 마지막으로 풀었을 때 맞혔나. 안 푼 문제는 null.
+  bool? lastResult(String baseId) => isSolved(baseId) ? states[baseId]!.lastCorrect : null;
+
   bool _attempted(String problemId) => attempts.any((a) => a.problemId == problemId);
 
   /// Is there any variant (authored twin or template) for this problem's family?
@@ -697,6 +700,9 @@ class AppState extends ChangeNotifier {
     final key = _draftKey(problemId);
     return (_drafts[key] ?? await _draft(key)).save(InkDocument());
   }
+
+  /// 열어 둔 종이의 배치 번호 ([InkDocument.sheet]). 다른 기기에서 막 받은 것도 들어 있다.
+  int? draftSheet(String problemId) => _drafts[_draftKey(problemId)]?.sheet;
 
   /// 풀이 화면이 연 종이에 다른 기기의 필기가 오면 알린다 ([NoteSession.beforeRemote], [NoteSession.onRemote]).
   void watchDraft(String problemId,
@@ -1111,10 +1117,10 @@ class AppState extends ChangeNotifier {
 
   int get todayStudyMs => studyMsOn(dayKey(DateTime.now()));
 
-  /// 그날 앱에서 읽고 풀고 쓴 시간 가운데 타이머와 겹치지 않은 만큼 (둘을 더하면 하루 공부시간).
-  int appStudyMsOn(String day) => studyClock.appMs(day, sessions, studyStartedAt, attempts);
+  /// 그날 문제를 푼 시간 = 하루 공부시간. 읽은 시간과 타이머는 넣지 않는다.
+  int appStudyMsOn(String day) => studyClock.appMs(day, attempts);
 
-  int totalStudyMsOn(String day) => studyMsOn(day) + appStudyMsOn(day);
+  int totalStudyMsOn(String day) => appStudyMsOn(day);
 
   // ------------------------------------------------------------ 할 일
   List<TodoItem> get todayTodos {

@@ -1,4 +1,4 @@
-// 답칸 필기를 기기 안에서 읽는 작은 모델 (숫자 · 분수 · √ · π · i · 짧은 식).
+// 답칸 필기를 기기 안에서 읽는 작은 모델 (숫자 · 분수 · √ · π · i · e · ln sin cos … · 그리스 문자 · 짧은 식).
 //
 // 1) 가까운 획끼리 묶어 보고 (1~3획) 묶음마다 "어떤 기호인지 / 기호가 아닌지" 를 작은 신경망으로 매긴다.
 // 2) 모든 획을 한 번씩만 쓰는 묶음 조합 가운데 점수가 좋은 것을 고른다.
@@ -11,7 +11,20 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 /// 어떤 기호까지 나올 수 있는 답인가 (정답 값이 아니라 생김새만).
-enum AnswerSymbols { numeric, complex, formula }
+/// 수 / i 가 든 수 / 문자가 든 식 / e · ln · sin … 이 든 수 / i 와 e · ln · sin … 이 든 수.
+enum AnswerSymbols {
+  numeric,
+  complex,
+  formula,
+  constant,
+  complexConstant;
+
+  /// 허수단위가 나올 수 있는가
+  bool get hasI => this != numeric && this != constant;
+
+  /// 함수 이름(ln, sin …)이 나올 수 있는가
+  bool get hasWords => this == constant || this == complexConstant;
+}
 
 /// 읽은 답 하나: [text] 는 채점기 형식, [confidence] 는 후보들 사이의 비중 (0~1).
 class AnswerGuess {
@@ -126,6 +139,33 @@ class _Page {
       r[i] = 0.25 * q[i - 2] + 0.5 * q[i] + 0.25 * q[i + 2];
     }
     return r;
+  }
+
+  /// 빨리 쓰면 i 의 점이 옆으로 멀리 찍힌다. 기둥 위쪽에 뜬 작은 점을 가장 가까운 기둥 쪽으로 당겨 놓고 본다.
+  /// 소수점은 기둥 아래쪽에 있어 걸리지 않고, 사이에 분수 줄이 있으면 건드리지 않는다.
+  void pullDots() {
+    for (var i = 0; i < box.length; i++) {
+      final d = box[i];
+      if (math.max(d.w, d.h) > 0.22 * ref) continue;
+      var stem = -1;
+      var far = double.infinity;
+      for (var j = 0; j < box.length; j++) {
+        final b = box[j];
+        final gap = b.y0 - d.y1;
+        if (j == i || b.h < 0.3 * ref || b.w > 0.5 * b.h || gap < 0.02 * ref || gap > 0.6 * math.max(ref, b.h)) continue;
+        final off = (d.cx - (b.x0 + b.x1) / 2).abs();
+        if (off < far) (stem, far) = (j, off);
+      }
+      if (stem < 0 || far <= 0.12 * ref || far > 0.55 * math.max(ref, box[stem].h)) continue;
+      final b = box[stem];
+      final barred = box.any((o) => o.w > 0.3 * ref && o.h < 0.3 * o.w && o.cy > d.cy && o.cy < b.y0 + 0.1 * ref && o.x0 < b.x1 && o.x1 > b.x0);
+      if (barred) continue;
+      final dx = (d.cx > b.cx ? -1 : 1) * (far - 0.1 * ref);
+      box[i] = _Box(d.x0 + dx, d.y0, d.x1 + dx, d.y1);
+      for (var k = 0; k < pts[i].length; k += 2) {
+        pts[i][k] += dx;
+      }
+    }
   }
 
   /// 한 기호일 수 있는 획 묶음들.
@@ -462,6 +502,7 @@ class _Job {
     final order = [for (var i = 0; i < ss.length; i++) i]
       ..sort((a, b) => x0[a] != x0[b] ? x0[a].compareTo(x0[b]) : a.compareTo(b));
     page = _Page([for (final i in order) ss[i]]);
+    if (symbols.hasI && symbols != AnswerSymbols.formula) page!.pullDots();
     groups = page!.candidates();
   }
 
@@ -475,8 +516,12 @@ class _Job {
   int _at = 0;
 
   bool _allowed(String l) => switch (l) {
-        'i' => symbols != AnswerSymbols.numeric,
-        'e' || 'x' || 'y' || 't' || 'n' => symbols == AnswerSymbols.formula,
+        'e' => symbols != AnswerSymbols.numeric,
+        'j' => symbols == AnswerSymbols.complex || symbols == AnswerSymbols.complexConstant,
+        'i' => symbols != AnswerSymbols.numeric, // sin 의 i 도 있다
+        'l' || 'o' || 'g' || 'h' => symbols.hasWords,
+        'n' || 's' || 'c' || 't' || 'a' || 'r' => symbols.hasWords || symbols == AnswerSymbols.formula,
+        'x' || 'y' || 'z' || 'p' || 'θ' || 'ω' || 'λ' || 'μ' || 'α' || 'β' || 'φ' => symbols == AnswerSymbols.formula && l != 'p',
         _ => true,
       };
 
@@ -487,19 +532,43 @@ class _Job {
     page!.features(g, _x);
     final p = reader._net.run(_x);
     final labels = reader.labels;
-    var mass = 0.0, comma = 0.0;
+    var mass = 0.0;
+    final of = <String, double>{};
     for (var i = 0; i < p.length; i++) {
       if (_allowed(labels[i])) mass += p[i];
-      if (labels[i] == ',') comma = p[i];
+      of[labels[i]] = p[i];
     }
+    // 모양이 같거나 거의 같은 글자는 앞뒤로 가린다: ln 의 l 과 1, log 의 o 와 0, 허수단위 i 와 j
+    double like(String a, String b, double part) => symbols.hasWords ? part * (of[b] ?? 0) : 0;
+    final comma = of[','] ?? 0;
     double lg(double v) => math.log(math.max(v / math.max(mass, 1e-6), 1e-5));
     final opts = <(String, double)>[];
     for (var i = 1; i < p.length; i++) {
       final l = labels[i];
       if (!_allowed(l) || (l == ',' && !list)) continue;
       // 여러 값 답이 아니면 아래로 삐친 점도 소수점이다
-      final v = l == '.' && !list ? p[i] + comma : p[i];
+      final v = switch (l) {
+        '.' when !list => p[i] + comma,
+        // 함수 이름의 글자는 낱말이 될 때만 살아남으므로(oddness) 닮은 숫자의 몫을 조금 나눠 받아도 된다
+        'l' => p[i] + like(l, '1', 0.5),
+        '1' => p[i] + like(l, 'l', 0.5),
+        'o' => p[i] + like(l, '0', 0.5),
+        '0' => p[i] + like(l, 'o', 0.5),
+        's' => p[i] + like(l, '5', 0.1),
+        '5' => p[i] + like(l, 's', 0.1),
+        'g' => p[i] + like(l, '9', 0.1),
+        '9' => p[i] + like(l, 'g', 0.1),
+        'c' => p[i] + like(l, '(', 0.05),
+        'i' when _allowed('j') && p[i] >= of['j']! => p[i] + of['j']! + like(l, '(', 0.05),
+        'j' when p[i] > of['i']! => p[i] + of['i']!,
+        _ => p[i],
+      };
       if (v > 0.001) opts.add((l, g.length * lg(v)));
+    }
+    // 숫자 답의 × 는 4.79×10^7 꼴에서만 쓴다 (다른 자리면 oddness 가 버린다)
+    final cross = of['x'] ?? 0;
+    if (symbols == AnswerSymbols.numeric && cross > 0.02) {
+      opts.add(('x', g.length * math.log(cross / math.max(mass + cross, 1e-6))));
     }
     final b = page!.boxOf(g);
     if (g.length == 1) {
@@ -514,7 +583,7 @@ class _Job {
     for (final i in g) {
       mask |= 1 << i;
     }
-    cands.add(_Cand(mask, g.length, b, opts.any((o) => o.$1 == '√') ? page!.roofOf(g) : b.x0, opts.first.$2, opts.length > 4 ? opts.sublist(0, 4) : opts));
+    cands.add(_Cand(mask, g.length, b, opts.any((o) => o.$1 == '√') ? page!.roofOf(g) : b.x0, opts.first.$2, opts.length > 5 ? opts.sublist(0, 5) : opts));
     return true;
   }
 
@@ -562,7 +631,7 @@ class _Job {
           for (final a in acc)
             for (final o in c.options) (a.$1 + o.$2, [...a.$2, o.$1])
         ]..sort((a, b) => b.$1.compareTo(a.$1));
-        acc = next.length > 24 ? next.sublist(0, 24) : next;
+        acc = next.length > 40 ? next.sublist(0, 40) : next;
       }
       for (final a in acc) {
         final items = [
@@ -571,7 +640,7 @@ class _Job {
                   roof: p.cands[i].roof)
         ];
         if (items.isEmpty) continue;
-        final (text, cost) = AnswerLayout.read(items, page!.ref);
+        final (text, cost) = AnswerLayout.read(items, page!.ref, words: symbols.hasWords);
         if (text.isEmpty) continue;
         final s = a.$1 - cost - AnswerLayout.oddness(text, symbols: symbols, list: list);
         if (s > (scores[text] ?? -double.infinity)) scores[text] = s;
@@ -620,9 +689,15 @@ class LayoutItem {
 class AnswerLayout {
   AnswerLayout._();
 
+  /// 글자 하나짜리 이름 (정규식 [ ] 안에 넣는다)
+  static const String _v = 'πa-zCθωλμαβφ';
+
+  static const List<String> functions = ['arctan', 'arcsin', 'arccos', 'sinh', 'cosh', 'tanh', 'sin', 'cos', 'tan', 'log', 'ln'];
+
   /// 기호들 → (채점기 형식의 글자, 자리가 어색한 만큼의 벌점). [ref]: 글자 높이 어림.
-  static (String, double) read(List<LayoutItem> items, double ref) {
-    final cost = _Cost();
+  /// [words]: ln · sin 같은 함수 이름이 나올 수 있다.
+  static (String, double) read(List<LayoutItem> items, double ref, {bool words = false}) {
+    final cost = _Cost(words);
     final t = _read(items, ref, cost);
     return (t, cost.v);
   }
@@ -633,6 +708,63 @@ class AnswerLayout {
     // 분수 줄·분모가 루트 바로 아래에 붙어 있어도 안으로 넣지 않는다
     if (s.label == 'bar' || s.label == '-') return s.cy < root.y1 - 0.12 * root.h && s.x0 > root.roof - 0.15 * ref;
     return s.cy < root.y0 + 0.88 * root.h || s.label == '.';
+  }
+
+  static final RegExp _plainAtom = RegExp('^([0-9.]+|[$_v])\$');
+  static final RegExp _plainDen = RegExp('^(√?[0-9.]+|√?[$_v])\$');
+  static final RegExp _plainPower = RegExp('^([0-9]+|[$_v])\$');
+  static final RegExp _beforeFrac = RegExp('[0-9$_v).]\$');
+  static final RegExp _powerBase = RegExp('^[0-9$_v)]\$');
+  static final RegExp _sci = RegExp(r'([0-9.])x10(?=\^)');
+
+  /// 글자가 서 있는 밑선 (y · g 의 꼬리는 밑으로 내려간다)
+  static double _line(LayoutItem s) =>
+      s.y1 - switch (s.label) { 'y' || 'g' || 'p' || 'j' => 0.33, 'μ' => 0.3, 'β' || 'φ' => 0.15, ')' || '(' => 0.1, _ => 0.0 } * s.h;
+
+  /// [i] 에서 시작하는 함수 이름 (나란히 붙은 글자들). 없으면 null.
+  static String? _wordAt(List<LayoutItem> items, int i, double ref) {
+    if (!'lscta'.contains(items[i].label)) return null;
+    for (final name in functions) {
+      if (i + name.length > items.length) continue;
+      var ok = true;
+      for (var k = 0; ok && k < name.length; k++) {
+        final s = items[i + k];
+        ok = s.label == name[k] &&
+            (k == 0 || s.x0 - items[i + k - 1].x1 < 1.1 * ref && (s.cy - items[i + k - 1].cy).abs() < 0.75 * ref);
+      }
+      if (ok) return name;
+    }
+    return null;
+  }
+
+  /// [i] 부터 이어지는, 밑선 [base] 보다 뚜렷이 위에 있는 작은 것들(지수)의 끝. 부호는 뒤에 오는 글자를 따라간다.
+  static int _raised(List<LayoutItem> items, int i, double base, double hi, {String of = '', bool small = false, bool digit = false, double sign = 0.6}) {
+    var j = i, k = i;
+    while (k < items.length) {
+      final e = items[k];
+      if ('.,='.contains(e.label)) break;
+      if (RegExp(r'^([+\-±]|bar)$').hasMatch(e.label)) {
+        if (e.cy > base - sign * hi) break;
+        k++;
+        continue; // 뒤에 지수 글자가 와야 들어간다 (n − 1 의 − 는 아니다)
+      }
+      // 숫자의 지수는 드무니 더 또렷해야 한다 (83 을 8³ 으로 읽지 않게). 문자 뒤의 숫자는 거의 지수다 (2 는 x 앞에 쓴다).
+      var tall = e.label == 'frac' ? 2.6 : digit ? 0.75 : '/()√root'.contains(e.label) ? 1.2 : 0.9;
+      var up = e.label == 'frac' ? 0.12 : small ? 0.2 : digit ? 0.5 : 0.33;
+      if (!digit && j == i && '0123456789'.contains(e.label)) {
+        up = math.min(up, 0.1);
+        tall = 1.05;
+      }
+      if (k > j) up = math.max(up, 0.3); // 부호 뒤
+      if (j == i && k == i && 'ij'.contains(e.label)) {
+        if (of == 'π') break; // πi 의 i 가 조금 올라간 것
+        if (of == 'e') up = 0.12; // e^{iπ}
+      }
+      if (j > i && k == j) up = 0.5 * up; // 이미 지수 안이면 조금 처져도 된다
+      if (e.h > tall * hi || base - e.y1 < up * hi) break;
+      j = ++k;
+    }
+    return j;
   }
 
   static String _read(List<LayoutItem> input, double ref, _Cost cost) {
@@ -649,8 +781,21 @@ class AnswerLayout {
         for (final s in items)
           if (!identical(s, r) && _under(r, s, ref)) s
       ];
+      // ∛ 의 3: 꺾인 자리 위에 작게 얹힌 숫자
+      LayoutItem? index;
+      for (final s in items) {
+        if (inside.contains(s) || !'3456'.contains(s.label) || s.h > 0.6 * r.h) continue;
+        // 5/√3 의 분자는 루트보다 위에 있다
+        if (s.y1 < r.y0 + 0.1 * r.h || s.y0 < r.y0 - 0.4 * r.h) continue;
+        if (s.x1 > r.x0 - 0.12 * ref && s.cx > r.x0 - 0.3 * ref && s.cx < r.roof && s.y1 < r.y0 + 0.65 * r.h) index = s;
+      }
       var a = _read(inside, ref, cost);
-      if (a.isNotEmpty && !RegExp(r'^([0-9.]+|[πa-z])$').hasMatch(a)) a = '($a)';
+      if (index != null) {
+        a = '($a)^(1/${index.label})';
+      } else {
+        if (a.isNotEmpty && !_plainAtom.hasMatch(a)) a = '($a)';
+        a = '√$a';
+      }
       var x1 = r.x1, y0 = r.y0, y1 = r.y1;
       for (final s in inside) {
         x1 = math.max(x1, s.x1);
@@ -659,8 +804,8 @@ class AnswerLayout {
       }
       items = [
         for (final s in items)
-          if (!identical(s, r) && !inside.contains(s)) s,
-        LayoutItem('root', r.x0, y0, x1, y1, text: '√$a'),
+          if (!identical(s, r) && !identical(s, index) && !inside.contains(s)) s,
+        LayoutItem('root', r.x0, y0, x1, y1, text: a),
       ];
     }
     // 2. 분수: 위아래에 무언가 있는 가로줄, 넓은 것부터
@@ -683,7 +828,9 @@ class AnswerLayout {
           if (s.label == '.') continue;
           for (final (side, clear) in [(up, b.cy - s.y1), (down, s.y0 - b.cy)]) {
             if (side.isEmpty || clear < ('-+±'.contains(s.label) ? 0.35 : -0.12) * ref || (s.cy - b.cy).abs() < 0.28 * ref) continue;
-            if (!side.any((o) => math.max(o.x0, s.x0) - math.min(o.x1, s.x1) < 0.6 * ref)) continue;
+            // 같은 줄에 선 것만: 지수에 쓴 분수(e^{π/4})가 밑 글자를, ln(2/9) 의 분모가 n 을 끌어들이지 않게
+            if (!'-+±'.contains(s.label) && (_line(s) - side.map(_line).reduce(math.max)).abs() > 0.4 * s.h) continue;
+            if (!side.any((o) => math.max(o.x0, s.x0) - math.min(o.x1, s.x1) < 0.75 * ref)) continue;
             side.add(s);
             rest.remove(s);
             grew = true;
@@ -696,7 +843,7 @@ class AnswerLayout {
       if (b.label == '-') cost.v += 2;
       var num = _read(up, ref, cost), den = _read(down, ref, cost);
       if (num.contains(RegExp(r'[+\-/±,=]'))) num = '($num)';
-      if (!RegExp(r'^(√?[0-9.]+|√?[πa-z])$').hasMatch(den)) den = '($den)';
+      if (!_plainDen.hasMatch(den)) den = '($den)';
       var x0 = b.x0, x1 = b.x1, y0 = b.y0, y1 = b.y1;
       for (final s in [...up, ...down]) {
         x0 = math.min(x0, s.x0);
@@ -719,36 +866,85 @@ class AnswerLayout {
       if (t.isNotEmpty) last = t[t.length - 1];
     }
 
+    String power(String e) => _plainPower.hasMatch(e) ? '^$e' : '^($e)';
+
     var i = 0;
     while (i < items.length) {
-      final s = items[i++];
-      if (s.label == 'bar') cost.v += 2;
-      final t = s.label == 'bar' ? '-' : s.text;
-      put(s.label == 'frac' && RegExp(r'[0-9πa-z).]').hasMatch(last) ? '($t)' : t);
-      if (!RegExp(r'^[0-9πa-z)]$').hasMatch(s.label)) continue;
-      // 지수: 밑선이 앞 글자의 밑선보다 뚜렷이 위에 있는 작은 것들. 부호는 뒤에 오는 글자를 따라간다.
-      final small = 'exnπ'.contains(s.label), hi = small ? s.h / 0.62 : s.h; // 보통 숫자의 키로 바꿔서
-      final base = s.label == 'y' ? s.y1 - 0.33 * s.h : s.label == ')' ? s.y1 - 0.1 * s.h : s.y1;
-      var j = i, k = i;
-      while (k < items.length) {
-        final e = items[k];
-        if ('.,='.contains(e.label)) break;
-        if (RegExp(r'^([+\-±]|bar)$').hasMatch(e.label)) {
-          if (e.cy > base - (small ? 0.42 : 0.6) * hi) break;
-          k++;
-          continue; // 뒤에 지수 글자가 와야 들어간다 (n − 1 의 − 는 아니다)
+      var s = items[i];
+      final word = cost.words ? _wordAt(items, i, ref) : null;
+      if (word != null) {
+        final base = s.y1;
+        i += word.length;
+        final up = _raised(items, i, base, ref, digit: true); // sin²x
+        final pow = up > i ? power(_read(items.sublist(i, up), ref, cost)) : '';
+        i = up;
+        var close = -1;
+        if (i < items.length && items[i].label == '(') {
+          var depth = 0;
+          for (var k = i; k < items.length && close < 0; k++) {
+            if (items[k].label == '(') depth++;
+            if (items[k].label == ')' && --depth == 0) close = k;
+          }
         }
-        // 숫자의 지수는 드무니 더 또렷해야 한다 (83 을 8³ 으로 읽지 않게)
-        final digit = '0123456789'.contains(s.label);
-        if (e.h > (digit ? 0.75 : 0.9) * hi || base - e.y1 < (small ? 0.2 : digit ? 0.5 : 0.33) * hi) break;
-        j = ++k;
+        if (close > i + 1) {
+          put('$word(${_read(items.sublist(i + 1, close), ref, cost)})$pow');
+          i = close + 1;
+          if (pow.isNotEmpty) continue;
+          s = items[close]; // 닫는 괄호 뒤의 지수는 아래에서
+        } else {
+          // 괄호 없이 쓴 것: 부호 · 쉼표 · / · 다음 함수 앞까지 (ln2+1 은 ln(2)+1, ln2 i 는 ln(2)i)
+          var k = i;
+          while (k < items.length && !const ['+', '-', 'bar', '±', '=', ',', '/', '(', ')'].contains(items[k].label)) {
+            if (k > i && ('ij'.contains(items[k].label) || _wordAt(items, k, ref) != null)) break;
+            k++;
+          }
+          if (k == i) {
+            cost.v += 3;
+            put(word);
+          } else {
+            put('$word(${_read(items.sublist(i, k), ref, cost)})$pow');
+          }
+          i = k;
+          continue;
+        }
+      } else {
+        i++;
+        if (s.label == 'bar') cost.v += 2;
+        // 큰 C 와 작은 c 는 키로만 가린다 (채점은 둘을 같게 본다)
+        final big = s.label == 'c' && s.h > 0.8 * ref && (i == items.length || items[i].cy < s.y1 - 0.45 * s.h);
+        final t = s.label == 'bar' ? '-' : big ? 'C' : s.text;
+        put(s.label == 'frac' && _beforeFrac.hasMatch(last) ? '($t)' : t);
+        // 아래첨자: c₁, x₂ (숫자 뒤의 x10 은 ×10 이다)
+        if ('cxya'.contains(s.label)) {
+          var k = i;
+          while (k < items.length &&
+              '0123456789'.contains(items[k].label) &&
+              items[k].h < math.max(0.72 * ref, 1.1 * s.h) &&
+              items[k].cy > s.y1 - 0.45 * s.h &&
+              (s.label == 'c' || items[k].y1 > s.y1 + 0.05 * ref)) {
+            k++;
+          }
+          final n = items.sublist(i, k).map((e) => e.label).join();
+          final ten = s.label == 'x' && i + 1 < items.length && items[i].label == '1' && items[i + 1].label == '0';
+          if (n.isNotEmpty && !ten) {
+            put('_$n');
+            i = k;
+            continue;
+          }
+        }
       }
+      if (!_powerBase.hasMatch(s.label)) continue;
+      // 지수: 밑선이 앞 글자의 밑선보다 뚜렷이 위에 있는 작은 것들
+      final small = 'exnπscoarzωα'.contains(s.label);
+      final hi = small ? s.h / 0.62 : s.h; // 보통 숫자의 키로 바꿔서
+      final base = _line(s);
+      final ten = s.label == '0' && RegExp(r'[0-9.]x10$').hasMatch(out.toString()); // 1.2×10⁻³
+      final j = _raised(items, i, base, hi, of: s.label, small: small || ten, digit: !ten && '0123456789'.contains(s.label), sign: s.label == 'e' || ten ? 0.3 : small ? 0.42 : 0.6);
       if (j == i) continue;
-      final e = _read(items.sublist(i, j), ref, cost);
-      put(RegExp(r'^([0-9]+|[πa-z])$').hasMatch(e) ? '^$e' : '^($e)');
+      put(power(_read(items.sublist(i, j), ref, cost)));
       i = j;
     }
-    return out.toString();
+    return out.toString().replaceAllMapped(_sci, (m) => '${m[1]}×10');
   }
 
   /// 답으로서 어색한 정도 (클수록 나쁘다): 식이 안 됨, 0 으로 시작하는 수, 부호로 끝남 …
@@ -759,29 +955,80 @@ class AnswerLayout {
       t = t.substring(1);
       c += 0.5;
     }
-    final parts = t.split(',');
-    if (list && parts.length == 1) c += 2;
-    for (final p in parts) {
-      if (!_Grammar(p).ok()) c += 5;
+    if (list && !t.contains(',')) c += 2;
+    for (final p in _splitTop(t)) {
+      final tuple = p.startsWith('(') && p.endsWith(')') ? _splitTop(p.substring(1, p.length - 1)) : const <String>[];
+      for (final x in tuple.length > 1 ? tuple : [p]) {
+        if (!_Grammar(x, symbols).ok()) c += 5;
+      }
     }
     c += 2.0 * RegExp(r'(^|[^0-9.])0[0-9]').allMatches(t).length;
-    if (t.contains(RegExp(r'[a-zπ)][0-9]'))) c += 1.5; // x2, π3
-    if (symbols == AnswerSymbols.complex && !t.contains('i')) c += 2;
-    if (symbols == AnswerSymbols.formula && !t.contains(RegExp(r'[a-z]'))) c += 1;
-    if (symbols != AnswerSymbols.formula) c += 1.5 * '^'.allMatches(t).length;
+    if (t.contains(RegExp('[$_v)][0-9]'))) c += 1.5; // x2, π3
+    if (t.contains(RegExp('(^|[^0-9._])1[$_v√]'))) c += 1; // 1x, 1π (계수 1 은 쓰지 않는다)
+    final units = RegExp('[ij]').allMatches(t.replaceAll('sin', '')).length, imaginary = units > 0;
+    if (symbols.hasI && units > 1 && RegExp('[ij][^+±,(-]*[ij]').hasMatch(t.replaceAll('sin', ''))) c += 1.5; // 한 항에 i 가 둘
+    switch (symbols) {
+      case AnswerSymbols.numeric:
+        break;
+      case AnswerSymbols.complex:
+        if (!imaginary) c += 2;
+        // 극형식으로 쓴 것(e^{iπ/4})만 받는다
+        for (final m in RegExp('e').allMatches(t)) {
+          c += t.startsWith('^', m.end) ? 1 : 4;
+        }
+      case AnswerSymbols.constant || AnswerSymbols.complexConstant:
+        if (symbols == AnswerSymbols.complexConstant && !imaginary) c += 2;
+        if (!t.contains(RegExp('e|[a-z]{2}'))) c += 1;
+      case AnswerSymbols.formula:
+        if (!t.contains(RegExp('[${_v.substring(1)}]'))) c += 1;
+        // 문자가 든 식에 허수단위나 a 가 함께 나오는 일은 드물다 (C · t · α 를 잘못 본 것이 많다)
+        c += 1.5 * 'i'.allMatches(t).length + 0.7 * 'a'.allMatches(t).length;
+    }
+    if (symbols != AnswerSymbols.formula) {
+      // 숫자의 지수는 드물다. π² 는 흔하고, 10 과 e 의 지수는 당연하다.
+      for (final m in RegExp(r'(×10|e|π|.)\^').allMatches(t)) {
+        c += switch (m[1]) { '×10' || 'e' => 0, 'π' => 0.4, ')' => 1, _ => 1.5 };
+      }
+    }
     return c;
+  }
+
+  /// 괄호 밖의 쉼표로 나눈다: "(1,2),3" → ["(1,2)", "3"]
+  static List<String> _splitTop(String t) {
+    final out = <String>[];
+    var depth = 0, from = 0;
+    for (var i = 0; i < t.length; i++) {
+      if (t[i] == '(') depth++;
+      if (t[i] == ')') depth--;
+      if (t[i] == ',' && depth == 0) {
+        out.add(t.substring(from, i));
+        from = i + 1;
+      }
+    }
+    return out..add(t.substring(from));
   }
 }
 
 class _Cost {
+  _Cost(this.words);
+  final bool words;
   double v = 0;
 }
 
 /// 식 모양인지만 본다 (값은 계산하지 않는다).
 class _Grammar {
-  _Grammar(this.s);
+  _Grammar(this.s, AnswerSymbols symbols)
+      : _atom = RegExp('[0-9]+(\\.[0-9]+)?|${switch (symbols) {
+          AnswerSymbols.numeric => 'π',
+          AnswerSymbols.constant => '[πe]',
+          AnswerSymbols.complex || AnswerSymbols.complexConstant => '[πeij]',
+          AnswerSymbols.formula => '[cCxya]_[0-9]+|[πeixytnrzcCsaθωλμαβφ]',
+        }}');
   final String s;
+  final RegExp _atom;
   int p = 0;
+
+  static final RegExp _call = RegExp('(${AnswerLayout.functions.join('|')})\\(');
 
   bool ok() => s.isNotEmpty && _expr() && p == s.length;
 
@@ -800,7 +1047,7 @@ class _Grammar {
   bool _term() {
     if (!_factor()) return false;
     while (true) {
-      if (_is('/')) {
+      if (_is('/×')) {
         p++;
         if (!_factor()) return false;
       } else if (p < s.length && !_is('+-±)')) {
@@ -822,9 +1069,16 @@ class _Grammar {
       if (!_expr() || !_is(')')) return false;
       p++;
     } else {
-      final m = RegExp(r'[0-9]+(\.[0-9]+)?|[πa-z]').matchAsPrefix(s, p);
-      if (m == null) return false;
-      p = m.end;
+      final f = _call.matchAsPrefix(s, p);
+      if (f != null) {
+        p = f.end;
+        if (!_expr() || !_is(')')) return false;
+        p++;
+      } else {
+        final m = _atom.matchAsPrefix(s, p);
+        if (m == null) return false;
+        p = m.end;
+      }
     }
     if (_is('^')) {
       p++;

@@ -183,7 +183,9 @@ class MathText extends StatelessWidget {
     // \le 가 \left 의 앞부분을 바꾸지 않게 명령어 경계에서만
     map.forEach((k, v) => t = t.replaceAll(RegExp(RegExp.escape(k) + (RegExp(r'[a-zA-Z]$').hasMatch(k) ? r'(?![a-zA-Z])' : '')), v));
     t = t.replaceAll(RegExp(r'\\[a-zA-Z]+'), '');
-    t = t.replaceAll(RegExp(r'[{}]'), '');
+    // 집합의 괄호 \{ \} 는 남기고, 묶음 괄호와 남은 역슬래시는 지운다
+    t = t.replaceAll(r'\{', '\u0001').replaceAll(r'\}', '\u0002').replaceAll(RegExp(r'[{}]'), '');
+    t = t.replaceAll(r'\\', ' ').replaceAll('\\', '').replaceAll('\u0001', '{').replaceAll('\u0002', '}');
     return t;
   }
 

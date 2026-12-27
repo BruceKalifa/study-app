@@ -526,14 +526,14 @@ void main() {
     test('두 기기의 구간을 모으고, 같은 때 쓴 시간은 한 번만 센다', () async {
       final sv = _Server();
       final (a, b) = await two(sv);
-      a.studyClock.spans = [StudySpan(from, from + _hour, 'em1', false)];
+      a.studyClock.spans = [StudySpan(from, from + _hour, 'em1', true)];
       a.sessions = [StudySession(from + 2 * _hour, _hour)];
       b.studyClock.spans = [StudySpan(from + 30 * _min, from + 90 * _min, 'phy', true), StudySpan(from + 150 * _min, from + 200 * _min, 'phy', true)];
-      expect(a.totalStudyMsOn(day), 120 * _min);
+      expect(a.totalStudyMsOn(day), _hour, reason: '타이머는 더하지 않는다');
       await _swap(a, b);
       for (final d in [a, b]) {
         expect(d.studyMsOn(day), _hour);
-        expect(d.appStudyMsOn(day), 110 * _min);
+        expect(d.appStudyMsOn(day), 140 * _min);
         expect(d.studyClock.bySubject([day], d.attempts), {'em1': _hour, 'phy': 80 * _min}, reason: '과목별 합도 두 번 세지 않는다');
         expect(d.studyClock.since, from - _day);
       }
@@ -544,7 +544,7 @@ void main() {
     test('재고 있는 구간은 끝난 뒤에 올리고, 이어서 늘어나면 고쳐 올린다', () async {
       final sv = _Server();
       final (a, b) = await two(sv);
-      a.studyClock.show('x', visible: true, subjectId: 'em1');
+      a.studyClock.show('x', visible: true, subjectId: 'em1', solving: true);
       a.studyClock.spans.last.end += 5000;
       a.startStudy();
       await _swap(a, b);
@@ -570,17 +570,17 @@ void main() {
         _att('3', true, from + 100 * _min, tracked: false, ms: 20 * _min), // 다른 기기에서만
         _att('4', true, from + 200 * _min, ms: 20 * _min), // 새 앱: 구간으로 따로 온다
       ];
-      expect(c.appMs(day, const [], null, l), 90 * _min);
+      expect(c.appMs(day, l), 90 * _min);
       expect(c.bySubject([day], l), {'em1': 90 * _min});
     });
 
     test('서버가 줄인 오래된 날은 합계로 본다', () async {
       final sv = _Server();
       final (a, _) = await two(sv);
-      a.studyClock.spans = [StudySpan(from, from + _hour, 'em1', false)];
+      a.studyClock.spans = [StudySpan(from, from + _hour, 'em1', true)];
       a.sessions = [StudySession(from + _hour, _hour)];
       await a.syncRecords();
-      expect(a.totalStudyMsOn(day), 2 * _hour);
+      expect(a.totalStudyMsOn(day), _hour);
       final r = sv.room('une');
       r
         ..spans.clear()
@@ -592,7 +592,7 @@ void main() {
       expect((a.studyMsOn(day), a.appStudyMsOn(day)), (_hour, _hour));
       expect(a.studyClock.bySubject([day], const []), {'em1': _hour});
       final again = StudyClock(now: () => _now, onClosed: () {})..load(jsonDecode(jsonEncode(a.studyClock.toJson())));
-      expect(again.appMs(day, const [], null, const []), _hour, reason: '껐다 켜도 남는다');
+      expect(again.appMs(day, const []), _hour, reason: '껐다 켜도 남는다');
     });
 
     test('기록 초기화: 푼 시간은 모든 기기에서 지우고 읽은 시간은 남긴다', () async {
@@ -600,11 +600,12 @@ void main() {
       final (a, b) = await two(sv);
       a.studyClock.spans = [StudySpan(from, from + _hour, 'em1', true), StudySpan(from + 2 * _hour, from + 3 * _hour, 'em1', false)];
       await _swap(a, b);
-      expect(b.totalStudyMsOn(day), 2 * _hour);
+      expect(b.totalStudyMsOn(day), _hour);
       await a.resetRecords();
       await _swap(a, b);
-      expect((a.totalStudyMsOn(day), b.totalStudyMsOn(day)), (_hour, _hour));
-      expect((await _device(sv, 'une')).totalStudyMsOn(day), _hour);
+      expect((a.totalStudyMsOn(day), b.totalStudyMsOn(day)), (0, 0));
+      expect((a.studyClock.spans.single.solving, b.studyClock.spans.single.solving), (false, false));
+      expect((await _device(sv, 'une')).totalStudyMsOn(day), 0);
     });
   });
 
@@ -691,13 +692,13 @@ void main() {
       _same(a, b);
       expect([for (final s in a.wrongNote) s.baseId], ['p2']);
       expect(a.stateOf('p2').note, '메모');
-      expect((a.totalStudyMsOn(day), b.totalStudyMsOn(day)), (90 * _min, 90 * _min));
+      expect((a.totalStudyMsOn(day), b.totalStudyMsOn(day)), (_hour, _hour)); // 타이머는 더하지 않는다
       expect(await other.syncRecords(), isTrue);
       expect((other.attempts.length, other.studyClock.spans.length), (0, 0));
 
       await a.resetRecords();
       await _swap(a, b);
-      expect((b.attempts.length, b.states.length, b.totalStudyMsOn(day)), (0, 0, _hour));
+      expect((b.attempts.length, b.states.length, b.totalStudyMsOn(day)), (0, 0, 0));
       final c = await dev();
       await c.login(server: server, loginId: 'r$stamp', password: 'stud-pass');
       expect(c.attempts, isEmpty);

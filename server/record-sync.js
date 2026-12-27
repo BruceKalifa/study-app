@@ -79,18 +79,18 @@ function union(list) {
   return ms;
 }
 
-/** 하루치 구간 → { t: 타이머, a: 타이머와 안 겹친 앱 시간, s: 과목별 앱 시간 } */
+/** 하루치 구간 → { t: 타이머, a: 문제 푼 시간, s: 과목별 푼 시간 }. 읽은 시간은 세지 않는다. */
 function totals(list) {
   const pair = (x) => [x[0], x[1]];
   const t = union(list.filter((x) => x[3] === TIMER).map(pair));
   const s = {};
   let end = -Infinity;
-  for (const x of list.filter((y) => y[3] !== TIMER).sort((a, b) => a[0] - b[0])) {
+  for (const x of list.filter((y) => y[3] === 1).sort((a, b) => a[0] - b[0])) {
     if (x[1] <= end) continue;
     s[x[2]] = (s[x[2]] || 0) + x[1] - Math.max(x[0], end);
     end = x[1];
   }
-  return { t, a: union(list.map(pair)) - t, s };
+  return { t, a: union(list.filter((x) => x[3] === 1).map(pair)), s };
 }
 
 /** 오래된 구간을 날짜별 합계로 줄인다. 이미 줄인 날에 뒤늦게 온 구간은 버린다 (두 번 세지 않게). */

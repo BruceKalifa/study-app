@@ -4,6 +4,7 @@
 
 받은 자료는 믿지 않는 데이터로 다룬다: 압축을 디스크에 풀지 않고 필요한 파일만 이름으로 꺼내 읽고,
 csv·json·숫자만 해석한다 (pickle 은 열지 않는다).
+'C'(큰 c)는 모델에서는 c 와 한 기호이고, 'ι' 는 i 의 몸통을 합성할 때만 쓴다 (synth.py).
 한 줄 = {"l": 기호, "w": 쓴 사람, "src": 자료, "split": train|val|test, "s": [[x,y,x,y,…], …]}  (y 는 아래로)
 쓴 사람 한 명은 한 묶음에만 들어간다 (HWRT_POOL 만 학습·검증에 나뉜다).
 """
@@ -13,15 +14,18 @@ csv.field_size_limit(10 ** 9)
 
 HWRT = {**{d: d for d in '0123456789'}, '+': '+', '-': '-', '/': '/', '\\cdot': '.', '\\pi': 'π', '\\sqrt{}': '√',
         '\\pm': '±', 'i': 'i', 'e': 'e', 'x': 'x', 'y': 'y', 't': 't', 'n': 'n',
-        '|': '1', '\\mid': '1', '\\times': 'x'}
+        '|': '1', '\\mid': '1', '\\times': 'x',
+        # 함수 이름(ln log sin cos tan sinh cosh tanh arctan)의 글자, 전기과목의 j, 자주 나오는 문자와 그리스 문자
+        **{c: c for c in 'lscoaghrpjz'}, '\\ell': 'l', 'C': 'C', '\\iota': 'ι',
+        '\\theta': 'θ', '\\vartheta': 'θ', '\\omega': 'ω', '\\lambda': 'λ', '\\mu': 'μ', '\\alpha': 'α', '\\beta': 'β',
+        '\\phi': 'φ', '\\varphi': 'φ'}
 # 읽을 기호가 아닌 것 (이런 모양은 "기호 아님" 이어야 한다)
-JUNK = set('ABCDEFGHJKLMNPQRTUVWYabcdfghkmpqruvw') | {
-    '\\alpha', '\\theta', '\\sum', '\\int', '\\leq', '\\geq', '\\neq', '\\approx', '\\in', '\\partial', '\\checkmark',
-    '\\infty', '\\triangle', '\\square', '\\lambda', '\\mu', '\\phi', '\\sigma', '\\beta', '\\omega', '\\%', '\\forall',
-    '\\exists', '\\Rightarrow', '\\rightarrow'}
+JUNK = set('ABDEFGHJKLMNPQRTUVWYbdfkmquvw') | {
+    '\\sum', '\\int', '\\leq', '\\geq', '\\neq', '\\approx', '\\in', '\\partial', '\\checkmark',
+    '\\infty', '\\triangle', '\\square', '\\sigma', '\\%', '\\forall', '\\exists', '\\Rightarrow', '\\rightarrow'}
 UJI = {**{d: d for d in '0123456789'}, 'i': 'i', 'e': 'e', 'x': 'x', 'y': 'y', 't': 't', 'n': 'n',
-       '.': '.', ',': ',', '(': '(', ')': ')', '-': '-'}
-UJI_JUNK = set('ABCDEFGHJKLMNPQRTUVWYabcdfghkmpqruvw?@$%;:"')
+       '.': '.', ',': ',', '(': '(', ')': ')', '-': '-', **{c: c for c in 'lscoaghrpjz'}, 'C': 'C'}
+UJI_JUNK = set('ABDEFGHJKLMNPQRTUVWYbdfkmquvw?@$%;:"')
 MAX_STROKES = 3
 
 

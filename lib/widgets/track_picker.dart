@@ -1,8 +1,9 @@
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/material.dart';
 
-import '../app/theme.dart';
+import '../app/school_look.dart';
 import '../core/problem.dart';
+import 'common.dart';
 
 /// 가입·온보딩의 "과정" 고르기. 대학생 · 취준 · 편입 (예전 가입자는 고른 고등 과정도 그대로 보인다).
 /// '대학생' 을 고르면 아래에 학교 고르는 칸이 나오고, 고른 학교 이름이 학년 값이 된다 (목록에 없으면 '대학생').
@@ -12,7 +13,6 @@ class TrackPicker extends StatelessWidget {
     required this.grades,
     required this.onChanged,
     this.allowed,
-    this.big = false,
     this.keyPrefix = 'grade',
   });
 
@@ -22,7 +22,6 @@ class TrackPicker extends StatelessWidget {
 
   /// 추천코드가 허용하는 학년 값 (null 이면 새 가입 과정 전부).
   final List<String>? allowed;
-  final bool big;
   final String keyPrefix;
 
   List<String> get _schools {
@@ -33,11 +32,11 @@ class TrackPicker extends StatelessWidget {
 
   bool get _genericOk => allowed == null || allowed!.contains(kUnivGeneric);
 
-  /// 테스트용: 고등 과정 칩도 보이게 (고등 교재로 된 옛 시험 자료를 쓰는 테스트).
+  /// 테스트용: 고등 과정도 보이게 (고등 교재로 된 옛 시험 자료를 쓰는 테스트).
   @visibleForTesting
   static bool showLegacyTracks = false;
 
-  /// 칩으로 보일 과정: 학교들은 '대학생' 칩 하나로 묶는다.
+  /// 줄로 보일 과정: 학교들은 '대학생' 한 줄로 묶는다.
   List<String> get _tracks {
     final base = allowed ?? (showLegacyTracks ? kGrades : kSignupTracks);
     final out = <String>[];
@@ -86,26 +85,16 @@ class TrackPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final univ = grades.where(isUniversity).firstOrNull;
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Wrap(spacing: big ? 10 : 8, runSpacing: big ? 10 : 4, children: [
-        for (final t in _tracks)
-          if (big)
-            _Big(
-              key: Key('$keyPrefix-$t'),
-              label: t,
-              selected: _selected(t),
-              onTap: () => _toggle(t),
-            )
-          else
-            FilterChip(
-              key: Key('$keyPrefix-$t'),
-              label: Text(t),
-              selected: _selected(t),
-              onSelected: (_) => _toggle(t),
-            ),
-      ]),
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (final t in _tracks)
+        PickRow(
+          key: Key('$keyPrefix-$t'),
+          label: t,
+          selected: _selected(t),
+          onTap: () => _toggle(t),
+        ),
       if (univ != null) ...[
-        SizedBox(height: big ? 18 : 12),
+        const SizedBox(height: 20),
         _SchoolField(
           key: Key('$keyPrefix-school'),
           value: univ,
@@ -116,6 +105,34 @@ class TrackPicker extends StatelessWidget {
       ],
     ]);
   }
+}
+
+/// 고르는 목록의 한 줄: 차례 줄 그대로 두고, 고른 것만 오른쪽 끝에 가는 체크.
+class PickRow extends StatelessWidget {
+  const PickRow({super.key, required this.label, this.note, required this.selected, required this.onTap});
+  final String label;
+  final String? note;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+        child: Semantics(
+          selected: selected,
+          button: true,
+          child: LedgerRow(label, note: note, trailing: PickMark(selected), onTap: onTap),
+        ),
+      );
+}
+
+/// 고른 것 표시. 고르지 않았을 때도 같은 자리를 비워 둬 글자가 움직이지 않는다.
+class PickMark extends StatelessWidget {
+  const PickMark(this.on, {super.key});
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) =>
+      SizedBox.square(dimension: 22, child: on ? Icon(Icons.check, size: 22, color: SchoolLook.of(context).picked) : null);
 }
 
 class _SchoolField extends StatelessWidget {
@@ -130,65 +147,32 @@ class _SchoolField extends StatelessWidget {
   Widget build(BuildContext context) {
     final options = [...schools, if (allowGeneric) kUnivGeneric];
     final shown = value == kUnivGeneric ? '' : value;
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('학교', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.inkSoft)),
-      const SizedBox(height: 6),
-      Autocomplete<String>(
-        key: ValueKey('school-$value'),
-        initialValue: TextEditingValue(text: shown),
-        optionsBuilder: (v) {
-          final q = v.text.trim();
-          if (q.isEmpty) return options;
-          return options.where((o) => o.toLowerCase().contains(q.toLowerCase()));
+    return Autocomplete<String>(
+      key: ValueKey('school-$value'),
+      initialValue: TextEditingValue(text: shown),
+      optionsBuilder: (v) {
+        final q = v.text.trim();
+        if (q.isEmpty) return options;
+        return options.where((o) => o.toLowerCase().contains(q.toLowerCase()));
+      },
+      displayStringForOption: (o) => o == kUnivGeneric ? '목록에 없는 학교' : o,
+      onSelected: onPicked,
+      fieldViewBuilder: (context, ctrl, focus, onSubmit) => TextField(
+        controller: ctrl,
+        focusNode: focus,
+        decoration: InputDecoration(
+          labelText: '학교',
+          hintText: '학교 이름',
+          helperText: value == kUnivGeneric
+              ? (allowGeneric ? '목록에 없으면 "목록에 없는 학교"를 고르세요 (모든 대학 공통 교재가 보여요)' : '학교를 골라 주세요')
+              : '$value 교재와 모든 대학 공통 교재가 보여요',
+          helperMaxLines: 2,
+        ),
+        onSubmitted: (t) {
+          final hit = options.where((o) => o == t.trim()).firstOrNull;
+          if (hit != null) onPicked(hit);
+          onSubmit();
         },
-        displayStringForOption: (o) => o == kUnivGeneric ? '목록에 없는 학교' : o,
-        onSelected: onPicked,
-        fieldViewBuilder: (context, ctrl, focus, onSubmit) => TextField(
-          controller: ctrl,
-          focusNode: focus,
-          decoration: InputDecoration(
-            hintText: '학교 이름을 입력하거나 고르세요',
-            prefixIcon: const Icon(Icons.account_balance_rounded),
-            helperText: value == kUnivGeneric
-                ? (allowGeneric ? '목록에 없으면 "목록에 없는 학교"를 고르세요 (모든 대학 공통 교재가 보여요)' : '학교를 골라 주세요')
-                : '$value 교재와 모든 대학 공통 교재가 보여요',
-          ),
-          onSubmitted: (t) {
-            final hit = options.where((o) => o == t.trim()).firstOrNull;
-            if (hit != null) onPicked(hit);
-            onSubmit();
-          },
-        ),
-      ),
-    ]);
-  }
-}
-
-class _Big extends StatelessWidget {
-  const _Big({super.key, required this.label, required this.selected, required this.onTap});
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected ? AppColors.ink : AppColors.surface,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Container(
-          width: 120,
-          height: 64,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: selected ? AppColors.ink : AppColors.line),
-          ),
-          child: Text(label,
-              style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: selected ? Colors.white : AppColors.ink)),
-        ),
       ),
     );
   }

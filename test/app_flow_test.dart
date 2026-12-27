@@ -26,6 +26,7 @@ import 'package:study_app/screens/workbook_store_screen.dart';
 import 'package:study_app/screens/answer_key_screen.dart';
 import 'package:study_app/screens/concept_screen.dart';
 import 'package:study_app/screens/lesson3d_screen.dart';
+import 'package:study_app/screens/settings_screen.dart';
 import 'package:study_app/screens/solve_screen.dart';
 import 'package:study_app/widgets/answer_panel.dart';
 import 'package:study_app/widgets/math_text.dart';
@@ -181,8 +182,8 @@ void main() {
     for (final gone in ['통계', '기록', '연습장', '내 문제', '질문']) {
       expect(find.text(gone), findsNothing, reason: gone);
     }
-    // 설정은 막대 아래 내 이름 동그라미로 간다
-    for (final tab in ['내 교재', '오답노트', '학습관리', '커뮤니티', '홈']) {
+    // 설정은 메뉴 맨 아래 내 이름 곁에 있다
+    for (final tab in ['내 교재', '오답', '학습 관리', '커뮤니티', '오늘']) {
       await tester.ensureVisible(find.text(tab).first); // the rail comes first (and scrolls)
       await tester.pump();
       await tester.tap(find.text(tab).first);
@@ -192,7 +193,7 @@ void main() {
     }
     await tester.tap(find.byTooltip('학생'));
     await tester.pump(const Duration(milliseconds: 600));
-    expect(find.text('설정'), findsOneWidget);
+    expect(find.byType(SettingsScreen), findsOneWidget);
   });
 
   testWidgets('solve: write with stylus, answer choice + short, grade, record, results', (tester) async {
@@ -463,7 +464,7 @@ void main() {
     final s = (await tester.runAsync(() => _state(onboard: false)))!;
     await tester.pumpWidget(_app(s));
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('반가워요!'), findsOneWidget);
+    expect(find.text('이름과 학교'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('onb-name')), '예진');
     await tester.tap(find.byKey(const Key('grade-고3')));
     await tester.pump();
@@ -547,13 +548,15 @@ void main() {
     await tester.tap(find.byKey(const Key('daily-pick-books')));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('교재 고르기'), findsOneWidget);
+    expect(find.byType(WorkbookStoreScreen), findsOneWidget);
     await tester.tap(find.byKey(const Key('store-course-math')));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.ensureVisible(find.byKey(const Key('store-add-wb-math1-concept')));
     await tester.tap(find.byKey(const Key('store-add-wb-math1-concept')));
     await tester.pump(const Duration(milliseconds: 300));
     expect(s.learner.workbooks, ['wb-math1-concept']);
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, 1200)); // 권수는 목록 맨 위 제목 아래
+    await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('내 교재 1권'), findsOneWidget);
     await tester.pageBack();
     await tester.pump(const Duration(milliseconds: 400));
@@ -596,7 +599,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 400));
     expect(s.offlineMode, isTrue);
-    expect(find.text('반가워요!'), findsOneWidget);
+    expect(find.text('이름과 학교'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -704,7 +707,7 @@ void main() {
     final app = (await tester.runAsync(_state))!;
     await tester.pumpWidget(_app(app));
     await tester.pump(const Duration(milliseconds: 500));
-    await tester.tap(find.text('학습관리').last);
+    await tester.tap(find.text('학습 관리').first);
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.enterText(find.byKey(const Key('todo-input')), '수학Ⅰ 지수함수 20문제');
@@ -1029,7 +1032,7 @@ void main() {
       await tester.runAsync(() => app.importBooks(_conceptBookFile()));
       await tester.pumpWidget(_app(app, home: const WorkbookScreen(workbookId: 'sample-type-01')));
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('개념 3편'), findsOneWidget);
+      expect(find.textContaining('개념 3편'), findsOneWidget);
       expect(find.byKey(const Key('concept-sample-type-01-c-seq')), findsOneWidget);
       expect(find.text('수열의 귀납적 정의'), findsOneWidget);
       expect(find.byKey(const Key('wb-unit-수업문항')), findsOneWidget);
@@ -1288,7 +1291,7 @@ void main() {
     await tester.runAsync(() => app.record(p, answer: 'x', expected: p.answer, correct: false, timeMs: 1000, mode: 'practice'));
     await tester.pumpWidget(_app(app));
     await tester.pump(const Duration(milliseconds: 500));
-    await tester.tap(find.text('오답노트').first); // the rail tab (the home card has the same label)
+    await tester.tap(find.text('오답').first); // the side menu
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byKey(const Key('wn-subject-phy1')), findsOneWidget);
@@ -1648,7 +1651,7 @@ void _univTests() {
       await tester.enterText(find.byKey(const Key('auth-pw2')), 'secret-1');
       await tester.enterText(find.byKey(const Key('auth-name')), '한양대생');
 
-      bool on(String g) => tester.widget<FilterChip>(find.byKey(Key('auth-grade-$g'))).selected;
+      bool on(String g) => tester.widget<PickRow>(find.byKey(Key('auth-grade-$g'))).selected;
       const tracks = ['대학생', '취준', '편입'];
       expect([for (final g in tracks) if (on(g)) g], isEmpty, reason: '처음엔 아무것도 고르지 않는다');
       expect(find.byKey(const Key('auth-grade-고3')), findsNothing, reason: '고등학생은 새로 가입하지 않는다');

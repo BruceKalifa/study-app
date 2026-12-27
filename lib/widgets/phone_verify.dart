@@ -6,6 +6,7 @@ import '../app/billing.dart';
 import '../app/theme.dart';
 import '../services/account_api.dart' show ApiError;
 import 'billing_parts.dart';
+import 'common.dart';
 
 /// 휴대폰 번호 확인: 동의 → 번호 → 인증번호. 끝나면 [onDone].
 /// 번호는 이 화면 안에만 있다가 사라진다 — 기기에도 저장하지 않는다.
@@ -101,11 +102,11 @@ class _PhoneVerifyState extends State<PhoneVerify> {
   @override
   Widget build(BuildContext context) {
     if (widget.billing.entitlement?.phoneAvailable != true) {
-      return const Text('휴대폰 번호 확인을 준비하고 있어요. 준비되면 여기에서 이어서 할 수 있어요.', style: kQuietBody);
+      return Text('휴대폰 번호 확인을 준비하고 있어요. 준비되면 여기에서 이어서 할 수 있어요.', style: kQuietBody);
     }
     final sent = _sentTo != null && _sentTo == _digits;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const Text('휴대폰 번호 확인', style: kQuietHead),
+      const SectionHeader('휴대폰 번호 확인'),
       const SizedBox(height: 10),
       for (final (k, v) in _consent)
         Padding(
@@ -123,7 +124,7 @@ class _PhoneVerifyState extends State<PhoneVerify> {
           onChanged: (v) => setState(() => _agree = v == true),
           controlAffinity: ListTileControlAffinity.leading,
           contentPadding: EdgeInsets.zero,
-          title: const Text('휴대폰 번호를 이렇게 쓰는 데 동의해요', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+          title: const Text('휴대폰 번호를 이렇게 쓰는 데 동의해요', style: AppText.row),
         ),
       ),
       const SizedBox(height: 8),
@@ -143,7 +144,7 @@ class _PhoneVerifyState extends State<PhoneVerify> {
         const SizedBox(width: 10),
         SizedBox(
           height: 54,
-          child: OutlinedButton(
+          child: TextButton(
             key: const Key('phone-send'),
             onPressed: _agree && !_busy && _digits.length >= 10 && _digits.length <= 11 ? _send : null,
             child: Text(sent ? '다시 받기' : '인증번호 받기'),
@@ -181,7 +182,7 @@ class _PhoneVerifyState extends State<PhoneVerify> {
       if (_error != null) ...[
         const SizedBox(height: 10),
         Text(_error!,
-            key: const Key('phone-error'), style: kQuietBody.copyWith(color: AppColors.wrong, fontWeight: FontWeight.w700)),
+            key: const Key('phone-error'), style: kQuietBody.copyWith(color: AppColors.wrong)),
       ],
     ]);
   }

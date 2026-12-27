@@ -53,6 +53,7 @@
     return {
       id: String(s.id),
       tool: s.tool === 'highlighter' ? 'highlighter' : 'pen',
+      pen: typeof s.pen === 'string' ? s.pen : undefined,
       color: typeof s.color === 'string' ? s.color : '#1B2333',
       width: Number(s.width) > 0 ? Number(s.width) : 3,
       points: Array.isArray(s.points) ? s.points.slice() : [],

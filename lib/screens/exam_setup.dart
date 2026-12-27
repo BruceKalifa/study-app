@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../app/app_state.dart';
 import '../app/theme.dart';
 import '../core/problem.dart';
+import '../widgets/analysis_panels.dart' show TextChoices;
 import 'solve_screen.dart';
 
 /// 시험처럼 풀기: pick subject / count / time, answers stay hidden until the end.
@@ -39,49 +40,44 @@ class _ExamSetupState extends State<_ExamSetup> {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
+    Widget pick(String name, Widget choices) =>
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(name, style: AppText.section), choices, const SizedBox(height: 8)]);
     return AlertDialog(
-      title: const Row(children: [
-        Icon(Icons.timer_rounded, color: AppColors.accent),
-        SizedBox(width: 8),
-        Text('시험처럼 풀기'),
-      ]),
+      scrollable: true,
+      title: const Text('시험처럼 풀기'),
       content: SizedBox(
-        width: 520,
+        width: 480,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('내 교재 문제로 제한 시간 안에 풀고, 끝나면 한꺼번에 채점해요. 풀이 중에는 정답이 보이지 않아요.',
-              style: TextStyle(color: AppColors.inkSoft)),
-          const SizedBox(height: 18),
-          const Text('과목', style: TextStyle(fontWeight: FontWeight.w800)),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            ChoiceChip(label: const Text('전 과목'), selected: _subject == null, onSelected: (_) => setState(() => _subject = null)),
-            for (final s in app.myCourses)
-              ChoiceChip(
-                label: Text(s.name),
-                selected: _subject == s.id,
-                selectedColor: Color(s.color),
-                onSelected: (_) => setState(() => _subject = s.id),
-              ),
-          ]),
+          const Text('내 교재에서 문제를 골라요. 정답은 끝나고 한꺼번에 보여요.', style: AppText.note),
           const SizedBox(height: 16),
-          const Text('문항 수', style: TextStyle(fontWeight: FontWeight.w800)),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, children: [
-            for (final n in const [5, 10, 15, 20])
-              ChoiceChip(label: Text('$n문항'), selected: _count == n, onSelected: (_) => setState(() => _count = n)),
-          ]),
-          const SizedBox(height: 16),
-          const Text('제한 시간', style: TextStyle(fontWeight: FontWeight.w800)),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, children: [
-            for (final m in const [10, 20, 30, 50])
-              ChoiceChip(label: Text('$m분'), selected: _minutes == m, onSelected: (_) => setState(() => _minutes = m)),
-          ]),
-          const SizedBox(height: 8),
+          pick(
+            '과목',
+            TextChoices<String?>(
+              items: [(null, '전 과목'), for (final s in app.myCourses) (s.id, s.name)],
+              selected: _subject,
+              onChanged: (v) => setState(() => _subject = v),
+            ),
+          ),
+          pick(
+            '문항 수',
+            TextChoices<int>(
+              items: [for (final n in const [5, 10, 15, 20]) (n, '$n문항')],
+              selected: _count,
+              onChanged: (v) => setState(() => _count = v),
+            ),
+          ),
+          pick(
+            '제한 시간',
+            TextChoices<int>(
+              items: [for (final m in const [10, 20, 30, 50]) (m, '$m분')],
+              selected: _minutes,
+              onChanged: (v) => setState(() => _minutes = v),
+            ),
+          ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('변형문제로 출제', style: TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: const Text('숫자가 바뀐 새 문제라 답을 외워서 풀 수 없어요'),
+            title: const Text('변형문제로 출제', style: AppText.section),
+            subtitle: const Text('숫자가 바뀐 새 문제가 나와요', style: AppText.note),
             value: _variants,
             onChanged: (v) => setState(() => _variants = v),
           ),
@@ -89,8 +85,7 @@ class _ExamSetupState extends State<_ExamSetup> {
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('취소')),
-        FilledButton.icon(
-          style: FilledButton.styleFrom(backgroundColor: AppColors.accent),
+        FilledButton(
           onPressed: () {
             final rnd = math.Random();
             // 내 교재 문제에서만 출제
@@ -106,8 +101,7 @@ class _ExamSetupState extends State<_ExamSetup> {
             final name = _subject == null ? '전 과목' : (app.bank.subject(_subject!)?.name ?? '');
             Navigator.pop(context, ('실전 연습 · $name ${problems.length}문항', problems, _minutes * 60000));
           },
-          icon: const Icon(Icons.play_arrow_rounded),
-          label: const Text('시작'),
+          child: const Text('시작'),
         ),
       ],
     );

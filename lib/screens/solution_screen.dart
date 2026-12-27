@@ -1,11 +1,14 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
+import '../app/layout.dart';
 import '../app/theme.dart';
 import '../core/problem.dart';
 import '../core/subject_book.dart';
 import '../widgets/answer_panel.dart' show expectedDisplay;
-import '../widgets/book_rows.dart' show kBookNote;
+import '../widgets/common.dart';
 import '../widgets/problem_brief.dart';
 import '../widgets/problem_stem.dart';
 import 'solve_screen.dart';
@@ -48,70 +51,73 @@ class _SolutionScreenState extends State<SolutionScreen> {
     final ask = !app.isTeacher && !app.isSolved(p.id) && !_agreed.contains(p.id);
     final problem = ProblemBrief(problem: p, showAnswer: false, bare: true);
     final solution = ask ? _question(section, p) : _solution(p);
+    final l = AppLayout.of(context);
+    final prev = TextButton(
+      key: const Key('solution-prev'),
+      style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
+      onPressed: _at > 0 ? () => _go(_at - 1) : null,
+      child: const Text('이전'),
+    );
+    final next = TextButton(
+      key: const Key('solution-next'),
+      style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
+      onPressed: _at < _all.length - 1 ? () => _go(_at + 1) : null,
+      child: const Text('다음'),
+    );
+    final count = Text('${_at + 1} / ${_all.length}', style: AppText.note);
     return Scaffold(
-      appBar: AppBar(title: Text('${section.fullTitle}  $number번', maxLines: 1, overflow: TextOverflow.ellipsis)),
+      appBar: AppBar(
+        toolbarHeight: l.short ? 48 : null,
+        title: Text('${section.fullTitle}  $number번', maxLines: 1, overflow: TextOverflow.ellipsis),
+        // 가로로 든 폰: 아래 줄을 없애고 위로 올려 글 자리를 넓힌다
+        actions: l.short ? [prev, count, next, const SizedBox(width: 12)] : null,
+      ),
       body: SafeArea(
+        top: false,
         child: Column(children: [
           Expanded(
             child: LayoutBuilder(builder: (context, box) {
-              if (box.maxWidth < 900) {
-                final side = box.maxWidth < 600 ? 20.0 : 40.0;
+              if (!l.wide && !l.short) {
+                final side = math.max(l.gutter, (box.maxWidth - 760) / 2);
                 return ListView(
                   key: ValueKey(p.id),
                   padding: EdgeInsets.fromLTRB(side, 8, side, 40),
-                  children: [problem, const SizedBox(height: 28), const Divider(), const SizedBox(height: 24), solution],
+                  children: [problem, const SizedBox(height: 32), solution],
                 );
               }
-              // 늘 문제는 왼쪽, 풀이는 오른쪽. 사이에 세로선은 두지 않는다.
+              // 넓으면 문제는 왼쪽, 풀이는 오른쪽
               return Row(key: ValueKey(p.id), crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(
                   flex: 5,
-                  child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(40, 8, 28, 40), child: problem),
+                  child: SingleChildScrollView(padding: EdgeInsets.fromLTRB(l.gutter, 8, 28, 40), child: problem),
                 ),
                 Expanded(
                   flex: 7,
-                  child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(28, 8, 48, 40), child: solution),
+                  child: SingleChildScrollView(padding: EdgeInsets.fromLTRB(28, 8, l.gutter, 40), child: solution),
                 ),
               ]);
             }),
           ),
-          const Divider(),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            child: Row(children: [
-              TextButton.icon(
-                key: const Key('solution-prev'),
-                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                onPressed: _at > 0 ? () => _go(_at - 1) : null,
-                icon: const Icon(Icons.chevron_left_rounded),
-                label: const Text('이전'),
-              ),
-              Expanded(child: Text('${_at + 1} / ${_all.length}', textAlign: TextAlign.center, style: kBookNote)),
-              TextButton.icon(
-                key: const Key('solution-next'),
-                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                onPressed: _at < _all.length - 1 ? () => _go(_at + 1) : null,
-                iconAlignment: IconAlignment.end,
-                icon: const Icon(Icons.chevron_right_rounded),
-                label: const Text('다음'),
-              ),
-            ]),
-          ),
+          if (!l.short) ...[
+            const Divider(),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [prev, count, next]),
+            ),
+          ],
         ]),
       ),
     );
   }
 
-  Widget _question(BookSection section, Problem p) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('아직 안 푼 문항이에요',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
-        const SizedBox(height: 6),
-        const Text('해설을 먼저 볼까요?', style: TextStyle(fontSize: 15, color: AppColors.inkSoft, height: 1.6)),
-        const SizedBox(height: 20),
-        Wrap(spacing: 8, runSpacing: 8, children: [
+  Widget _question(BookSection section, Problem p) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const SectionHeader('해설'),
+        const SizedBox(height: 14),
+        const Text('아직 안 푼 문항이에요. 해설을 먼저 볼까요?', style: AppText.row),
+        const SizedBox(height: 16),
+        Wrap(spacing: 12, runSpacing: 8, children: [
           FilledButton(
             key: const Key('solution-solve-first'),
-            style: FilledButton.styleFrom(backgroundColor: AppColors.accent),
             onPressed: () => SolveScreen.open(context, title: section.fullTitle, problems: [p]),
             child: const Text('먼저 풀어 볼게요'),
           ),
@@ -124,13 +130,11 @@ class _SolutionScreenState extends State<SolutionScreen> {
         ]),
       ]);
 
-  Widget _solution(Problem p) => Column(key: const Key('solution-body'), crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (p.answer.isNotEmpty) ...[
-          Text('정답 ${expectedDisplay(p)}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
-          const SizedBox(height: 14),
-        ],
+  Widget _solution(Problem p) => Column(key: const Key('solution-body'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SectionHeader('해설', trailing: p.answer.isEmpty ? null : Text('정답 ${expectedDisplay(p)}', style: AppText.section)),
+        const SizedBox(height: 14),
         ProblemSolution(p,
-            style: TextStyle(
-                fontSize: 16.5, height: 1.8, color: AppColors.ink, fontFamily: p.texStyle ? AppTheme.texSerif : null)),
+            style: AppText.row.copyWith(
+                fontWeight: FontWeight.w400, height: 1.8, fontFamily: p.texStyle ? AppTheme.texSerif : null)),
       ]);
 }

@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
 import '../app/book_shelf.dart';
-import '../app/theme.dart';
+import '../app/layout.dart';
 import '../core/problem.dart';
 import '../core/subject_book.dart';
 import '../core/subject_field.dart';
 import '../screens/course_screen.dart';
 import 'book_rows.dart';
+import 'common.dart';
 
 /// 교재 찾기의 과목 책 목록: 학교 코스 바로가기, 검색, 분야 고르기, 분야별 책 목록.
 /// 과목이 수십 개여도 한 과목이 한 줄이고, 같은 과목이면 이 학생에게 맞는 판이 먼저 온다.
@@ -58,6 +59,7 @@ class _BookCatalogState extends State<BookCatalog> {
       app.bank.subject(g.course)?.name ?? '',
       field,
       ...g.schools,
+      g.edition ?? '',
       for (final w in g.workbooks)
         for (final c in app.bank.conceptsOf(w)) c.title,
     ].map(_plain);
@@ -98,46 +100,45 @@ class _BookCatalogState extends State<BookCatalog> {
         controller: _search,
         textInputAction: TextInputAction.search,
         decoration: InputDecoration(
-          prefixIcon: const Icon(Icons.search_rounded),
-          hintText: '과목이나 배우는 내용으로 찾기',
+          prefixIcon: const Icon(Icons.search_outlined),
+          hintText: '과목, 배우는 내용',
           suffixIcon: _search.text.isEmpty
               ? null
               : IconButton(
-                  tooltip: '지우기', icon: const Icon(Icons.close_rounded), onPressed: () => setState(_search.clear)),
+                  tooltip: '지우기', icon: const Icon(Icons.close), onPressed: () => setState(_search.clear)),
         ),
         onChanged: (_) => setState(() {}),
       );
+      final tabs = fields.length > 1 && query.isEmpty
+          ? TextTabs<String?>(
+              items: [(null, '전체'), for (final f in fields) (f, f)],
+              selected: _field,
+              onChanged: (f) => setState(() => _field = f),
+              keyOf: (f) => Key('field-${f ?? '전체'}'),
+            )
+          : null;
+      // 폰을 가로로 들면 높이가 모자라니 검색과 분야를 한 줄에 놓는다.
+      final short = AppLayout.of(context).short;
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (widget.browsing) const CourseShortcuts(padding: EdgeInsets.only(bottom: 24)),
-        search,
-        if (fields.length > 1 && query.isEmpty) ...[
-          const SizedBox(height: 8),
-          Wrap(children: [
-            for (final f in <String?>[null, ...fields])
-              TextButton(
-                key: Key('field-${f ?? '전체'}'),
-                style: TextButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    foregroundColor: _field == f ? AppColors.ink : AppColors.inkMuted),
-                onPressed: () => setState(() => _field = f),
-                child: Text(f ?? '전체',
-                    style: TextStyle(
-                        fontWeight: _field == f ? FontWeight.w800 : FontWeight.w600,
-                        decoration: _field == f ? TextDecoration.underline : null,
-                        decorationThickness: 2)),
-              ),
-          ]),
+        if (short)
+          Row(children: [
+            Expanded(flex: 2, child: search),
+            if (tabs != null) ...[const SizedBox(width: 16), Expanded(flex: 3, child: tabs)],
+          ])
+        else ...[
+          search,
+          if (tabs != null) ...[const SizedBox(height: 8), tabs],
         ],
-        const SizedBox(height: 20),
+        if (widget.browsing && query.isEmpty) CourseShortcuts(heading: short ? null : '학교 코스', padding: EdgeInsets.only(top: short ? 8 : 24)),
+        SizedBox(height: short ? 8 : 24),
         if (shown.isEmpty)
           const Padding(
               padding: EdgeInsets.symmetric(vertical: 32),
-              child: Text('찾는 교재가 없어요. 다른 말로 찾아보세요', textAlign: TextAlign.center, style: kBookNote)),
+              child: Text('찾는 교재가 없어요', style: kBookNote)),
         for (final e in by.entries) ...[
           QuietHead(e.key, note: '${{for (final g in e.value) g.course}.length}과목'),
           _rows(e.value, wide: wide),
-          const SizedBox(height: 36),
+          const SizedBox(height: 32),
         ],
       ]);
     });
@@ -186,13 +187,7 @@ class RecommendedBooks extends StatelessWidget {
   Widget build(BuildContext context) {
     final books = AppScope.of(context).recommendedBooks();
     if (books.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 40),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const QuietHead('추천 교재'),
-        for (final g in books) BookRow(group: g),
-      ]),
-    );
+    return Section('추천 교재', children: [for (final g in books) BookRow(group: g)]);
   }
 }
 

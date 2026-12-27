@@ -6,7 +6,7 @@ from synth import LABELS
 
 
 class Net(nn.Module):
-    def __init__(self, c=(16, 40, 64), h=96, n=len(LABELS)):
+    def __init__(self, c=(24, 48, 80), h=112, n=len(LABELS)):
         super().__init__()
         self.c1, self.b1 = nn.Conv2d(8, c[0], 3, 2, 1, bias=False), nn.BatchNorm2d(c[0])
         self.c2, self.b2 = nn.Conv2d(c[0], c[1], 3, 1, 1, bias=False), nn.BatchNorm2d(c[1])
@@ -23,8 +23,8 @@ class Net(nn.Module):
 
 
 def load(p, dev):
-    return (torch.from_numpy(np.load(p + '_x.npy')).to(dev), torch.from_numpy(np.load(p + '_s.npy')).to(dev),
-            torch.from_numpy(np.load(p + '_y.npy')).to(dev))
+    z = np.load(p + '.npz')
+    return tuple(torch.from_numpy(z[k]).to(dev) for k in 'xsy')
 
 
 def evaluate(net, data, bs=4096):
@@ -44,13 +44,13 @@ if __name__ == '__main__':
     a = a.parse_args()
     torch.manual_seed(0)
     dev = 'cuda' if torch.cuda.is_available() else 'cpu'
-    shards = sorted(p[:-6] for p in glob.glob(a.data + '/train*_x.npy'))
+    shards = sorted(p[:-4] for p in glob.glob(a.data + '/train*.npz'))
     val = load(a.data + '/val0', dev)
     net = Net().to(dev)
     print('params', sum(p.numel() for p in net.parameters()), 'shards', len(shards), dev, flush=True)
     opt = torch.optim.AdamW(net.parameters(), a.lr, weight_decay=.02)
     BS = 512
-    total = a.epochs * sum(len(np.load(p + '_y.npy', mmap_mode='r')) // BS for p in shards)
+    total = a.epochs * sum(len(np.load(p + '.npz')['y']) // BS for p in shards)
     sch = torch.optim.lr_scheduler.OneCycleLR(opt, a.lr, total_steps=total + 1, pct_start=.1)
     best, rng = 9, np.random.default_rng(0)
     for ep in range(a.epochs):

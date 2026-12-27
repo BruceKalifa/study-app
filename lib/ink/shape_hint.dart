@@ -61,7 +61,7 @@ class _ShapeSnapHintState extends State<ShapeSnapHint> {
                   borderRadius: BorderRadius.circular(14),
                 ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Text('${k == null ? '' : shapeName(k)}으로 맞췄어요',
+            Text('${k == null ? '' : shapeNameTo(k)} 맞췄어요',
                 style: TextStyle(
                     color: widget.flat ? AppColors.inkSoft : Colors.white, fontWeight: FontWeight.w700, fontSize: 13.5)),
             TextButton(

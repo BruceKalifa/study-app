@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app/app_state.dart';
+import '../app/layout.dart';
 import '../app/theme.dart';
 import '../core/problem.dart';
 import '../ink/ink_canvas.dart';
@@ -16,10 +17,12 @@ import '../services/handwriting.dart';
 import '../services/live_sync.dart';
 import '../widgets/answer_math.dart';
 import '../widgets/answer_panel.dart';
+import '../widgets/common.dart';
 import '../widgets/math_text.dart';
 import '../widgets/problem_card.dart';
 import '../widgets/snapshot.dart';
 import '../widgets/study_tracked.dart';
+import 'feedback_screen.dart';
 import 'community_screen.dart' show WritePostScreen;
 import 'questions_screen.dart' show AskTeacherScreen;
 import 'result_screen.dart';
@@ -152,11 +155,10 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
   static const double _portraitSplitPageHeight = 1700;
 
   /// 폰 세로 화면(좁은 화면)만 종이를 옆으로 이어 붙여 넘겨 본다.
-  /// 태블릿은 세로로 들어도 가로 화면처럼 한 화면에 왼쪽 문제 · 오른쪽 풀이 공간이 같이 보인다.
-  static const double _phoneWidth = 600;
+  /// 그 밖은 세로로 들어도 한 화면에 왼쪽 문제 · 오른쪽 풀이 공간이 같이 보인다.
   bool _portraitSplit(BuildContext context) {
     final size = MediaQuery.maybeOf(context)?.size;
-    return size != null && size.width <= size.height * 1.15 && size.width < _phoneWidth;
+    return size != null && SheetLayout.isPhonePortrait(size);
   }
 
   /// 지문형 문항은 가로에서도 지문이 길어 종이를 넉넉히 둔다.
@@ -173,6 +175,34 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
     // 종이는 도구줄을 뺀 너비에 놓이므로 그 비율로 잡아야 화면 아래까지 찬다
     return math.max(620.0, kPageWidth * size.height / (size.width - InkSideTools.thickness));
   }
+
+  /// 필기를 쓴 배치. 빈 종이는 null — 화면에 맞는 배치를 쓰고, 첫 획을 쓰는 순간 굳는다.
+  /// 그래서 쓰다가 접거나 펴거나 돌려도 글씨와 문제·답칸이 어긋나지 않는다.
+  SheetLayout? _written;
+
+  /// 지금 창의 크기. 화면을 닫으며 저장할 때도 쓰므로 적어 둔다.
+  Size _size = Size.zero;
+
+  SheetLayout get _layout {
+    final now = _written;
+    if (now != null) return now;
+    final fresh = SheetLayout.fresh(_size, passage: _app.bank.passageOf(_p) != null);
+    if (!(_ink?.isEmpty ?? true)) _written = fresh;
+    return fresh;
+  }
+
+  /// 처음 보여 준 확대율. 접고 펴서 달라지면 종이를 새 화면에 다시 맞춘다.
+  double? _shownZoom;
+
+  void _refitView(double zoom) {
+    final before = _shownZoom;
+    _shownZoom = zoom;
+    if (before == null || before == zoom) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _canvasKey.currentState?.resetView();
+    });
+  }
+
   /// 문제가 종이보다 길면(그래프·〈보기〉가 있는 긴 문제, 좁은 가로 단) 아랫부분이 잘리지 않게
   /// 종이를 문제 높이 + 여유만큼 늘린다 (줄이지는 않는다).
   void _fitPageToProblem() {
@@ -241,6 +271,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _size = MediaQuery.sizeOf(context);
     if (!_started) {
       _started = true;
       _app = AppScope.read(context);
@@ -280,6 +311,19 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
   }
 
   // ------------------------------------------------------------ timing
+  /// 공부시간을 세지 않는 때: 채점이 끝난 문제를 보거나 해설·모범 답안을 읽는 동안.
+  bool get _resting => _reading || (!_exam && _graded.containsKey(_index));
+  bool _reading = false;
+
+  Future<T> _whileReading<T>(Future<T> Function() open) async {
+    setState(() => _reading = true);
+    try {
+      return await open();
+    } finally {
+      if (mounted) setState(() => _reading = false);
+    }
+  }
+
   int _elapsedOf(int i) {
     final base = _elapsed[i] ?? 0;
     if (i == _index && !_graded.containsKey(i)) {
@@ -320,25 +364,36 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
       _inkSpan = null;
       _oldSheet = false;
       _notAnswer = null;
+      _written = null;
     });
+    if (!_resting) _app.studyClock.touch(); // 새 문제를 읽기 시작했다
     final p = _problems[i];
     final draft = await _app.loadDraft(p.id);
     if (!mounted || _ink != ink) return;
     if (draft != null) {
       // 읽는 사이에 쓴 획이 있으면 저장된 필기와 함께 둔다
       ink.isEmpty ? ink.load(draft) : ink.mergeRemote(draft.strokes, const {}, pageHeight: draft.pageHeight);
-      if (!draft.isEmpty && draft.sheet < kSheetVersion) {
-        setState(() {
-          _oldSheet = true;
-          _notAnswer = draft.notAnswer;
-        });
-      } else {
+      setState(() {
+        if (!draft.isEmpty) {
+          _oldSheet = draft.sheet < kSheetVersion;
+          _written = SheetLayout.of(draft.sheet, _size);
+        }
         _notAnswer = draft.notAnswer;
-      }
+      });
     }
     _draftInk = ink; // 이제부터는 빈 종이도 "정말 비었다" 로 저장해도 된다
     _app.watchDraft(p.id, before: _saveDraftNow, onRemote: (put, drop, height) {
       if (!mounted || _ink != ink || _graded.containsKey(_index)) return false;
+      // 빈 종이에 다른 기기의 필기가 왔다: 그 기기의 배치를 따른다
+      if (ink.isEmpty && put.isNotEmpty) {
+        final code = _app.draftSheet(p.id);
+        if (code != null) {
+          setState(() {
+            _oldSheet = code < kSheetVersion;
+            _written = SheetLayout.of(code, _size);
+          });
+        }
+      }
       ink.mergeRemote(put, drop, pageHeight: height);
       return true;
     });
@@ -383,12 +438,18 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
   InkDocument? _inkDoc() {
     final doc = _ink?.toDocument();
     if (doc == null) return null;
-    doc.sheet = _oldSheet ? 0 : kSheetVersion;
+    doc.sheet = _oldSheet ? 0 : _layout.code;
     doc.notAnswer = _notAnswer;
     return doc;
   }
 
   void _onInkChanged() {
+    if (!_resting && _draftInk == _ink) _app.studyClock.touch();
+    if (_ink?.isEmpty ?? true) {
+      if (_written != null && !_oldSheet) setState(() => _written = null); // 다 지웠다: 다시 화면에 맞춘다
+    } else {
+      _written ??= _layout;
+    }
     _draftTimer?.cancel();
     _draftTimer = Timer(const Duration(seconds: 2), _saveDraftNow);
     _scheduleRecognize();
@@ -622,6 +683,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
         _answers.remove(i);
         _typed.remove(i);
       } else {
+        _app.studyClock.touch();
         _answers[i] = res;
         _typed.add(i);
       }
@@ -665,7 +727,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
     if (_locked && !exam) return;
     final p = _p;
     final i = _index;
-    final score = await showEssaySelfGrade(context, p);
+    final score = await _whileReading(() => showEssaySelfGrade(context, p));
     if (score == null || !mounted) return;
     final max = p.essayMax;
     final time = _elapsedOf(i);
@@ -763,11 +825,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Row(children: [
-          Icon(Icons.lightbulb_outline_rounded, color: AppColors.ink),
-          SizedBox(width: 8),
-          Text('힌트'),
-        ]),
+        title: const Text('힌트'),
         content: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
           child: MathText(h == null || h.isEmpty ? '이 문제는 힌트가 없어요. 조건을 하나씩 식으로 옮겨 보세요.' : h,
@@ -780,6 +838,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
 
   void _useCandidate(String v) {
     HapticFeedback.selectionClick();
+    _app.studyClock.touch();
     setState(() => _answers[_index] = v);
   }
 
@@ -796,26 +855,6 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
   }
 
   // ------------------------------------------------------------ UI
-  /// 문제지를 놓는 치수. 글자 크기는 종이가 아니라 **화면** 너비로 정한다: 도구줄이 자리를 차지해 종이가 좁아져도
-  /// 종이 위의 배치(필기 좌표)는 그대로이고 확대율만 달라진다.
-  ({double zoom, double columnFraction, double pageShare, double initialZoom, bool compact, double perUnit}) get _layout {
-    final split = _portraitSplit(context);
-    final compact = split && !_oldSheet;
-    final width = MediaQuery.sizeOf(context).width;
-    final zoom = compact ? 1000 / 560 : (950 / width).clamp(0.45, 1.0);
-    final share = compact ? 0.5 : 1.0;
-    return (
-      zoom: zoom,
-      // 어느 문제든 같은 꼴: 문제는 왼쪽, 풀이 공간은 그 오른쪽 (선으로 가르지 않는다). 지문형은 지문까지 왼쪽에 넓게.
-      columnFraction: split ? 1.0 : (_app.bank.passageOf(_p) != null ? 0.66 : 0.44),
-      pageShare: share,
-      // 폰 세로는 문제 단만 화면에 꽉 차게 보이고, 오른쪽으로 넘기면(손가락으로 밀면) 풀이 공간이 나온다.
-      initialZoom: split ? 2.0 : 1.0,
-      compact: compact,
-      perUnit: share * zoom,
-    );
-  }
-
   ProblemSheet _problemSheet(AppState app) {
     final p = _p;
     final graded = _exam ? null : _graded[_index];
@@ -887,6 +926,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
       selectedChoice: p.isChoice ? int.tryParse(graded?.given ?? answer) : null,
       revealAnswer: graded != null && !graded.correct,
       mark: graded?.correct,
+      previous: _exam || graded != null ? null : app.lastResult(app.baseIdOf(p)),
       answerText: graded?.given ?? answer,
       answerNote: _answerNote(app),
       answerBoxEmpty: _boxEmpty,
@@ -898,9 +938,10 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
       statusColor: statusColor,
       actions: actions,
       zoom: k.zoom,
-      columnFraction: k.columnFraction,
+      columnFraction: k.fractionFor(passage != null),
       pageShare: k.pageShare,
       compact: k.compact,
+      dense: k.dense,
       serif: app.settings.examFont,
     );
   }
@@ -917,8 +958,10 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
     final ink = _ink;
     if (ink == null) return const Scaffold(backgroundColor: AppColors.surface);
     final k = _layout;
+    final viewZoom = k.viewZoom(_size);
+    _refitView(viewZoom);
     final (left, right) = ProblemSheet.columnSpan(
-        zoom: k.zoom, columnFraction: k.columnFraction, pageShare: k.pageShare, compact: k.compact);
+        zoom: k.zoom, columnFraction: k.fractionFor(app.bank.passageOf(_p) != null), pageShare: k.pageShare, compact: k.compact);
 
     final canvas = Stack(children: [
       Positioned.fill(
@@ -938,7 +981,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
               },
               child: SizeChangedLayoutNotifier(child: _problemSheet(app)),
             ),
-            initialZoom: k.initialZoom,
+            initialZoom: viewZoom,
             returnButton: true,
           ),
         ),
@@ -947,7 +990,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
       Positioned(left: 16, right: 16, bottom: 56, child: Center(child: PlacingHint(controller: ink, flat: true))),
     ]);
 
-    return StudyTracked(subjectId: _p.subjectId, solving: true, child: Scaffold(
+    return StudyTracked(subjectId: _p.subjectId, solving: !_resting, child: Scaffold(
       backgroundColor: AppColors.surface,
       body: SafeArea(
         child: Column(children: [
@@ -960,9 +1003,9 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
                 controller: ink,
                 onSettingsChanged: () => app.updateInk((_) {}),
                 onResetView: () => _canvasKey.currentState?.resetView(),
-                axis: _portraitSplit(context) ? Axis.horizontal : Axis.vertical,
+                axis: AppLayout(_size).penTools,
                 actions: _moreActions(app),
-                footer: _footer(app, left / kPageWidth * k.initialZoom),
+                footer: _footer(app, left / kPageWidth * viewZoom),
                 child: canvas,
               ),
             ),
@@ -1051,7 +1094,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
         // 글 시작선을 문제와 맞춘다
         final left = narrow ? 8.0 : math.max(8.0, box.maxWidth * leftShare - _FootButton.pad);
         return Container(
-          height: 52,
+          height: AppLayout(_size).short ? 46 : 52,
           alignment: Alignment.centerLeft,
           padding: EdgeInsets.only(left: left, right: 8),
           child: FittedBox(
@@ -1071,7 +1114,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
   Future<void> _jump() async {
     final to = await showDialog<int>(
       context: context,
-      barrierColor: Colors.transparent,
+      barrierColor: AppColors.ink.withValues(alpha: .06),
       builder: (ctx) => SafeArea(
         child: Align(
           alignment: Alignment.bottomLeft,
@@ -1079,26 +1122,37 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 60),
             child: Material(
               color: AppColors.surface,
-              shape: const RoundedRectangleBorder(side: BorderSide(color: AppColors.lineStrong)),
+              elevation: 10,
+              shadowColor: AppColors.ink.withValues(alpha: .28),
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radiusLarge)),
               child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: 330, maxHeight: MediaQuery.sizeOf(ctx).height * 0.6),
+                constraints: BoxConstraints(maxWidth: 332, maxHeight: MediaQuery.sizeOf(ctx).height * 0.6),
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.all(10),
                   child: Wrap(children: [
                     for (var i = 0; i < _problems.length; i++)
                       InkWell(
                         key: Key('jump-${i + 1}'),
+                        customBorder: const CircleBorder(),
                         onTap: () => Navigator.pop(ctx, i),
-                        child: SizedBox(
+                        child: Container(
                           width: 51,
-                          height: 46,
+                          height: 48,
+                          decoration: i == _index
+                              ? const BoxDecoration(color: AppColors.accentSoft, shape: BoxShape.circle)
+                              : null,
                           child: Center(
-                            child: Text('${i + 1}',
-                                style: TextStyle(
-                                    fontSize: 17,
-                                    fontFeatures: AppColors.tabular,
-                                    fontWeight: i == _index ? FontWeight.w800 : FontWeight.w500,
-                                    color: _jumpColor(i))),
+                            child: Column(mainAxisSize: MainAxisSize.min, children: [
+                              Text('${i + 1}',
+                                  style: TextStyle(
+                                      fontSize: 17,
+                                      height: 1.2,
+                                      fontFeatures: AppColors.tabular,
+                                      fontWeight: i == _index ? FontWeight.w600 : FontWeight.w500,
+                                      color: _jumpColor(_app, i))),
+                              if (_resultAt(_app, i) case final done?) SolvedMark(correct: done, size: 14),
+                            ]),
                           ),
                         ),
                       ),
@@ -1113,11 +1167,13 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
     if (to != null && mounted) _goTo(to);
   }
 
-  Color _jumpColor(int i) {
-    if (i == _index) return AppColors.accent;
-    if (_exam) return _answers.containsKey(i) ? AppColors.ink : AppColors.inkMuted;
-    final g = _graded[i];
-    return g == null ? AppColors.inkMuted : (g.correct ? AppColors.correct : AppColors.wrong);
+  /// 번호 목록에 보일 결과: 방금 채점한 것, 없으면 전에 푼 것. 시험 중에는 보이지 않는다.
+  bool? _resultAt(AppState app, int i) =>
+      _exam ? null : _graded[i]?.correct ?? app.lastResult(app.baseIdOf(_problems[i]));
+
+  Color _jumpColor(AppState app, int i) {
+    if (_exam) return i == _index ? AppColors.accent : (_answers.containsKey(i) ? AppColors.ink : AppColors.inkMuted);
+    return SolvedMark.colorOf(_resultAt(app, i)) ?? (i == _index ? AppColors.accent : AppColors.inkMuted);
   }
 
   /// "더보기" 의 풀이 화면 메뉴. 전체화면을 끄면 위쪽 막대에 있는 것은 뺀다.
@@ -1149,6 +1205,10 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
             label: '나가기',
             onTap: () => Navigator.of(context).maybePop()),
       ],
+      RailAction(
+          key: const Key('feedback'),
+          label: '불편한 점 알리기',
+          onTap: () => showFeedback(context, where: '문제 풀기', problemId: _p.id)),
     ];
   }
 
@@ -1168,7 +1228,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
             ListTile(
               key: const Key('ask-teacher'),
               leading: const Icon(Icons.co_present_outlined, color: AppColors.ink),
-              title: const Text('선생님께 질문', style: TextStyle(fontWeight: FontWeight.w800)),
+              title: const Text('선생님께 질문', style: TextStyle(fontWeight: FontWeight.w600)),
               subtitle: Text(app.myTeachers.isEmpty
                   ? '선생님과 먼저 연결해요 (초대 코드)'
                   : '지금 풀이 화면을 사진으로 함께 보내요 · ${app.myTeachers.map((t) => t.name).join(', ')}'),
@@ -1177,7 +1237,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
             ListTile(
               key: const Key('ask-community'),
               leading: const Icon(Icons.forum_outlined, color: AppColors.ink),
-              title: const Text('커뮤니티 질문 게시판에', style: TextStyle(fontWeight: FontWeight.w800)),
+              title: const Text('커뮤니티 질문 게시판에', style: TextStyle(fontWeight: FontWeight.w600)),
               subtitle: const Text('같은 과목을 공부하는 대학생들과 함께 풀어 봐요'),
               onTap: () => Navigator.pop(c, 'community'),
             ),

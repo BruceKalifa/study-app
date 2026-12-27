@@ -25,14 +25,14 @@ class InkThumbnail extends StatelessWidget {
           height: height,
           decoration: BoxDecoration(
             color: AppColors.sheet,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(2),
             border: Border.all(color: AppColors.line),
           ),
           child: doc == null || doc.isEmpty
               ? const Center(
                   child: Text('필기 없음', style: TextStyle(color: AppColors.inkMuted, fontSize: 12.5)))
               : ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(2),
                   child: CustomPaint(painter: _FitPainter(doc.strokes), size: Size.infinite),
                 ),
         );
@@ -154,11 +154,11 @@ class _InkReplayState extends State<InkReplay> with SingleTickerProviderStateMix
         child: Container(
           decoration: BoxDecoration(
             color: AppColors.sheet,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(2),
             border: Border.all(color: AppColors.line),
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(2),
             child: CustomPaint(
               size: Size.infinite,
               painter: _ReplayPainter(_visible(), b),

@@ -35,6 +35,7 @@ void main() {
       expect(MathText.plain(r'$\tan^{-1}x$'), 'tan⁻¹x');
       expect(MathText.plain(r'$\sin^(-1) x$'), 'sin⁻¹ x');
       expect(MathText.plain(r'$x^2+a_1$'), 'x²+a₁');
+      expect(MathText.plain(r'$\{1,\,2\}$'), '{1, 2}');
       expect(MathText.plain(r'$\operatorname{Arg} z$'), 'Arg z');
     });
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../app/school_look.dart';
 import '../app/theme.dart';
 import 'logo_paths.dart';
 
@@ -30,7 +31,7 @@ class LogoWord extends StatelessWidget {
   Widget build(BuildContext context) => _Logo(
         width: height * kLogoWordWidth / kLogoHeight,
         height: height,
-        layers: [(_ink, onDark ? Colors.white : AppColors.ink), (_accent, onDark ? AppColors.logoOnDark : AppColors.accent)],
+        layers: [(_ink, onDark ? Colors.white : AppColors.ink), (_accent, onDark ? AppColors.logoOnDark : SchoolLook.of(context).accent)],
       );
 }
 

@@ -414,13 +414,22 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private var unbuffered = false // 이번 접촉에서 펜 이벤트를 묶지 말라고 부탁했나
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val action = ev.actionMasked
         // Low latency: ask for unbuffered (un-batched) pen events, also when a palm touched first.
-        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
-            val tool = ev.getToolType(ev.actionIndex)
-            if (tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER) {
-                window.decorView.requestUnbufferedDispatch(ev)
+        // Android 는 이 요청을 ACTION_DOWN·ACTION_MOVE 에서만 받아들인다 (POINTER_DOWN 은 조용히 무시) —
+        // 손바닥이 먼저 닿아 있었으면 펜의 첫 움직임에서 다시 부탁한다.
+        if (action == MotionEvent.ACTION_DOWN) unbuffered = false
+        if (!unbuffered && (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE)) {
+            for (i in 0 until ev.pointerCount) {
+                val tool = ev.getToolType(i)
+                if (tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER) {
+                    window.decorView.requestUnbufferedDispatch(ev)
+                    unbuffered = true
+                    break
+                }
             }
         }
         // 펜 움직임 사이사이 점: 안드로이드는 한 이벤트에 여러 샘플(history)을 묶어 보내는데 Flutter 는

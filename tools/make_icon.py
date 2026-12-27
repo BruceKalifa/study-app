@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-로고 윤곽(assets/icon/solvit_logo.json) → 안드로이드 아이콘, 앱에서 그리는 로고, 광고용 파일.
+로고 윤곽(assets/icon/solvit_logo.json) → 안드로이드·아이패드 아이콘, 앱에서 그리는 로고, 광고용 파일.
 
   python3 tools/make_icon.py [광고용 파일을 둘 폴더]
 
@@ -9,10 +9,11 @@
 
 - assets/icon/android/   적응형 아이콘 (배경 + 앞그림, Android 8 이상)과 한 장짜리 (Android 7)
 - assets/icon/solvit_icon_512.png   꽉 찬 정사각형 (스토어 등록용)
+- assets/icon/ios/   앱 아이콘 1024 (투명 없음, 모서리는 iOS 가 깎는다)와 시작 화면의 글자 로고
 - lib/widgets/logo_paths.dart   앱 화면이 쓰는 윤곽
 - 폴더를 주면 광고용 SVG 와 바탕이 투명한 PNG
 
-결과는 저장소에 넣는다. tools/patch_android.sh 는 아이콘을 복사만 한다 (CI 에는 그림 도구가 필요 없다).
+결과는 저장소에 넣는다. tools/patch_android.sh 와 patch_ios.sh 는 아이콘을 복사만 한다 (CI 에는 그림 도구가 필요 없다).
 윤곽이나 색을 바꿨을 때만 PC 에서 돌린다. 필요: Pillow.
 """
 import json
@@ -138,6 +139,9 @@ def main():
         save(tile(logo, round(48 * k), 0.2), d, 'ic_launcher.png')
     write(ADAPTIVE_XML, OUT, 'mipmap-anydpi-v26', 'ic_launcher.xml')
     save(tile(logo, 512, 'square').convert('RGB'), ICON, 'solvit_icon_512.png')
+    save(tile(logo, 1024, 'square').convert('RGB'), ICON, 'ios', 'AppIcon.png')
+    for k, suffix in ((1, ''), (2, '@2x'), (3, '@3x')):
+        save(word(logo, 52 * k, INK, BLUE), ICON, 'ios', f'LaunchImage{suffix}.png')
     write(f"""// tools/make_icon.py 가 만든다. 직접 고치지 않는다 (윤곽: assets/icon/solvit_logo.json).
 const double kLogoWordWidth = {w['width']:g}, kLogoMarkWidth = {m['width']:g}, kLogoHeight = 100;
 const String kLogoWordInk =

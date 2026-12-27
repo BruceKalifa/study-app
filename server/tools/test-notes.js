@@ -133,6 +133,16 @@ async function main() {
   r = await sync(A, [{ key: 'c/ch1%40p3', since: 1, entries: [live('s1'), live('s2', 50)] }]);
   ok(r.json.papers[0].rev === 1 && r.json.rev === 1, '같은 것을 또 보내도 번호가 안 오른다', r.json);
 
+  section('펜 종류');
+  const penned = (id, pen) => ({ ...live(id), s: { ...stroke(id), pen } });
+  const P = (await join('note.pens', { role: 'student', studentCode: 'T-HYU', grade: '한양대' })).token;
+  await sync(P, [{ key: 'c/pens', entries: [...['fountain', 'ballpoint', 'pencil', 'brush', 'felt'].map((p) => penned(`k-${p}`, p)), penned('bad1', 'crayon'), penned('bad2', { a: 1 }), penned('bad3', 'constructor'), live('old')] }]);
+  r = await sync(P, [{ key: 'c/pens', since: 0 }]);
+  const pens = Object.fromEntries(r.json.papers[0].entries.map((e) => [e.id, e.s]));
+  ok(['fountain', 'ballpoint', 'pencil', 'brush', 'felt'].every((p) => pens[`k-${p}`].pen === p), '다섯 펜은 그대로 남는다', r.json.papers[0]);
+  ok(['bad1', 'bad2', 'bad3'].every((k) => pens[k] && !('pen' in pens[k])), '모르는 펜 이름은 빼고 획은 받는다');
+  ok(JSON.stringify(pens.old) === JSON.stringify(stroke('old')), '예전 앱이 보낸 획(펜 없음)은 그대로다');
+
   section('두 기기가 함께');
   r = await sync(A, [{ key: 'c/ch1%40p3', since: 1, entries: [live('a1')] }]);
   ok(r.json.papers[0].rev === 2, '기기 1 이 a1 을 쓴다');

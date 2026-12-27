@@ -2,10 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
 import '../app/billing.dart';
+import '../app/layout.dart';
 import '../app/theme.dart';
 import '../screens/subscription_screen.dart';
 import '../services/account_api.dart' show ApiError;
+import '../core/subject_book.dart';
 import '../services/billing_api.dart';
+import 'common.dart';
+import 'track_picker.dart' show PickRow;
 
 DateTime _korea(int ms) => DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true).add(kKoreaOffset);
 
@@ -66,55 +70,128 @@ String billingMessage(Object e,
   };
 }
 
-/// 구독·초대 화면의 뼈대: 가운데 한 단, 카드 없이 종이 위에 바로.
+/// 구독·초대 화면의 뼈대: 가운데 한 단.
+/// [aside] (할 일 단추 묶음)는 보통 맨 아래에 오지만, 폰 가로에서는 오른쪽에 붙박아 늘 보이게 한다.
+/// [wideAside] 면 태블릿에서도 오른쪽 단으로 둔다.
 class QuietPage extends StatelessWidget {
-  const QuietPage({super.key, required this.title, required this.children});
+  const QuietPage(
+      {super.key, required this.title, required this.children, this.aside = const [], this.wideAside = false});
   final String title;
-  final List<Widget> children;
+  final List<Widget> children, aside;
+  final bool wideAside;
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(title)),
+    final l = AppLayout.of(context);
+    final two = aside.isNotEmpty && (l.short || (l.wide && wideAside));
+    final top = l.short ? 4.0 : l.top;
+    // ListView 로 하면 화면 밖으로 밀린 칸(번호 확인)이 버려져 쓰던 것이 사라진다
+    Widget column(List<Widget> c, {double left = 0, double right = 0, bool main = true}) => SingleChildScrollView(
+          primary: main,
+          padding: EdgeInsets.fromLTRB(left, top, right, 48),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 600),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: c),
+            ),
+          ),
+        );
+    return SoftFields(
+        child: Scaffold(
+      appBar: AppBar(title: Text(title), toolbarHeight: l.short ? 48 : null),
       body: SafeArea(
-        child: LayoutBuilder(builder: (context, box) {
-          final narrow = box.maxWidth < 640;
-          final side = narrow ? 20.0 : (box.maxWidth - 600) / 2;
-          // ListView 로 하면 화면 밖으로 밀린 칸(번호 확인)이 버려져 쓰던 것이 사라진다
-          return SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(side, narrow ? 12 : 28, side, 48),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
-          );
-        }),
+        child: two
+            ? Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: 1000 + l.gutter * 2),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Expanded(child: column(children, left: l.gutter)),
+                    SizedBox(width: l.short ? 36 : 64),
+                    SizedBox(width: (l.short ? 280 : 320) + l.gutter, child: column(aside, right: l.gutter, main: false)),
+                  ]),
+                ),
+              )
+            : column([...children, ...aside], left: l.gutter, right: l.gutter),
       ),
+    ));
+  }
+}
+
+/// 테두리 없는 입력 칸에서 이름표가 칸 위 끝에 반쯤 걸리지 않고 칸 안에 뜨게 한다.
+class SoftFields extends StatelessWidget {
+  const SoftFields({super.key, required this.child});
+  final Widget child;
+
+  static InputBorder? _inside(InputBorder? b) =>
+      b is OutlineInputBorder ? _InsideBorder(borderRadius: b.borderRadius, borderSide: b.borderSide) : b;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final d = t.inputDecorationTheme;
+    return Theme(
+      data: t.copyWith(
+          inputDecorationTheme: d.copyWith(
+              border: _inside(d.border),
+              enabledBorder: _inside(d.enabledBorder),
+              focusedBorder: _inside(d.focusedBorder),
+              contentPadding: const EdgeInsets.fromLTRB(16, 9, 16, 9))),
+      child: child,
     );
   }
 }
 
-const TextStyle kQuietTitle = TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.9, height: 1.3);
-const TextStyle kQuietBody = TextStyle(fontSize: 15, height: 1.6, color: AppColors.inkSoft, fontWeight: FontWeight.w500);
-const TextStyle kQuietNote = TextStyle(fontSize: 13, height: 1.6, color: AppColors.inkMuted, fontWeight: FontWeight.w500);
-const TextStyle kQuietHead = TextStyle(fontSize: 16, fontWeight: FontWeight.w800, letterSpacing: -0.3);
+class _InsideBorder extends OutlineInputBorder {
+  const _InsideBorder({super.borderRadius, super.borderSide});
 
-/// 형광펜 밑줄 — 한 화면에 한 곳, 꼭 알아야 할 날짜에만.
+  static ShapeBorder? _keep(ShapeBorder? b) =>
+      b is OutlineInputBorder ? _InsideBorder(borderRadius: b.borderRadius, borderSide: b.borderSide) : b;
+
+  @override
+  bool get isOutline => false;
+
+  // 칸을 누를 때 두 테두리 사이를 이어 그리는 동안에도 같은 모양을 지킨다
+  @override
+  ShapeBorder? lerpFrom(ShapeBorder? a, double t) => _keep(super.lerpFrom(a, t));
+
+  @override
+  ShapeBorder? lerpTo(ShapeBorder? b, double t) => _keep(super.lerpTo(b, t));
+
+  // 이름표가 칸 안에 있으니 테두리에 틈을 내지 않는다
+  @override
+  void paint(Canvas canvas, Rect rect,
+          {double? gapStart, double gapExtent = 0, double gapPercentage = 0, TextDirection? textDirection}) =>
+      super.paint(canvas, rect, textDirection: textDirection);
+}
+
+/// 글자 단추를 줄의 끝에 딱 맞출 때 (좌우 여백 없이, 누르는 높이는 그대로).
+final ButtonStyle kFlushButton = TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(44, 44));
+
+/// 할 일 단추 자리: 좁으면 폭을 채우고, 넓으면 글자만큼만.
+class ActionSlot extends StatelessWidget {
+  const ActionSlot(this.child, {super.key});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+      builder: (context, box) => box.maxWidth < 480
+          ? SizedBox(width: double.infinity, child: child)
+          : Align(alignment: Alignment.centerLeft, child: child));
+}
+
+const TextStyle kQuietTitle = AppText.titleSmall;
+final TextStyle kQuietBody = AppText.row.copyWith(fontSize: 15.5, fontWeight: FontWeight.w400, color: AppColors.inkSoft);
+const TextStyle kQuietNote = AppText.note;
+const TextStyle kQuietHead = AppText.section;
+
+/// 꼭 알아야 할 날짜 — 한 화면에 한 곳. 글자만 또렷하게.
 class MarkedText extends StatelessWidget {
   const MarkedText(this.text, {super.key});
   final String text;
 
   @override
-  Widget build(BuildContext context) => Align(
-        alignment: Alignment.centerLeft,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: const [0.58, 0.58],
-                colors: [AppColors.highlight.withValues(alpha: 0), AppColors.highlight]),
-          ),
-          child: Text(text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -0.4)),
-        ),
-      );
+  Widget build(BuildContext context) =>
+      Align(alignment: Alignment.centerLeft, child: Text(text, style: AppText.row.copyWith(fontWeight: FontWeight.w600)));
 }
 
 /// 확인받기.
@@ -138,19 +215,15 @@ Future<String?> pickSubject(BuildContext context, List<SubjectRef> subjects, {St
       context: context,
       builder: (ctx) => SimpleDialog(
         title: Text(title),
-        contentPadding: const EdgeInsets.fromLTRB(0, 12, 0, 16),
+        contentPadding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
         children: [
-          if (subjects.isEmpty)
-            const Padding(padding: EdgeInsets.symmetric(horizontal: 24, vertical: 12), child: Text('아직 고를 과목이 없어요')),
+          if (subjects.isEmpty) Text('아직 고를 과목이 없어요', style: kQuietBody),
           for (final s in subjects)
-            SimpleDialogOption(
+            PickRow(
               key: Key('subject-${s.id}'),
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 15),
-              onPressed: () => Navigator.pop(ctx, s.id),
-              child: Row(children: [
-                Expanded(child: Text(s.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
-                if (s.id == current) const Icon(Icons.check_rounded, size: 20, color: AppColors.accent),
-              ]),
+              label: s.name,
+              selected: s.id == current,
+              onTap: () => Navigator.pop(ctx, s.id),
             ),
         ],
       ),
@@ -166,47 +239,34 @@ class LockedBookList extends StatelessWidget {
   const LockedBookList({super.key, required this.books});
   final List<LockedBook> books;
 
+  /// 어느 학교 판인지는 옆 박스가 말하므로 이름에서는 뺀다.
+  static String _name(LockedBook b) {
+    var t = b.title;
+    for (final s in b.workbook?.schools ?? const <String>[]) {
+      t = t.replaceFirst(RegExp('\\s*${RegExp.escape(s)}\\s*판'), '');
+    }
+    return t.trim().isEmpty ? b.title : t.trim();
+  }
+
   @override
   Widget build(BuildContext context) {
     if (books.isEmpty) return const SizedBox.shrink();
     final app = AppScope.of(context);
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const Text('잠긴 교재', style: kQuietHead),
-      const SizedBox(height: 2),
-      Text(lockLine(app.billing), style: kQuietNote),
-      const SizedBox(height: 10),
-      for (final b in books) ...[
-        const Divider(height: 1),
-        Material(
-          type: MaterialType.transparency,
-          child: InkWell(
+    return Material(
+      type: MaterialType.transparency,
+      child: Section('잠긴 교재', note: lockLine(app.billing), children: [
+        for (final b in books)
+          LedgerRow(
+            _name(b),
+            tag: b.workbook == null ? null : EditionBox.of(BookGroup([b.workbook!])),
             key: Key('locked-${b.workbook?.id ?? b.title}'),
+            note: b.subjectName.isEmpty ? null : b.subjectName,
+            quiet: true,
+            trailing: const Icon(Icons.lock_outline, size: 18, color: AppColors.inkMuted),
             onTap: () => SubscriptionScreen.open(context, subjectId: b.subjectId),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 4),
-              child: Row(children: [
-                const Icon(Icons.lock_outline_rounded, size: 18, color: AppColors.inkMuted),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Text(b.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppColors.inkSoft)),
-                ),
-                if (b.subjectName.isNotEmpty) ...[
-                  const SizedBox(width: 12),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 120),
-                    child: Text(b.subjectName, maxLines: 1, overflow: TextOverflow.ellipsis, style: kQuietNote),
-                  ),
-                ],
-              ]),
-            ),
           ),
-        ),
-      ],
-      const Divider(height: 1),
-    ]);
+      ]),
+    );
   }
 }
 
@@ -224,13 +284,12 @@ class LockedNotice extends StatelessWidget {
         key: const Key('locked-notice'),
         onTap: () => SubscriptionScreen.open(context),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+          padding: const EdgeInsets.symmetric(vertical: 12),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Padding(
-                padding: EdgeInsets.only(top: 2),
-                child: Icon(Icons.lock_outline_rounded, size: 18, color: AppColors.inkMuted)),
+                padding: EdgeInsets.only(top: 2), child: Icon(Icons.lock_outline, size: 18, color: AppColors.inkMuted)),
             const SizedBox(width: 12),
-            Expanded(child: Text('$text ${lockLine(b)}', style: kQuietBody.copyWith(fontSize: 14))),
+            Expanded(child: Text('$text ${lockLine(b)}', style: kQuietBody)),
           ]),
         ),
       ),

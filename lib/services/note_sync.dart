@@ -477,6 +477,9 @@ class NoteSession {
     return _slot.paper.toDocument();
   }
 
+  /// 지금 종이의 배치 번호.
+  int get sheet => _slot.paper.sheet;
+
   /// 아직 아무것도 못 본 화면 (저장된 필기를 읽는 중에 쓰기 시작했을 때).
   void seenNothing() => _known = {};
 

@@ -175,6 +175,87 @@ void main() {
     });
   });
 
+  group('접고 펴기·돌리기', () {
+    const folded = Size(369, 905), foldedWide = Size(905, 369), open = Size(707, 823), openWide = Size(823, 707);
+
+    Future<void> turn(WidgetTester t, Size size) async {
+      t.view.physicalSize = size;
+      await _settle(t);
+      expect(t.takeException(), isNull);
+    }
+
+    testWidgets('쓰던 글씨와 답칸이 같은 자리에 있고, 답·문제 번호·시계가 이어진다', (tester) async {
+      final app = await _open(tester, folded, [_b, _a]);
+      await tester.tap(find.byKey(const Key('next')));
+      await _settle(tester);
+      final box = _keys(tester).answerRect!;
+      await _pen(tester, [for (var i = 0; i < 8; i++) box.center + Offset(i * 4.0, 0)]);
+      final before = _ink(tester).strokes.single.points.first;
+      for (final size in [open, openWide, foldedWide, _wide, folded]) {
+        await turn(tester, size);
+        final now = _keys(tester).answerRect!;
+        expect(now.left, closeTo(box.left, .1), reason: '$size');
+        expect(now.top, closeTo(box.top, .1), reason: '$size');
+        expect(now.size.width, closeTo(box.width, .1), reason: '$size');
+        final s = _ink(tester).strokes.single;
+        expect((s.points.first.x, s.points.first.y), (before.x, before.y));
+        expect(find.text('2 / 2'), findsOneWidget);
+      }
+      await tester.pump(const Duration(seconds: 3));
+      final saved = await tester.runAsync(() => app.loadDraft('a'));
+      expect(saved!.sheet, SheetLayout.phone.code, reason: '쓴 때의 배치를 필기와 함께 적는다');
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('빈 종이는 접고 펼 때마다 그 화면에 맞는 배치가 된다', (tester) async {
+      await _open(tester, folded, [_a]);
+      ProblemSheet sheet() => tester.widget<ProblemSheet>(find.byType(ProblemSheet));
+      expect((sheet().pageShare, sheet().dense), (.5, false));
+      await turn(tester, open);
+      expect(sheet().pageShare, .56);
+      await turn(tester, foldedWide);
+      expect(sheet().dense, isTrue);
+      await turn(tester, _wide);
+      expect(sheet().compact, isFalse);
+    });
+
+    testWidgets('다른 기기에서 쓴 배치 그대로 연다', (tester) async {
+      Rect? at;
+      for (final size in [folded, open, _wide]) {
+        await _open(tester, size, [_a], drafts: {
+          'a': InkDocument(strokes: [_stroke('s', const Offset(700, 320))], sheet: SheetLayout.fold.code)
+        });
+        final r = _keys(tester).answerRect!;
+        at ??= r;
+        expect(r.left, closeTo(at.left, .1), reason: '$size');
+        expect(r.top, closeTo(at.top, .1), reason: '$size');
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('폰 가로: 짧은 문제는 답칸과 채점까지 한 화면에', (tester) async {
+      await tester.runAsync(_loadFonts);
+      for (final (p, k) in [(_a, 'submit'), (_a, 'answer-edit'), (_d, 'submit')]) {
+        await _open(tester, foldedWide, [p]);
+        final paper = tester.getRect(find.byType(InkCanvas));
+        expect(tester.getRect(find.byKey(Key(k))).bottom, lessThanOrEqualTo(paper.bottom), reason: '${p.id} $k');
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('도구는 폰 세로에서만 아래, 나머지는 늘 오른쪽', (tester) async {
+      await _open(tester, folded, [_a]);
+      Rect paper() => tester.getRect(find.byType(InkCanvas));
+      Rect pen() => tester.getRect(find.byKey(const Key('rail-pen')));
+      expect(pen().top, greaterThanOrEqualTo(paper().bottom - .5));
+      for (final size in [foldedWide, open, openWide, _wide, _tall]) {
+        await turn(tester, size);
+        expect(pen().left, greaterThanOrEqualTo(paper().right - .5), reason: '$size');
+      }
+    });
+  });
+
   testWidgets('원본 PDF 객관식: 누른 글자의 선지가 골라진다 (옆 선지가 가로채지 않는다)', (tester) async {
     PdfRasterizer.current = _NoPdf();
     addTearDown(() => PdfRasterizer.current = PdfiumRasterizer());
@@ -347,6 +428,33 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(_ink(tester).strokes, isEmpty);
       await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('전에 푼 문제: 맞힌 것은 초록 체크, 틀린 것은 빨강 X. 번호 목록에도', (tester) async {
+      final app = await _open(tester, _wide, [_a, _b, _c]);
+      expect(find.byKey(const Key('solved-before')), findsNothing);
+      for (final (p, ok) in [(_a, true), (_b, false)]) {
+        final s = app.stateOf(p.id);
+        app.states[p.id] = s
+          ..attempts = 1
+          ..lastCorrect = ok;
+      }
+      app.toggleBookmark(_c.id); // 화면을 다시 그리게
+      await _settle(tester);
+      expect(find.text('맞힌 문제'), findsOneWidget);
+      Icon mark() => tester.widget<Icon>(
+          find.descendant(of: find.byKey(const Key('solved-before')), matching: find.byType(Icon)));
+      expect((mark().icon, mark().color), (Icons.check_rounded, AppColors.correct));
+      await tester.tap(find.byKey(const Key('jump')));
+      await _settle(tester);
+      Finder at(int n, IconData i) => find.descendant(of: find.byKey(Key('jump-$n')), matching: find.byIcon(i));
+      expect(at(1, Icons.check_rounded), findsOneWidget);
+      expect(at(2, Icons.close_rounded), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('jump-3')), matching: find.byType(Icon)), findsNothing);
+      await tester.tap(find.byKey(const Key('jump-2')));
+      await _settle(tester);
+      expect(find.text('틀린 문제'), findsOneWidget);
+      expect((mark().icon, mark().color), (Icons.close_rounded, AppColors.wrong));
     });
 
     testWidgets('문제 번호로 이동, 진행선', (tester) async {

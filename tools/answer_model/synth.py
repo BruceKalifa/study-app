@@ -2,13 +2,19 @@
 import collections, json, math, random, re
 import numpy as np
 
-LABELS = ['junk'] + list('0123456789') + ['+', '-', 'bar', '=', '/', '.', ',', '(', ')', '√', 'π', '±', 'i', 'e', 'x', 'y', 't', 'n']
+LABELS = ['junk'] + list('0123456789') + ['+', '-', 'bar', '=', '/', '.', ',', '(', ')', '√', 'π', '±', 'i', 'e', 'x', 'y', 't', 'n',
+                                             *'lscoaghrpjz', *'θωλμαβφ']
 L2I = {l: k for k, l in enumerate(LABELS)}
+L2I |= {'C': L2I['c'], '×': L2I['x']}  # 모양이 같아 크기와 앞뒤로 가린다 (answer_reader.dart)
 
 # 기호의 키와 가운데 높이 (숫자 키 = 1, 밑선 = 0, 위가 −)
 SIZE = {**{d: (1, -.5) for d in '0123456789'}, '+': (.6, -.45), '/': (1.2, -.5), '(': (1.25, -.5), ')': (1.25, -.5),
         ',': (.28, .02), 'π': (.65, -.33), '±': (.8, -.45), 'i': (.85, -.42), 'e': (.6, -.3), 'x': (.65, -.33),
-        'y': (.95, -.15), 't': (.9, -.45), 'n': (.6, -.3), 'junk': (.9, -.45)}
+        'y': (.95, -.15), 't': (.9, -.45), 'n': (.6, -.3), 'junk': (.9, -.45),
+        'l': (1, -.5), 's': (.6, -.3), 'c': (.58, -.29), 'C': (.95, -.48), 'o': (.55, -.28), 'a': (.6, -.3), 'g': (.9, -.12),
+        'h': (.98, -.49), 'r': (.58, -.29), 'p': (.9, -.12), 'j': (1.05, -.33), 'z': (.65, -.33), '×': (.55, -.42),
+        'θ': (.95, -.48), 'ω': (.55, -.28), 'λ': (.95, -.48), 'μ': (.8, -.2), 'α': (.6, -.3), 'β': (1.1, -.42), 'φ': (1, -.3)}
+FEW = 'iexytn(),lscCoaghrpjzθωλμαβφ'  # 견본이 적은 기호는 더 많이 휘게
 
 
 class Bank:
@@ -29,7 +35,8 @@ class Bank:
         return self.get0(l, rng)
 
     def get0(self, l, rng):
-        k, w = self.w[l]
+        k, w = self.w['x' if l == '×' else l]
+        l = 'x' if l == '×' else l
         src = rng.choices(k, w)[0]
         return [p.copy() for p in rng.choice(self.by[l][src])]
 
@@ -57,6 +64,40 @@ def plain_one(rng):
     return [np.stack([rng.uniform(-.18, .1) * t + rng.uniform(-.03, .03) * np.sin(t * math.pi), t], 1)]
 
 
+def dotted_i(bank, r):
+    """i 를 몸통과 점으로 나눠 쓴 것: 점의 자리 · 크기 · 모양(톡 찍음, 짧은 줄, 동그라미)과 몸통을 따로 바꾼다. 키 ≈ 1, 밑선 0."""
+    c = r.random()
+    h = r.uniform(.45, .8)
+    if c < .35:
+        two = [s for s in (bank.get('i', r) for _ in range(6)) if len(s) == 2]
+        stem = max(two[0], key=lambda p: np.ptp(p[:, 1])) if two else plain_one(r)[0]
+    elif c < .55 and 'ι' in bank.w:
+        stem = np.concatenate(bank.get('ι', r)[:1])
+    elif c < .8:
+        stem = plain_one(r)[0]
+    else:  # 밑을 오른쪽으로 감아올린 것
+        t = np.linspace(0, 1, 14)
+        hook = r.uniform(.05, .35)
+        stem = np.stack([r.uniform(-.08, .08) * t + hook * np.clip(t - .7, 0, 1) ** 1.5 * 6, t - .5 * hook * np.clip(t - .85, 0, 1) * 6], 1)
+    y0, y1 = stem[:, 1].min(), stem[:, 1].max()
+    stem = (stem - [stem[0, 0], y1]) * (h / max(y1 - y0, 1e-9)) * [r.uniform(.8, 1.15), 1]
+    top = stem[stem[:, 1].argmin()]
+    at = top + [max(-.3, min(.42, r.gauss(.05, .13))), -max(.04, r.gauss(.22, .13))]
+    c = r.random()
+    if c < .45:  # 톡
+        dot = np.cumsum(np.array([[r.gauss(0, .012), r.gauss(.006, .012)] for _ in range(r.choice([1, 1, 2, 3, 5]))]), 0)
+    elif c < .8:  # 짧은 줄 (어느 쪽으로든)
+        a, ln = r.choice([r.gauss(1.3, .4), r.gauss(2.2, .4), r.gauss(0, .3), r.uniform(0, 6.3)]), r.uniform(.04, .24)
+        dot = np.linspace(0, 1, 5)[:, None] * [math.cos(a) * ln, math.sin(a) * ln]
+    else:  # 작은 동그라미
+        a, q = np.linspace(0, r.uniform(4.5, 7), 14) + r.uniform(0, 6), r.uniform(.03, .1)
+        dot = np.stack([np.cos(a) * q, np.sin(a) * q * r.uniform(.7, 1.2)], 1)
+    dot = dot - dot.mean(0) + at
+    if r.random() < .06:  # 점까지 이어 쓴 것
+        return [np.concatenate([stem[::-1], dot]) if r.random() < .5 else np.concatenate([dot, stem])]
+    return [stem, dot] if r.random() < .85 else [dot, stem]
+
+
 class Writer:
     """답 하나를 쓰는 사람의 버릇 (답마다 새로 뽑는다)."""
 
@@ -65,9 +106,9 @@ class Writer:
         r = self.rng
         self.slant = r.gauss(0, .1)
         self.gap = max(.02, r.gauss(.2, .1))
-        self.cls = {l: math.exp(r.gauss(0, .1)) for l in LABELS}
+        self.cls = {l: math.exp(r.gauss(0, .1)) for l in [*LABELS, 'C', '×']}
         grow = r.choice([1, 1, 1.15, 1.4])
-        for l in 'πiexn':
+        for l in 'πiexnscoarzωα':
             self.cls[l] *= grow
         self.var = r.uniform(.03, .13)
 
@@ -98,6 +139,10 @@ class Writer:
             st = plain_one(r)
         else:
             st = self.bank.get(l, r)
+        if l == 'i' and r.random() < .5:
+            z = self.cls['i'] * math.exp(r.gauss(0, self.var))
+            st = [np.stack([p[:, 0] - self.slant * p[:, 1], p[:, 1]], 1) * z for p in dotted_i(self.bank, r)]
+            return [(p + [-box(st)[0], r.gauss(0, .05)]) * k for p in st]
         if l == '7' and r.random() < .25:
             st = seven_tick(st, r)
         if l == 'i' and len(st) == 2 and r.random() < .35:  # 톡 찍은 점
@@ -107,8 +152,7 @@ class Writer:
         h = h0 * self.cls[l] * math.exp(r.gauss(0, self.var))
         if l not in '+/±,()':
             cy *= h / h0  # 크게 써도 밑선은 그대로
-        few = l in 'iexytn(),'  # 견본이 적은 기호는 더 많이 휘게
-        return self._place(self._fit(st, h=h, bend=1.7 if few else 1), k, cy + r.gauss(0, .05))
+        return self._place(self._fit(st, h=h, bend=1.7 if l in FEW else 1), k, cy + r.gauss(0, .05))
 
     def _fit(self, st, h=None, w=None, max_side=None, bend=1):
         r = self.rng
@@ -140,13 +184,13 @@ class Writer:
     def lay(self, node, k=1.0):
         kind = node[0]
         r = self.rng
-        if kind == 'row':
+        if kind in ('row', 'word'):
             x, out, drift = 0.0, [], 0.0
             prev = None
             for ch in node[1]:
                 part = self.lay(ch, k)
                 b = box([s for _, st in part for s in st])
-                g = self.gap * math.exp(r.gauss(0, .5))
+                g = self.gap * math.exp(r.gauss(0, .5)) * (.6 if kind == 'word' else 1)
                 one = ch[1] if ch[0] == 's' else ''
                 if one in ('+', '-', '=', '±') or prev in ('+', '-', '=', '±'):
                     g += r.uniform(0, .25)
@@ -221,6 +265,30 @@ class Writer:
             dx = ba[2] + max(-.03, r.gauss(.08, .06)) * k - be[0]
             dy = ba[1] + r.uniform(.05, .42) * (ba[3] - ba[1]) - be[3]
             return a + [(l, [p + [dx, dy] for p in q]) for l, q in e]
+        if kind == 'sub':
+            a = self.lay(node[1], k)
+            e = self.lay(node[2], k * r.uniform(.4, .6))
+            ba, be = box([s for _, st in a for s in st]), box([s for _, st in e for s in st])
+            dx, dy = ba[2] + max(-.03, r.gauss(.05, .04)) * k - be[0], r.uniform(.12, .32) * k - be[3]
+            return a + [(l, [p + [dx, dy] for p in q]) for l, q in e]
+        if kind == 'fn':  # (이름, 지수 또는 None, 속, 괄호를 쓰는지)
+            name = ('word', S(node[1]))
+            head = self.lay(('sup', name, node[2]) if node[2] else name, k)
+            arg = self.lay(('row', S('(') + node[3][1] + S(')')) if node[4] else node[3], k)
+            bh, ba = box([s for _, st in head for s in st]), box([s for _, st in arg for s in st])
+            dx = bh[2] + max(.03, r.gauss(.1 if node[4] else .24, .08)) * k - ba[0]
+            return head + [(l, [p + [dx, 0] for p in q]) for l, q in arg]
+        if kind == 'croot':
+            c = self.lay(('sqrt', node[2]), k)
+            st = next(st for l, st in c if l == '√')
+            x0, y0, x1, y1 = box(st)
+            pts = np.concatenate(st)
+            low = pts[pts[:, 1].argmax()]
+            e = self.lay(node[1], k * r.uniform(.3, .45))
+            be = box([s for _, q in e for s in q])
+            dx = low[0] - r.uniform(-.02, .1) * k - be[2]
+            dy = y0 + r.uniform(.3, .5) * (y1 - y0) - be[3]
+            return [(l, [p + [dx, dy] for p in q]) for l, q in e] + c
         raise ValueError(kind)
 
     def finish(self, items):
@@ -262,6 +330,7 @@ class Writer:
 
 # ---------------------------------------------------------------- 답의 글자
 S = lambda t: [('s', c) for c in t]
+V = 'πa-zCθωλμαβφ'  # 글자 하나짜리 이름 (answer_reader.dart 의 _v)
 
 
 def text(node):
@@ -269,33 +338,41 @@ def text(node):
     k = node[0]
     if k == 's':
         return node[1]
-    if k == 'row':
+    if k in ('row', 'word'):
         s = ''
         for c in node[1]:
             t = text(c)
-            if c[0] == 'frac' and re.search(r'[0-9πa-z).]$', s):
+            if c[0] == 'frac' and re.search(rf'[0-9{V}).]$', s):
                 t = f'({t})'
             s += t
         return s
     if k == 'frac':
         a, b = text(node[1]), text(node[2])
         if re.search(r'[+\-/±,=]', a): a = f'({a})'
-        if not re.fullmatch(r'√?[0-9.]+|√?[πa-z]', b): b = f'({b})'
+        if not re.fullmatch(rf'√?[0-9.]+|√?[{V}]', b): b = f'({b})'
         return f'{a}/{b}'
     if k == 'sqrt':
         a = text(node[1])
-        return '√' + (a if re.fullmatch(r'[0-9.]+|[πa-z]', a) else f'({a})')
+        return '√' + (a if re.fullmatch(rf'[0-9.]+|[{V}]', a) else f'({a})')
     if k == 'sup':
         a = text(node[2])
-        return text(node[1]) + '^' + (a if re.fullmatch(r'[0-9]+|[πa-z]', a) else f'({a})')
+        return text(node[1]) + '^' + (a if re.fullmatch(rf'[0-9]+|[{V}]', a) else f'({a})')
+    if k == 'sub':
+        return text(node[1]) + '_' + text(node[2])
+    if k == 'fn':
+        p = text(node[2]) if node[2] else ''
+        return f'{node[1]}({text(node[3])})' + ('' if not p else '^' + (p if re.fullmatch('[0-9]+', p) else f'({p})'))
+    if k == 'croot':
+        return f'({text(node[2])})^(1/{text(node[1])})'
 
 
-KINDS = ['정수', '음수', '소수', '분수', '루트', 'π', '복소수', '여러 값', '수식']
-WEIGHT = [20, 9, 9, 18, 12, 9, 16, 9, 14]
+KINDS = ['정수', '음수', '소수', '분수', '루트', 'π', '복소수', '여러 값', '수식',
+         '허수', '함수', '지수', '그리스', '변수', '겹친 꼴', '과학 표기']
+WEIGHT = [20, 9, 9, 18, 12, 9, 12, 8, 10, 18, 18, 10, 9, 9, 7, 4]
 
 
 def make(kind, r):
-    """(트리, 답 모양 numeric|complex|formula, 여러 값인지)"""
+    """(트리, 답 모양 (answer_reader.dart 의 AnswerSymbols 이름), 여러 값인지)"""
     row = lambda *a: ('row', [y for x in a for y in (x if isinstance(x, list) else [x])])
 
     def nat(hi=3):
@@ -377,6 +454,114 @@ def make(kind, r):
         elif c < .93: t = row(('frac', row(S(v)), row(small())))
         else: t = row(S('('), S(v), S(r.choice('+-')), nat(1), S(')'), S('('), S(v), S(r.choice('+-')), nat(1), S(')'))
         return t, 'formula', False
+    F = lambda a, b: ('frac', a, b)
+    sup = lambda a, *b: ('sup', a if isinstance(a, tuple) else ('s', a), row(*b))
+    pm = lambda: S(r.choice('+-'))
+    pick = lambda *w: r.choices(range(len(w)), w)[0]
+    opt = lambda p, a: a if r.random() < p else []
+
+    def pi_part():  # π 가 든 덩어리: π, 2π, π/3, 3π/2
+        c = pick(3, 4, 5)
+        if c == 0: return S('π')
+        if c == 1: return small() + S('π')
+        return [F(row(opt(.5, small()), S('π')), row(small()))]
+
+    def fn(names='ln ln ln ln sin cos sin cos tan log sinh cosh tanh arctan'):
+        name = r.choice(names.split())
+        c = pick(9, 2, 2, 2, 2)
+        if c == 0: a = row(small())
+        elif c == 1: a = row(sq())
+        elif c == 2: a = row(*([S('π')] if r.random() < .5 or name == 'ln' else [[F(row(S('π')), row(small()))]]))
+        elif c == 3: a = row(nat(1), pm(), sq())
+        else: a = row([F(row(nat(1)), row(small()))])
+        paren = c == 3 or r.random() < .45
+        return ('fn', name, row(S('2')) if r.random() < .06 and name != 'ln' else None, a, paren)
+
+    def e_pow(imag=False):
+        i = S('i') if imag else []
+        c = pick(4, 3, 2, 3)
+        if c == 0: b = [sign(.4), i, small() if not imag or r.random() < .5 else S('π')]
+        elif c == 1: b = [sign(.3), F(row(opt(.4, small()), S('π'), i), row(small()))] if imag or r.random() < .6 else [sign(.3), F(row(nat(1)), row(small()))]
+        elif c == 2: b = [sign(.3), i, opt(.4, small()), S('π'), S('/'), small()]
+        else: b = [sign(.3), opt(.5, small()), S('π'), i]
+        return sup('e', *b)
+
+    if kind == '허수':
+        I = S('j') if r.random() < .07 else S('i')
+        c = pick(3, 3, 3, 2, 3, 4, 3, 2, 2, 2, 4, 2, 1)
+        if c == 0: return row(sign(.4), I), 'complex', False
+        if c == 1: return row(sign(.3), opt(.8, small()), S('π'), I), 'complex', False
+        if c == 2: return row(sign(.4), F(row(opt(.5, small()), S('π'), I), row(small()))), 'complex', False
+        if c == 3: return row(sign(.3), pi_part(), I), 'complex', False
+        if c == 4: return row(F(row(sign(.2), nat(1), pm(), opt(.3, small()), I), row(sq() if r.random() < .6 else small()))), 'complex', False
+        if c == 5: return row(sign(.2), sq() if r.random() < .6 else nat(1), pm(), opt(.3, small()), sq(), I), 'complex', False
+        if c == 6: return row(sign(.2), F(row(sq() if r.random() < .5 else nat(1)), row(small())), pm(),
+                              F(row(sq() if r.random() < .5 else nat(1)), row(small())), I), 'complex', False
+        if c == 7: return row(nat(1), pm(), I, sq()), 'complex', False
+        if c == 8: return row(S('±'), opt(.6, small()), I), 'complex', False
+        if c == 9: return row(sign(.3), opt(.6, small()), I, S(','), sign(.3), nat(1), opt(.4, pm() + I)), 'complex', True
+        if c == 10: return row(opt(.3, small()), e_pow(True)), 'complexConstant', False
+        if c == 11: return row(sup(('row', S('(') + nat(1) + pm() + opt(.3, small()) + I + S(')')), small())), 'complex', False
+        return row(small(), S('π'), I, S('('), S('e'), pm(), nat(1), S(')')), 'complexConstant', False
+    if kind == '함수':
+        im = r.random() < .3
+        c = pick(4, 3, 3, 3, 2, 2)
+        if im:
+            t = [[fn('ln'), pm(), pi_part(), S('i')], [sign(.3), F(row(fn('ln')), row(small())), pm(), F(row(opt(.5, small()), S('π'), S('i')), row(small()))],
+                 [pi_part(), pm(), S('i'), fn('ln')], [S('i'), fn()], [fn('cos'), pm(), S('i'), fn('sin')]][pick(4, 4, 2, 1, 2)]
+            return row(*t), 'complexConstant', False
+        if c == 0: t = row(sign(.2), opt(.5, small()), fn())
+        elif c == 1: t = row(nat(1), pm(), opt(.4, small()), fn())
+        elif c == 2: t = row(fn(), pm(), pi_part() if r.random() < .3 else nat(1))
+        elif c == 3: t = row(sign(.2), F(row(opt(.5, nat(1) + pm()), fn()), row(small())))
+        elif c == 4: t = row(S('π') if r.random() < .6 else small(), S('('), nat(1), pm(), fn(), S(')'), opt(.5, S('/') + small()))
+        else: t = row(fn(), pm(), F(row(fn('ln')), row(small())))
+        return t, 'constant', False
+    if kind == '지수':
+        c = pick(4, 3, 3, 2, 3, 2, 1)
+        if c == 0: return row(sign(.2), opt(.3, small()), e_pow()), 'constant', False
+        if c == 1: return row(nat(1) if r.random() < .7 else pi_part(), pm(), F(row(nat(1)), row(opt(.3, small()), S('e') if r.random() < .6 else sup('e', small())))), 'constant', False
+        if c == 2: return row(F(row(e_pow() if r.random() < .4 else sup('e', S(str(r.randint(2, 4)))), pm(), nat(1)), row(small()))), 'constant', False
+        if c == 3: return row(sign(.2), opt(.6, small()), sup('π', S(str(r.randint(2, 4))))), 'numeric', False
+        if c == 4: return row(opt(.4, nat(1) + pm()), F(row(opt(.4, small()), sup('π', S(str(r.randint(2, 3))))), row(small()))), 'numeric', False
+        if c == 5: return row(opt(.5, small()), S('e'), opt(.6, pm() + nat(1))), 'constant', False
+        return row(sup(('row', S('(') + nat(1) + pm() + [sq()] + S(')')), S(str(r.randint(2, 4))))), 'numeric', False
+    if kind == '그리스':
+        g = S(r.choice('θθωωλλμαβφ'))
+        c = pick(2, 4, 3, 3, 3, 2, 2)
+        if c == 0: t = row(g)
+        elif c == 1: t = row(sign(.2), small(), g, opt(.4, pm() + nat(1)))
+        elif c == 2: t = row(F(row(g), row(small())))
+        elif c == 3: t = row(opt(.3, small()), sup(g[0], S(str(r.randint(2, 3)))), opt(.4, pm() + nat(1)))
+        elif c == 4: t = row(sup('e', sign(.6), g, S('t')))
+        elif c == 5: t = row(S('ω'), S('t'), pm(), S('φ'))
+        else: t = row(F(row(small(), S('π')), row(g)))
+        return t, 'formula', False
+    if kind == '변수':
+        v = r.choice('xtyrzs')
+        c = pick(3, 3, 3, 2, 3, 2, 2)
+        if c == 0: t = row(('sub', ('s', 'c'), ('s', '1')), sup('e', sign(.4), opt(.5, small()), S(r.choice('xt'))), pm(), ('sub', ('s', 'c'), ('s', '2')), sup('e', sign(.4), opt(.5, small()), S(r.choice('xt'))))
+        elif c == 1: t = row(F(row(sup(v, S(str(r.randint(2, 4))))), row(small())), S('+'), S('C'))
+        elif c == 2: t = row(F(row(nat(1)), row(S(v), pm(), nat(1))))
+        elif c == 3: t = row(small(), S('π'), sup('r', S(str(r.randint(2, 3)))))
+        elif c == 4: t = row(opt(.4, small()), S(r.choice(['xy', 'xt', 'yz', 'rt', 'xz'])), opt(.3, pm() + nat(1)))
+        elif c == 5: t = row(sup(v, F(row(nat(1)), row(small()))))
+        else: t = row(S('C'), sup('e', sign(.5), opt(.5, small()), S('x' if r.random() < .5 else 't')))
+        return t, 'formula', False
+    if kind == '겹친 꼴':
+        c = pick(3, 3, 3, 2, 2, 3)
+        if c == 0: t = row(('sqrt', row(F(row(nat(1)), row(small())))))
+        elif c == 1: t = row(F(row(F(row(nat(1)), row(small()))), row(small())) if r.random() < .5 else F(row(nat(1)), row(nat(1), pm(), F(row(nat(1)), row(small())))))
+        elif c == 2: t = row(small(), F(row(nat(1)), row(small())))
+        elif c == 3: t = row(opt(.3, small()), ('croot', row(S('3') if r.random() < .8 else S('4')), row(small())))
+        elif c == 4: t = row(('sqrt', row(nat(1), pm(), sq())))
+        else:
+            a = [y for k in range(r.choice([2, 3])) for y in (S(',') if k else []) + sign(.3) + nat(1)]
+            return row(S('('), a, S(')')), 'numeric', True
+        return t, 'numeric', False
+    if kind == '과학 표기':
+        a = S(str(r.randint(1, 9))) + opt(.85, S('.') + S(''.join(r.choice('0123456789') for _ in range(r.choice([1, 2, 2])))))
+        return row(a, S('×'), S('1'), sup('0', sign(.6), S(str(r.randint(2, 12))))), 'numeric', False
     raise ValueError(kind)
 
 

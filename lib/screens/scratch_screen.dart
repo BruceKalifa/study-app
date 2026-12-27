@@ -4,12 +4,14 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
+import '../app/layout.dart';
 import '../app/theme.dart';
 import '../ink/ink_canvas.dart';
 import '../ink/ink_controller.dart';
 import '../ink/ink_model.dart';
-import '../ink/ink_toolbar.dart';
+import '../ink/ink_rail.dart';
 import '../ink/shape_hint.dart';
+import '../widgets/common.dart';
 
 /// Free notebook (연습장): multiple pages, auto-saved.
 class ScratchScreen extends StatefulWidget {
@@ -102,69 +104,49 @@ class _ScratchScreenState extends State<ScratchScreen> {
   @override
   Widget build(BuildContext context) {
     final c = _ink;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-      child: Column(children: [
-        Row(children: [
-          const SizedBox(width: 8),
-          const Text('연습장', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -1)),
-          const SizedBox(width: 16),
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(children: [
-                for (var i = 0; i < _pages; i++)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: ChoiceChip(
-                      label: Text('${i + 1}쪽'),
-                      selected: _page == i,
-                      onSelected: (_) => _openPage(i),
-                    ),
-                  ),
-                IconButton(tooltip: '새 페이지', onPressed: _addPage, icon: const Icon(Icons.add_circle_outline_rounded)),
-              ]),
-            ),
-          ),
-        ]),
-        const SizedBox(height: 12),
-        Expanded(
-          child: c == null
-              ? const Center(child: CircularProgressIndicator())
-              : ClipRRect(
-                  borderRadius: BorderRadius.circular(22),
-                  child: Stack(children: [
-                    Positioned.fill(child: InkCanvas(key: _canvas, controller: c)),
-                    Positioned(
-                      left: 14,
-                      right: 14,
-                      top: 12,
-                      child: InkToolbar(
-                        controller: c,
-                        onSettingsChanged: () => _app.updateInk((_) {}),
-                        onResetView: () => _canvas.currentState?.resetView(),
-                      ),
-                    ),
-                    Positioned(left: 0, right: 0, bottom: 18, child: Center(child: ShapeSnapHint(controller: c))),
-                    Positioned(left: 16, right: 16, bottom: 64, child: Center(child: PlacingHint(controller: c))),
-                    Positioned(
-                      right: 18,
-                      bottom: 16,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: AppColors.surface.withValues(alpha: 0.9),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.line),
-                        ),
-                        child: Text('${_page + 1} / $_pages',
-                            style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.inkSoft)),
-                      ),
-                    ),
-                  ]),
-                ),
+    final l = AppLayout.of(context);
+    final pages = Row(children: [
+      Flexible(
+        child: TextTabs<int>(
+          items: [for (var i = 0; i < _pages; i++) (i, '${i + 1}쪽')],
+          selected: _page,
+          onChanged: _openPage,
         ),
-      ]),
-    );
+      ),
+      const SizedBox(width: 8),
+      SectionAction('새 쪽', onTap: _addPage),
+    ]);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(
+        padding: EdgeInsets.fromLTRB(l.gutter, l.short ? 4 : l.top, l.gutter, 8),
+        child: l.short
+            ? Row(children: [
+                const Text('연습장', style: AppText.titleSmall),
+                const SizedBox(width: 24),
+                Expanded(child: pages),
+              ])
+            : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const PageTitle('연습장'),
+                const SizedBox(height: 8),
+                pages,
+              ]),
+      ),
+      if (c == null)
+        const Expanded(child: Center(child: CircularProgressIndicator()))
+      else
+        Expanded(
+          child: InkSideTools(
+            controller: c,
+            onSettingsChanged: () => _app.updateInk((_) {}),
+            onResetView: () => _canvas.currentState?.resetView(),
+            axis: l.penTools,
+            child: Stack(children: [
+              Positioned.fill(child: InkCanvas(key: _canvas, controller: c)),
+              Positioned(left: 0, right: 0, bottom: 18, child: Center(child: ShapeSnapHint(controller: c))),
+              Positioned(left: 16, right: 16, bottom: 64, child: Center(child: PlacingHint(controller: c))),
+            ]),
+          ),
+        ),
+    ]);
   }
 }

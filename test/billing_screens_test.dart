@@ -364,7 +364,7 @@ void main() {
     await _show(t, r, const InviteScreen());
     expect(find.text('준비 중'), findsOneWidget);
     expect(t.widget<FilledButton>(find.byKey(const Key('invite-send'))).onPressed, isNull);
-    expect(t.widget<OutlinedButton>(find.byKey(const Key('invite-kakao'))).onPressed, isNull);
+    expect(t.widget<TextButton>(find.byKey(const Key('invite-kakao'))).onPressed, isNull);
   });
 
   testWidgets('결제 전에 지금 로그인한 계정을 보여 준다', (t) async {
@@ -382,7 +382,7 @@ void main() {
     await _show(t, r, const InviteScreen());
     expect(find.text('3월 20일부터 4월 1일까지 보낼 수 있어요.'), findsOneWidget);
     expect(t.widget<FilledButton>(find.byKey(const Key('invite-send'))).onPressed, isNull);
-    expect(t.widget<OutlinedButton>(find.byKey(const Key('invite-kakao'))).onPressed, isNull);
+    expect(t.widget<TextButton>(find.byKey(const Key('invite-kakao'))).onPressed, isNull);
   });
 
   _both('초대 받기: 코드 → 번호 확인 → 과목 → 시작', (t, r, size) async {
@@ -533,7 +533,7 @@ void main() {
       await run(t, r);
       await t.pump(const Duration(seconds: 9)); // 쿠폰 알림이 사라진 뒤
       await _settle(t);
-      await t.tap(find.byType(CircleAvatar).last);
+      await t.tap(find.text('설정').last);
       await _settle(t);
       expect(find.byKey(const Key('open-subscription')), findsOneWidget);
       expect(find.byKey(const Key('open-invite')), findsOneWidget);

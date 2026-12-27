@@ -74,6 +74,7 @@ jobs:
           node tools/test-books.js 2>&1 | grep -v '  ✔' | tail -20
           node tools/test-notes.js 2>&1 | grep -v '  ✔' | tail -20
           node tools/test-records.js 2>&1 | grep -v '  ✔' | tail -20
+          node tools/test-feedback.js 2>&1 | grep -v '  ✔' | tail -20
 
       - name: Start server for app integration tests
         run: |

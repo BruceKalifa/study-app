@@ -47,8 +47,26 @@ class _Piece {
 
 const Set<String> _functionNames = <String>{
   'sqrt', 'abs', 'sin', 'cos', 'tan', 'log', 'ln', 'exp', //
-  'min', 'max', 'round', 'floor', 'ceil',
+  'min', 'max', 'round', 'floor', 'ceil', //
+  'sinh', 'cosh', 'tanh', 'arcsin', 'arccos', 'arctan',
 };
+
+const String _fn = 'arcsin|arccos|arctan|sinh|cosh|tanh|sin|cos|tan|log|ln';
+
+/// 각이 드는 함수: 채점할 때는 라디안으로 계산한다 (대학 교재의 답. expr.dart 의 sin 은 도 단위라 쓰지 않는다).
+final RegExp _angle = RegExp(r'(?:sin|cos|tan|sinh|cosh|tanh)\(');
+
+/// 괄호 없이 쓴 함수: ln2, ln√3, sinπ → ln(2), ln(√3), sin(π)
+final RegExp _bareCall = RegExp('($_fn)(√?(?:\\d+(?:\\.\\d+)?|π)°?|√\\([^()]*\\))');
+
+/// 각이 드는 함수 안의 도: sin(30°) → sin((30*pi/180))
+final RegExp _degree = RegExp(r'(\d+(?:\.\d+)?)°');
+
+/// 함수 앞에 붙여 쓴 상수: iln(2), πicos(1), esin(1)
+final RegExp _constCall = RegExp('^((?:pi|i|e)+)($_fn|sqrt|exp)\$');
+
+/// 미정계수의 아래첨자: c_1 = c₁ = c1
+final RegExp _subscript = RegExp(r'(?<=[A-Za-z])_(?=\d)');
 
 /// 붙여 쓴 상수 곱: "pii", "ipi", "ie" (π·i·e 만으로 이루어진 낱말).
 final RegExp _constWord = RegExp(r'^(?:pi|i|e){2,}$');
@@ -221,12 +239,16 @@ class Grader {
 
   /// 값 하나를 복소수로 읽는다 (실수는 허수부 0). 못 읽으면 null.
   static Cx? _value(String raw, {bool split = true}) {
-    final n = normalize(raw, split: split);
+    var n = normalize(raw, split: split);
     if (n == null) return null;
-    final r = _evalNumber(n);
+    if (_angle.hasMatch(n)) n = n.replaceAllMapped(_degree, (m) => '(${m[1]}*pi/180)');
+    final r = _angle.hasMatch(n) ? null : _evalNumber(n);
     if (r != null) return Cx(r, 0);
-    // I, ⅈ 도 허수 단위로 받는다
-    return evalComplex(n.replaceAllMapped(RegExp(r'\bI\b'), (_) => 'i'));
+    // I, ⅈ 와 전기과목의 j 도 허수 단위로 받는다
+    return evalComplex(n.replaceAllMapped(RegExp(r'\b[Ij]\b'), (_) => 'i')) ?? switch (_evalNumber(n)) {
+      final double x => Cx(x, 0),
+      null => null,
+    };
   }
 
   static final RegExp _symbolicHint = RegExp(r'[\[\]{}∞∪∩≤≥≦≧<>∈∉⊂]');
@@ -418,6 +440,8 @@ class Grader {
           mapped.write('^2');
         case '³':
           mapped.write('^3');
+        case '₀' || '₁' || '₂' || '₃' || '₄' || '₅' || '₆' || '₇' || '₈' || '₉':
+          mapped.write(r - 0x2080);
         case 'π':
         case 'Π':
           mapped.write(split ? 'π' : 'pi'); // 옆 글자와 한 낱말로 붙지 않게 기호로 두었다가 아래에서 pi 로
@@ -444,6 +468,10 @@ class Grader {
     s = noCommas.toString();
     if (s.isEmpty) return null;
 
+    if (split) {
+      s = s.replaceAll(_subscript, '');
+      s = s.replaceAllMapped(_bareCall, (m) => '${m[1]}(${m[2]})');
+    }
     if (s.contains('√')) {
       if (split) s = s.replaceAllMapped(_letterRoot, (m) => '${m[1]}*√'); // "i√π" 가 isqrt(…) 라는 한 낱말이 되지 않게
       s = _expandSqrt(s);
@@ -590,6 +618,14 @@ class Grader {
           for (final m in RegExp('pi|i|e').allMatches(word)) {
             pieces.add(_Piece(_K.ident, m[0]!));
           }
+          continue;
+        }
+        final call = split && i < n && s[i] == '(' && !_functionNames.contains(word.toLowerCase()) ? _constCall.firstMatch(word) : null;
+        if (call != null) {
+          for (final m in RegExp('pi|i|e').allMatches(call[1]!)) {
+            pieces.add(_Piece(_K.ident, m[0]!));
+          }
+          pieces.add(_Piece(_K.ident, call[2]!));
           continue;
         }
         final lower = word.toLowerCase();

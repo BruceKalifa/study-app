@@ -9,7 +9,9 @@ import '../services/account_api.dart' show ApiError;
 import '../services/billing_api.dart';
 import '../services/text_share.dart';
 import '../widgets/billing_parts.dart';
+import '../widgets/common.dart';
 import '../widgets/phone_verify.dart';
+import '../widgets/track_picker.dart' show PickRow;
 
 /// 친구 초대: 남은 초대권 → 보내기 → 보낸 초대 → 받은 보상.
 class InviteScreen extends StatefulWidget {
@@ -155,17 +157,8 @@ class _InviteScreenState extends State<InviteScreen> {
         Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: _load, child: const Text('다시 불러오기'))),
       ] else
         ..._body(info),
-      const SizedBox(height: 40),
-      const Divider(height: 1),
-      const SizedBox(height: 8),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton(
-          key: const Key('invite-have-code'),
-          onPressed: () => RedeemScreen.open(context),
-          child: const Text('받은 초대 코드 넣기'),
-        ),
-      ),
+      const SizedBox(height: 36),
+      LedgerRow('받은 초대 코드 넣기', key: const Key('invite-have-code'), onTap: () => RedeemScreen.open(context)),
     ]);
   }
 
@@ -174,11 +167,11 @@ class _InviteScreenState extends State<InviteScreen> {
     // 보내는 사람도 처음 한 번 번호를 확인한다. 아직 확인할 길이 없으면 누르기 전에 알린다
     final waiting = e != null && !e.phoneVerified && !e.phoneAvailable;
     final can = info.window.open && info.left > 0 && !_busy && !waiting;
-    return [
+    final send = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text(info.left > 0 ? '초대권 ${info.left}장이 있어요' : '지금은 보낼 초대권이 없어요',
           key: const Key('invite-left'), style: kQuietTitle),
       const SizedBox(height: 10),
-      const Text('친구는 과목 하나를 골라 무료로 써 볼 수 있어요. 친구가 구독하면 내 이용 기간이 늘어나요.', style: kQuietBody),
+      Text('친구는 과목 하나를 골라 무료로 써 볼 수 있어요. 친구가 구독하면 내 이용 기간이 늘어나요.', style: kQuietBody),
       const SizedBox(height: 10),
       Text(_windowLine(info.window), key: const Key('invite-window'), style: kQuietBody),
       if (info.left == 0) ...[
@@ -199,52 +192,40 @@ class _InviteScreenState extends State<InviteScreen> {
           },
         )
       else ...[
-      FilledButton(
-        key: const Key('invite-send'),
-        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56), backgroundColor: AppColors.accent),
-        onPressed: can ? _send : null,
-        child: Text(waiting ? '준비 중' : '초대 링크 보내기'),
-      ),
-      const SizedBox(height: 10),
-      OutlinedButton(
-        key: const Key('invite-kakao'),
-        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
-        onPressed: can ? () => _send(kakao: true) : null,
-        child: const Text('카카오톡으로 보내기'),
-      ),
-      const SizedBox(height: 12),
-      if (waiting)
-        const Text('초대를 보내려면 휴대폰 번호 확인이 필요한데, 아직 준비하고 있어요.', style: kQuietNote)
-      else
-      const Text('링크 하나는 한 사람만 쓸 수 있고, 보낼 때마다 초대권을 한 장 써요.', style: kQuietNote),
+        Wrap(spacing: 20, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          FilledButton(
+            key: const Key('invite-send'),
+            onPressed: can ? _send : null,
+            child: Text(waiting ? '준비 중' : '초대 링크 보내기'),
+          ),
+          TextButton(
+            key: const Key('invite-kakao'),
+            style: kFlushButton,
+            onPressed: can ? () => _send(kakao: true) : null,
+            child: const Text('카카오톡으로 보내기'),
+          ),
+        ]),
+        const SizedBox(height: 12),
+        Text(
+            waiting
+                ? '초대를 보내려면 휴대폰 번호 확인이 필요한데, 아직 준비하고 있어요.'
+                : '링크 하나는 한 사람만 쓸 수 있고, 보낼 때마다 초대권을 한 장 써요.',
+            style: kQuietNote),
       ],
+    ]);
+    return [
+      // 번호를 넣는 동안에는 입력 칸이 또렷하게 면을 걷는다
+      _verifyFor != null ? send : FocusPanel(child: send),
       if (info.invites.isNotEmpty) ...[
         const SizedBox(height: 40),
-        const Text('보낸 초대', style: kQuietHead),
-        const SizedBox(height: 10),
-        for (final i in info.invites) ...[const Divider(height: 1), _inviteRow(i)],
-        const Divider(height: 1),
+        const SectionHeader('보낸 초대'),
+        for (final i in info.invites) _inviteRow(i),
       ],
       if (info.rewards.isNotEmpty) ...[
         const SizedBox(height: 40),
-        const Text('받은 보상', style: kQuietHead),
-        const SizedBox(height: 10),
-        for (final r in info.rewards) ...[
-          const Divider(height: 1),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 2),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(_reward(r),
-                  style: TextStyle(
-                      fontSize: 15,
-                      height: 1.5,
-                      fontWeight: FontWeight.w700,
-                      color: r.status == 'granted' ? AppColors.ink : AppColors.inkMuted)),
-              if (r.at > 0) Text(fmtYmd(r.at), style: kQuietNote),
-            ]),
-          ),
-        ],
-        const Divider(height: 1),
+        const SectionHeader('받은 보상'),
+        for (final r in info.rewards)
+          LedgerRow(_reward(r), note: r.at > 0 ? fmtYmd(r.at) : null, quiet: r.status != 'granted'),
       ],
     ];
   }
@@ -256,47 +237,32 @@ class _InviteScreenState extends State<InviteScreen> {
         : i.sentAt > 0
             ? '${fmtYmd(i.sentAt)}에 보냄'
             : '';
-    return Padding(
-      key: Key('invite-${i.id}'),
-      padding: EdgeInsets.fromLTRB(2, 14, 2, sent ? 4 : 14),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(i.friend.isEmpty ? '아직 쓰지 않은 링크' : i.friend,
-                  style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700)),
-              if (sub.isNotEmpty) Text(sub, style: kQuietNote),
-            ]),
-          ),
-          const SizedBox(width: 12),
-          Text(_status(i),
-              style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: switch (i.status) {
-                    'paid' => AppColors.correct,
-                    'using' => AppColors.accent,
-                    'sent' => AppColors.inkSoft,
-                    _ => AppColors.inkMuted,
-                  })),
+    final done = !const {'sent', 'using', 'paid'}.contains(i.status);
+    return Column(key: Key('invite-${i.id}'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      LedgerRow(
+        i.friend.isEmpty ? '아직 쓰지 않은 링크' : i.friend,
+        note: sub.isEmpty ? null : sub,
+        value: _status(i),
+        quiet: done,
+        last: sent,
+      ),
+      if (sent) ...[
+        Row(children: [
+          TextButton(
+              key: Key('invite-again-${i.id}'),
+              style: kFlushButton,
+              onPressed: _busy ? null : () => _share(i),
+              child: const Text('다시 보내기')),
+          const SizedBox(width: 24),
+          TextButton(
+              key: Key('invite-cancel-${i.id}'),
+              style: kFlushButton,
+              onPressed: _busy ? null : () => _cancel(i),
+              child: const Text('취소')),
         ]),
-        if (sent)
-          Transform.translate(
-            offset: const Offset(-12, 0),
-            child: Row(children: [
-              TextButton(
-                  key: Key('invite-again-${i.id}'),
-                  onPressed: _busy ? null : () => _share(i),
-                  child: const Text('다시 보내기')),
-              TextButton(
-                  key: Key('invite-cancel-${i.id}'),
-                  style: TextButton.styleFrom(foregroundColor: AppColors.inkMuted),
-                  onPressed: _busy ? null : () => _cancel(i),
-                  child: const Text('취소')),
-            ]),
-          ),
-      ]),
-    );
+        const Divider(),
+      ],
+    ]);
   }
 }
 
@@ -395,12 +361,12 @@ class _RedeemScreenState extends State<RedeemScreen> {
     AppScope.of(context);
     return ListenableBuilder(
       listenable: _b,
-      builder: (context, _) => QuietPage(title: '초대 받기', children: [
+      builder: (context, _) => QuietPage(title: '초대 받기', aside: _startBody(), children: [
         if (_done) ..._doneBody() else if (_info == null) ..._codeBody() else ..._stepsBody(_info!),
         if (_error != null && !_done) ...[
           const SizedBox(height: 16),
           Text(_error!,
-              key: const Key('redeem-error'), style: kQuietBody.copyWith(color: AppColors.wrong, fontWeight: FontWeight.w700)),
+              key: const Key('redeem-error'), style: kQuietBody.copyWith(color: AppColors.wrong)),
         ],
       ]),
     );
@@ -409,7 +375,7 @@ class _RedeemScreenState extends State<RedeemScreen> {
   List<Widget> _codeBody() => [
         const Text('초대 코드를 넣어 주세요', style: kQuietTitle),
         const SizedBox(height: 10),
-        const Text('친구가 보낸 링크를 그대로 붙여 넣어도 돼요.', style: kQuietBody),
+        Text('친구가 보낸 링크를 그대로 붙여 넣어도 돼요.', style: kQuietBody),
         const SizedBox(height: 22),
         TextField(
           key: const Key('redeem-code'),
@@ -420,12 +386,11 @@ class _RedeemScreenState extends State<RedeemScreen> {
           decoration: const InputDecoration(labelText: '초대 코드 또는 링크'),
         ),
         const SizedBox(height: 16),
-        FilledButton(
+        ActionSlot(FilledButton(
           key: const Key('redeem-check'),
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56), backgroundColor: AppColors.accent),
           onPressed: _busy ? null : _check,
           child: const Text('다음'),
-        ),
+        )),
       ];
 
   List<Widget> _stepsBody(InviteCodeInfo info) {
@@ -441,40 +406,30 @@ class _RedeemScreenState extends State<RedeemScreen> {
     if (!e!.phoneVerified) return [...head, PhoneVerify(billing: _b, onDone: () => setState(() {}))];
     return [
       ...head,
-      const Text('과목 고르기', style: kQuietHead),
-      const SizedBox(height: 2),
-      const Text('시작한 뒤에는 바꿀 수 없어요.', style: kQuietNote),
-      const SizedBox(height: 10),
-      if (e.subjects.isEmpty) const Text('아직 고를 과목이 없어요.', style: kQuietBody),
-      for (final s in e.subjects) ...[
-        const Divider(height: 1),
-        Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            key: Key('redeem-${s.id}'),
-            onTap: () => setState(() => _subject = s.id),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 2),
-              child: Row(children: [
-                Icon(_subject == s.id ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
-                    size: 22, color: _subject == s.id ? AppColors.accent : AppColors.lineStrong),
-                const SizedBox(width: 14),
-                Expanded(child: Text(s.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
-              ]),
-            ),
-          ),
+      const SectionHeader('과목 고르기', subtitle: '시작한 뒤에는 바꿀 수 없어요'),
+      if (e.subjects.isEmpty)
+        Padding(padding: const EdgeInsets.only(top: 14), child: Text('아직 고를 과목이 없어요.', style: kQuietBody)),
+      for (final s in e.subjects)
+        PickRow(
+          key: Key('redeem-${s.id}'),
+          label: s.name,
+          selected: _subject == s.id,
+          onTap: () => setState(() => _subject = s.id),
         ),
-      ],
-      const Divider(height: 1),
-      const SizedBox(height: 22),
-      FilledButton(
-        key: const Key('redeem-start'),
-        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56), backgroundColor: AppColors.accent),
-        onPressed: _subject == null || _busy ? null : _start,
-        child: const Text('무료로 시작하기'),
-      ),
     ];
   }
+
+  /// 과목을 고르는 차례면 시작 단추.
+  List<Widget> _startBody() => _done || _info == null || _blocked() != null || !_b.entitlement!.phoneVerified
+      ? const []
+      : [
+          const SizedBox(height: 24),
+          ActionSlot(FilledButton(
+            key: const Key('redeem-start'),
+            onPressed: _subject == null || _busy ? null : _start,
+            child: const Text('무료로 시작하기'),
+          )),
+        ];
 
   List<Widget> _doneBody() {
     final p = _b.entitlement?.pass;
@@ -486,13 +441,12 @@ class _RedeemScreenState extends State<RedeemScreen> {
         MarkedText('${fmtLastDay(p.endsAt)}까지'),
       ],
       const SizedBox(height: 14),
-      const Text('기간이 끝나면 저절로 결제되지 않고, 구독 안내만 한 번 보여 드려요.', style: kQuietBody),
+      Text('기간이 끝나면 저절로 결제되지 않고, 구독 안내만 한 번 보여 드려요.', style: kQuietBody),
       const SizedBox(height: 22),
-      FilledButton(
-        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56), backgroundColor: AppColors.accent),
+      ActionSlot(FilledButton(
         onPressed: () => Navigator.of(context).pop(),
         child: const Text('교재 보러 가기'),
-      ),
+      )),
     ];
   }
 }

@@ -1,7 +1,9 @@
-/// 공부시간 자동 체크. 교재를 읽거나 필기하거나 문제를 푸는 화면이 앞에 있고 실제로 쓰는 동안만 잰다.
+/// 공부시간 자동 체크. **문제를 실제로 푸는 시간만** 센다 (2026-12-27 Une).
 ///
-/// 하루 공부시간 = (순공 타이머가 돈 구간) ∪ (저절로 잰 구간). 겹친 시간은 한 번만 센다 — 다른 기기에서 받은 구간도 같다.
-/// 저절로 재기 시작한 때([StudyClock.since]) 이전의 기록은 예전 셈(타이머 + 문제마다 적힌 풀이 시간)을 그대로 쓴다.
+/// 풀이 화면이 앞에 있고 펜으로 쓰거나 답을 넣는 동안만 재고, 손을 떼면 [kStudyIdle] 까지만 인정한다.
+/// 개념·해설을 읽는 시간, 채점이 끝난 문제를 보는 시간, 순공 타이머만 켜 둔 시간은 넣지 않는다.
+/// 겹친 시간은 한 번만 센다 — 다른 기기에서 받은 구간도 같다.
+/// 저절로 재기 시작한 때([StudyClock.since]) 이전의 기록은 문제마다 적힌 풀이 시간을 그대로 쓴다.
 library;
 
 import 'dart:math' as math;
@@ -10,8 +12,8 @@ import 'learner.dart';
 import 'records.dart';
 import 'theme.dart' show dayKey;
 
-/// 이만큼 손을 대지 않으면 멈춘다.
-const Duration kStudyIdle = Duration(minutes: 5);
+/// 문제를 읽고 생각하는 시간으로 인정하는 한도. 이만큼 쓰지 않으면 멈춘다.
+const Duration kStudyIdle = Duration(minutes: 1);
 
 /// 저절로 잰 한 구간.
 class StudySpan {
@@ -107,7 +109,7 @@ class StudyClock {
     _switch(before);
   }
 
-  /// 화면을 만졌다 (펜 · 손가락).
+  /// 펜으로 쓰거나 답을 넣었다.
   void touch() {
     final t = now();
     if (_open != null && t >= _touched && t - _touched < 1000) return;
@@ -141,7 +143,7 @@ class StudyClock {
 
   void _start(int t) {
     final f = _front;
-    if (_open != null || f == null) return;
+    if (_open != null || f == null || !f.solving) return;
     final last = _prev;
     if (last != null && last.subjectId == f.subjectId && last.solving == f.solving && t >= last.end && t - last.end <= 2000) {
       _open = last;
@@ -272,9 +274,9 @@ class StudyClock {
         if (runningFrom != null) (math.max(runningFrom, since), now()),
       ];
 
-  /// 앱에서 공부한 구간: 저절로 잰 것 + 저절로 재지 않는 다른 기기(옛 앱)에서 문제를 푼 동안.
+  /// 문제를 푼 구간: 저절로 잰 것 + 저절로 재지 않는 다른 기기(옛 앱)에서 문제를 푼 동안.
   Iterable<(int, int, String)> _auto(List<Attempt> attempts) =>
-      [for (final x in spans) (x.start, x.end, x.subjectId)].followedBy(_past(attempts).$2);
+      [for (final x in spans) if (x.solving) (x.start, x.end, x.subjectId)].followedBy(_past(attempts).$2);
 
   static List<(int, int)> _pairs(Iterable<(int, int, String)> l) => [for (final (a, b, _) in l) (a, b)];
 
@@ -293,11 +295,10 @@ class StudyClock {
     return ms + (days[day]?.timerMs ?? 0);
   }
 
-  /// 그날 앱에서 공부한 시간 가운데 타이머와 겹치지 않은 만큼.
-  int appMs(String day, List<StudySession> sessions, int? runningFrom, List<Attempt> attempts) {
+  /// 그날 문제를 푼 시간 (타이머와는 따로 센다).
+  int appMs(String day, List<Attempt> attempts) {
     final (from, to) = _day(day);
-    final timer = _timer(sessions, runningFrom);
-    var ms = _sum([...timer, ..._pairs(_auto(attempts))], from, to) - _sum(timer, from, to);
+    var ms = _sum(_pairs(_auto(attempts)), from, to);
     _past(attempts).$1[day]?.forEach((_, v) => ms += v);
     return ms + (days[day]?.appMs ?? 0);
   }

@@ -39,14 +39,17 @@ class ProblemBrief extends StatelessWidget {
     final given = int.tryParse(studentAnswer ?? '');
     final right = int.tryParse(p.answer);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      if (!bare) Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-        Pill(p.subjectName, color: AppColors.ink, dense: true),
-        if (p.unit.isNotEmpty) Pill(p.unit, color: AppColors.inkSoft, dense: true),
-        if (p.topic.isNotEmpty) Pill(p.topic, color: AppColors.inkSoft, dense: true),
-        if (p.isVariant || p.isTwin) const Pill('변형', color: AppColors.accent, dense: true, icon: Icons.auto_awesome_rounded),
-        if (origin && p.source != null && p.label == null) Pill(p.source!, color: AppColors.accent, dense: true),
-        DifficultyDots(p.difficulty, size: 6),
-      ]),
+      if (!bare)
+        Text(
+            [
+              p.subjectName,
+              if (p.unit.isNotEmpty) p.unit,
+              if (p.topic.isNotEmpty && p.topic != p.unit) p.topic,
+              if (p.isVariant || p.isTwin) '변형',
+              if (origin && p.source != null && p.label == null) p.source!,
+              '난이도 ${p.difficulty}',
+            ].join(' · '),
+            style: AppText.note),
       if (origin && p.label != null) ...[const SizedBox(height: 10), TexLabel(p, fontSize: fs - 3.5)],
       if (!bare) const SizedBox(height: 12),
       ProblemStem(p, maxHeight: bare ? double.infinity : 420, style: TextStyle(fontSize: fs, color: AppColors.ink, height: 1.7, fontFamily: _face(p))),
@@ -55,9 +58,9 @@ class ProblemBrief extends StatelessWidget {
         Container(
           width: double.infinity,
           padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(border: Border.all(color: AppColors.lineStrong), borderRadius: BorderRadius.circular(6)),
+          decoration: BoxDecoration(border: Border.all(color: AppColors.lineStrong), borderRadius: BorderRadius.circular(AppTheme.radius)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('<보 기>', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.inkSoft)),
+            const Text('<보 기>', style: AppText.note),
             const SizedBox(height: 4),
             for (final b in p.boxItems)
               MathText(b, style: TextStyle(fontSize: fs - 1, color: AppColors.inkSoft, height: 1.6)),
@@ -87,7 +90,7 @@ class ProblemBrief extends StatelessWidget {
                     style: TextStyle(
                         fontSize: 12.5,
                         height: 1,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w600,
                         color: showAnswer && right == i + 1
                             ? AppColors.correct
                             : (given == i + 1 ? AppColors.wrong : AppColors.inkSoft))),
@@ -96,7 +99,7 @@ class ProblemBrief extends StatelessWidget {
                 child: MathText(p.choices[i],
                     style: TextStyle(
                         fontSize: fs - 0.5,
-                        fontWeight: (showAnswer && right == i + 1) || given == i + 1 ? FontWeight.w800 : FontWeight.w500,
+                        fontWeight: (showAnswer && right == i + 1) || given == i + 1 ? FontWeight.w600 : FontWeight.w500,
                         color: showAnswer && right == i + 1
                             ? AppColors.correct
                             : (given == i + 1 ? AppColors.wrong : AppColors.inkSoft))),
@@ -110,16 +113,16 @@ class ProblemBrief extends StatelessWidget {
         Wrap(spacing: 16, runSpacing: 4, children: [
           if (studentAnswer != null)
             Text('학생 답: ${p.isChoice ? circled(given ?? 0) : (studentAnswer!.isEmpty ? '-' : studentAnswer!)}',
-                style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.wrong)),
+                style: AppText.row.copyWith(color: AppColors.wrong)),
           if (showAnswer)
             Text('정답: ${p.isChoice ? circled(right ?? 0) : p.answer}',
-                style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.correct)),
+                style: AppText.row.copyWith(color: AppColors.correct)),
         ]),
       ],
       if (showSolution && p.hasSolution) ...[
-        const Divider(height: 28),
-        const Text('해설', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-        const SizedBox(height: 6),
+        const SizedBox(height: 24),
+        const SectionHeader('해설'),
+        const SizedBox(height: 12),
         ProblemSolution(p,
             style: TextStyle(fontSize: fs - 1, color: AppColors.ink, height: 1.7, fontFamily: _face(p))),
       ],

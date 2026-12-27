@@ -44,6 +44,9 @@ const USER_RE = /^[A-Za-z0-9_-]{1,80}$/;
 const FILE_RE = /^[0-9a-f]{64}\.gz$/;
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
+/** 앱의 PenKind. 없으면 만년필(예전 필기)이라 적지 않는다 */
+const PENS = ['fountain', 'ballpoint', 'pencil', 'brush', 'felt'];
+
 const isInt = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
@@ -183,6 +186,7 @@ function createNotesApi({ dataDir, accounts, log, limits }) {
     return {
       id,
       tool: s.tool === 'highlighter' ? 'highlighter' : 'pen',
+      ...(PENS.includes(s.pen) ? { pen: s.pen } : {}),
       color: s.color,
       alpha: isInt(s.alpha, 0, 255) ? s.alpha : 255,
       width: s.width,

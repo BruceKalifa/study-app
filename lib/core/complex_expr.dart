@@ -3,6 +3,7 @@
 // 입력은 Grader.normalize 를 거친 식 (√ 는 sqrt() 로, 곱셈은 * 로 풀려 있음).
 // 문법은 expr.dart 와 같고 허수 단위 i 와 켤레 conj(), 크기 abs() 를 더 쓴다.
 // 지원: + - * / ^(정수 지수는 정확히, 실수 지수는 극형식) sqrt(음수 포함) pi e i
+//       ln log(상용로그) exp sin cos tan sinh cosh tanh arcsin arccos arctan — 각은 라디안 (expr.dart 는 도)
 import 'dart:math' as math;
 
 class Cx {
@@ -57,6 +58,20 @@ class Cx {
     final m = math.exp(xr);
     return Cx(m * math.cos(xi), m * math.sin(xi));
   }
+
+  /// 주값 (−π < 허수부 ≤ π)
+  Cx get ln => Cx(math.log(abs), math.atan2(im, re));
+  Cx get exp {
+    final m = math.exp(re);
+    return im == 0 ? Cx(m, 0) : Cx(m * math.cos(im), m * math.sin(im));
+  }
+
+  static double _sinh(double x) => (math.exp(x) - math.exp(-x)) / 2;
+  static double _cosh(double x) => (math.exp(x) + math.exp(-x)) / 2;
+  Cx get sin => Cx(math.sin(re) * _cosh(im), math.cos(re) * _sinh(im));
+  Cx get cos => Cx(math.cos(re) * _cosh(im), -math.sin(re) * _sinh(im));
+  Cx get sinh => Cx(_sinh(re) * math.cos(im), _cosh(re) * math.sin(im));
+  Cx get cosh => Cx(_cosh(re) * math.cos(im), _sinh(re) * math.sin(im));
 
   /// 두 복소수가 오차 [tol] 안에서 같은가 (실수부·허수부를 따로 본다).
   bool near(Cx o, double tol) => (re - o.re).abs() <= tol && (im - o.im).abs() <= tol;
@@ -218,6 +233,27 @@ class _CxParser {
             return a.conj;
           case 'abs':
             return Cx(a.abs, 0);
+          case 'ln':
+            return a.ln;
+          case 'log':
+            return a.ln / const Cx(math.ln10, 0);
+          case 'exp':
+            return a.exp;
+          case 'sin':
+            return a.sin;
+          case 'cos':
+            return a.cos;
+          case 'tan':
+            return a.sin / a.cos;
+          case 'sinh':
+            return a.sinh;
+          case 'cosh':
+            return a.cosh;
+          case 'tanh':
+            return a.sinh / a.cosh;
+          case 'arcsin' || 'arccos' || 'arctan':
+            if (a.im != 0) throw CxError('복소수의 $name');
+            return Cx(name == 'arcsin' ? math.asin(a.re) : name == 'arccos' ? math.acos(a.re) : math.atan(a.re), 0);
           default:
             throw CxError('함수 $name');
         }

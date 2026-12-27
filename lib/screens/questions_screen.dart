@@ -4,24 +4,20 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
+import '../app/layout.dart';
 import '../app/theme.dart';
 import '../core/problem.dart';
 import '../ink/ink_canvas.dart';
 import '../ink/ink_controller.dart';
-import '../ink/ink_toolbar.dart';
+import '../ink/ink_rail.dart';
 import '../services/account_api.dart';
 import '../widgets/common.dart';
 import '../widgets/math_text.dart';
 import '../widgets/problem_brief.dart';
 import '../widgets/problem_card.dart';
 import '../widgets/snapshot.dart';
+import 'community_screen.dart' show plainLine, relTime;
 import 'solve_screen.dart';
-
-Color questionStatusColor(String s) => switch (s) {
-      'answered' => AppColors.correct,
-      'resolved' => AppColors.inkMuted,
-      _ => AppColors.review,
-    };
 
 /// 질문 (학생) / 질문함 (선생님): 1:1 questions with the linked teacher.
 class QuestionsScreen extends StatefulWidget {
@@ -96,92 +92,64 @@ class _QuestionsScreenState extends State<QuestionsScreen> {
     final teacher = app.isTeacher;
     if (!app.signedIn) return const _NeedAccount();
 
+    final layout = AppLayout.of(context);
     final list = _list;
-    final header = Row(children: [
-      Expanded(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(teacher ? '질문함' : '선생님께 질문',
-              style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -1.2)),
-          const SizedBox(height: 4),
-          Text(
-            teacher
-                ? '학생들이 보낸 질문이에요 · 답을 기다리는 질문 ${app.openQuestions}개'
-                : app.myTeachers.isEmpty
-                    ? '선생님과 연결하면 문제와 풀이 사진을 보내 질문할 수 있어요'
-                    : '${app.myTeachers.map((t) => t.name).join(', ')}께 질문할 수 있어요',
-            style: const TextStyle(fontSize: 15, color: AppColors.inkSoft, fontWeight: FontWeight.w600),
-          ),
-        ]),
-      ),
-      IconButton(
-        key: const Key('q-refresh'),
-        tooltip: '새로고침',
-        onPressed: _loading ? null : _load,
-        icon: const Icon(Icons.refresh_rounded),
-      ),
-      if (!teacher) ...[
-        const SizedBox(width: 8),
-        FilledButton.icon(
-          key: const Key('q-new'),
-          onPressed: app.myTeachers.isEmpty
-              ? null
-              : () async {
-                  final sent = await AskTeacherScreen.open(context);
-                  if (sent == true) _load();
-                },
-          style: FilledButton.styleFrom(backgroundColor: AppColors.accent, minimumSize: const Size(0, 50)),
-          icon: const Icon(Icons.edit_rounded),
-          label: const Text('새 질문'),
-        ),
-      ],
-    ]);
-
-    final filters = Wrap(spacing: 8, children: [
-      for (final (id, label) in const [('all', '전체'), ('open', '답변 대기'), ('answered', '답변 완료'), ('resolved', '해결')])
-        ChoiceChip(
-          key: Key('q-filter-$id'),
-          label: Text(label),
-          selected: _status == id,
-          onSelected: (_) {
-            setState(() => _status = id);
-            _load();
-          },
-        ),
-    ]);
-
+    final canAsk = !teacher && app.myTeachers.isNotEmpty;
     final body = <Widget>[
-      if (!widget.embedded) ...[header, const SizedBox(height: 18)],
-      if (!teacher && app.myTeachers.isEmpty) ...[const LinkTeacherCard(), const SizedBox(height: 18)],
-      filters,
-      const SizedBox(height: 14),
-      if (_error != null)
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.cloud_off_rounded, color: AppColors.wrong),
-            title: Text(_error!),
-            trailing: TextButton(onPressed: _load, child: const Text('다시 시도')),
+      if (!widget.embedded) ...[
+        Row(children: [
+          Expanded(
+            child: PageTitle(
+              teacher ? '질문함' : '질문',
+              note: teacher
+                  ? '답을 기다리는 질문 ${app.openQuestions}개'
+                  : canAsk
+                      ? '받는 사람 ${app.myTeachers.map((t) => t.name).join(', ')}'
+                      : null,
+            ),
           ),
-        )
+          SectionAction('새로고침', key: const Key('q-refresh'), onTap: _loading ? null : _load),
+          if (!teacher) ...[
+            const SizedBox(width: 8),
+            FilledButton(
+              key: const Key('q-new'),
+              onPressed: !canAsk
+                  ? null
+                  : () async {
+                      final sent = await AskTeacherScreen.open(context);
+                      if (sent == true) _load();
+                    },
+              child: const Text('새 질문'),
+            ),
+          ],
+        ]),
+        SizedBox(height: layout.short ? 4 : 16),
+      ],
+      if (!teacher && app.myTeachers.isEmpty) ...[
+        const FocusPanel(child: LinkTeacherCard()),
+        const SizedBox(height: 24)
+      ],
+      TextTabs<String>(
+        items: const [('all', '전체'), ('open', '답변 대기'), ('answered', '답변 완료'), ('resolved', '해결')],
+        selected: _status,
+        keyOf: (v) => Key('q-filter-$v'),
+        onChanged: (v) {
+          setState(() => _status = v);
+          _load();
+        },
+      ),
+      const SizedBox(height: 8),
+      if (_error != null)
+        LedgerRow(_error!, trailing: SectionAction('다시 시도', onTap: _load))
       else if (list == null)
         const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator()))
       else if (list.isEmpty)
         EmptyState(
-          icon: Icons.forum_outlined,
-          title: teacher ? '아직 받은 질문이 없어요' : '아직 보낸 질문이 없어요',
-          message: teacher
-              ? '학생이 문제를 풀다가 "질문"을 누르면 여기로 와요.'
-              : '문제를 풀고 채점한 뒤 "질문"을 누르면 풀이 화면과 함께 보낼 수 있어요.',
+          title: teacher ? '받은 질문이 없어요' : '보낸 질문이 없어요',
+          message: teacher ? null : '문제를 채점한 뒤 "질문"을 누르면 풀이 화면과 함께 보낼 수 있어요.',
         )
       else
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: Column(children: [
-            for (var i = 0; i < list.length; i++) ...[
-              if (i > 0) const Divider(height: 1),
-              _QuestionTile(question: list[i], teacher: teacher, onTap: () => _open(list[i])),
-            ],
-          ]),
-        ),
+        for (final q in list) _QuestionTile(question: q, teacher: teacher, onTap: () => _open(q)),
     ];
 
     if (widget.embedded) {
@@ -189,11 +157,12 @@ class _QuestionsScreenState extends State<QuestionsScreen> {
     }
     return RefreshIndicator(
       onRefresh: _load,
-      child: ListView(padding: const EdgeInsets.fromLTRB(32, 28, 32, 40), children: body),
+      child: ListView(padding: EdgeInsets.fromLTRB(layout.gutter, layout.top, layout.gutter, 40), children: body),
     );
   }
 }
 
+/// 질문 한 줄: 제목 … 상태, 아래에 누가 · 무엇을 · 언제. 넓으면 미리보기를 옆에 둔다.
 class _QuestionTile extends StatelessWidget {
   const _QuestionTile({required this.question, required this.teacher, required this.onTap});
   final Question question;
@@ -205,58 +174,41 @@ class _QuestionTile extends StatelessWidget {
     final app = AppScope.of(context);
     final q = question;
     final p = q.problemId == null ? null : app.problem(q.problemId!);
-    final who = teacher ? '${q.student.name}${q.student.grade.isEmpty ? '' : ' · ${q.student.grade}'}' : q.teacher.name;
-    return InkWell(
-      key: Key('q-${q.id}'),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-        child: Row(children: [
+    final who = teacher ? '${q.student.name}${q.student.grade.isEmpty ? '' : ' (${q.student.grade})'}' : q.teacher.name;
+    final meta = [
+      who,
+      if (p != null) p.subjectName,
+      relTime(q.updatedAt),
+      if (q.messageCount > 1) '글 ${q.messageCount}개',
+      if (q.hasImage) '그림 있음',
+    ].join(' · ');
+    final preview = plainLine(q.preview, 60);
+    return LayoutBuilder(builder: (context, box) {
+      final roomy = box.maxWidth >= 860;
+      return LedgerRow(
+        q.title,
+        key: Key('q-${q.id}'),
+        onTap: onTap,
+        quiet: q.resolved,
+        note: roomy || preview.isEmpty ? meta : '$preview\n$meta',
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (roomy)
+            SizedBox(
+              width: box.maxWidth * 0.42,
+              child: Text(preview, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppText.note),
+            ),
+          const SizedBox(width: 12),
           SizedBox(
-            width: 14,
-            child: q.unread
-                ? Container(width: 9, height: 9, decoration: const BoxDecoration(color: AppColors.accent, shape: BoxShape.circle))
-                : null,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Flexible(
-                  child: Text(q.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 16.5, fontWeight: q.unread ? FontWeight.w800 : FontWeight.w700)),
-                ),
-                if (q.hasImage) ...[
-                  const SizedBox(width: 6),
-                  const Icon(Icons.image_outlined, size: 17, color: AppColors.inkMuted),
-                ],
-              ]),
-              const SizedBox(height: 3),
-              Text(
-                [
-                  who,
-                  if (p != null) '${p.subjectName} · ${p.topic.isEmpty ? p.unit : p.topic}',
-                  fmtDate(q.updatedAt),
-                  if (q.messageCount > 1) '메시지 ${q.messageCount}',
-                ].join('  ·  '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 13, color: AppColors.inkMuted, fontWeight: FontWeight.w600),
-              ),
-              if (q.preview.isNotEmpty) ...[
-                const SizedBox(height: 3),
-                Text(MathText.plain(q.preview),
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, color: AppColors.inkSoft)),
-              ],
+            width: 64,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Text(q.statusLabel, style: AppText.note.copyWith(color: q.status == 'open' ? AppColors.ink : null)),
+              if (q.unread)
+                Text('새 글', style: AppText.note.copyWith(color: AppColors.accent, fontWeight: FontWeight.w600)),
             ]),
           ),
-          const SizedBox(width: 12),
-          Pill(q.statusLabel, color: questionStatusColor(q.status)),
         ]),
-      ),
-    );
+      );
+    });
   }
 }
 
@@ -267,14 +219,12 @@ class _NeedAccount extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return EmptyState(
-      icon: Icons.forum_outlined,
       title: '로그인하면 선생님께 질문할 수 있어요',
-      message: '학생 계정으로 로그인하고 선생님의 초대 코드를 입력하면,\n문제와 내 풀이 화면을 보내고 답을 받을 수 있어요.',
-      action: FilledButton.icon(
+      message: '로그인한 뒤 선생님의 초대 코드를 입력하면 문제와 내 풀이 화면을 보내고 답을 받을 수 있어요.',
+      action: FilledButton(
         key: const Key('q-login'),
         onPressed: () => AppScope.read(context).showWelcome(),
-        icon: const Icon(Icons.login_rounded),
-        label: const Text('로그인 · 회원가입'),
+        child: const Text('로그인 · 회원가입'),
       ),
     );
   }
@@ -311,7 +261,7 @@ class _LinkTeacherCardState extends State<LinkTeacherCard> {
       if (!mounted) return;
       setState(() {
         _ok = true;
-        _msg = '${t.name}과(와) 연결됐어요! 이제 선생님이 내 풀이 기록을 보고, 질문에 답할 수 있어요.';
+        _msg = '${t.name}과(와) 연결됐어요. 이제 선생님이 내 풀이 기록을 보고, 질문에 답할 수 있어요.';
         _code.clear();
       });
     } on ApiError catch (e) {
@@ -328,45 +278,32 @@ class _LinkTeacherCardState extends State<LinkTeacherCard> {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Row(children: [
-            Icon(Icons.link_rounded, color: AppColors.blue),
-            SizedBox(width: 8),
-            Text('선생님과 연결하기', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-          ]),
-          const SizedBox(height: 6),
-          const Text('선생님께 받은 6자리 초대 코드를 입력하세요. 연결하면 선생님이 내가 푼 문제와 틀린 문제를 볼 수 있어요.',
-              style: TextStyle(color: AppColors.inkSoft)),
-          const SizedBox(height: 12),
-          Row(children: [
-            SizedBox(
-              width: 220,
-              child: TextField(
-                key: const Key('link-code'),
-                controller: _code,
-                textCapitalization: TextCapitalization.characters,
-                decoration: const InputDecoration(hintText: '예: K7Q2MX'),
-                onSubmitted: (_) => _join(),
-              ),
+    return Section('선생님 연결', children: [
+      const SizedBox(height: 12),
+      Text('선생님께 받은 6자리 초대 코드를 입력하세요. 연결하면 선생님이 내가 푼 문제와 틀린 문제를 볼 수 있어요.', style: AppText.note),
+      const SizedBox(height: 12),
+      Row(children: [
+        Flexible(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 240),
+            child: TextField(
+              key: const Key('link-code'),
+              controller: _code,
+              textCapitalization: TextCapitalization.characters,
+              decoration: const InputDecoration(hintText: '예: K7Q2MX'),
+              onSubmitted: (_) => _join(),
             ),
-            const SizedBox(width: 10),
-            FilledButton(
-              key: const Key('link-join'),
-              onPressed: _busy ? null : _join,
-              style: FilledButton.styleFrom(minimumSize: const Size(0, 50)),
-              child: const Text('연결'),
-            ),
-          ]),
-          if (_msg != null) ...[
-            const SizedBox(height: 10),
-            Text(_msg!, style: TextStyle(fontWeight: FontWeight.w700, color: _ok ? AppColors.correct : AppColors.wrong)),
-          ],
-        ]),
-      ),
-    );
+          ),
+        ),
+        const SizedBox(width: 10),
+        FilledButton(key: const Key('link-join'), onPressed: _busy ? null : _join, child: const Text('연결')),
+      ]),
+      if (_msg != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Text(_msg!, style: AppText.note.copyWith(color: _ok ? AppColors.ink : AppColors.wrong)),
+        ),
+    ]);
   }
 }
 
@@ -388,6 +325,7 @@ class _QuestionThreadScreenState extends State<QuestionThreadScreen> {
   String? _error;
   bool _sending = false;
   Uint8List? _ink;
+  bool _solution = false;
   final _text = TextEditingController();
   final _scroll = ScrollController();
 
@@ -421,7 +359,11 @@ class _QuestionThreadScreenState extends State<QuestionThreadScreen> {
     }
   }
 
+  /// 맨 아래(가장 새 글)에 붙어 있는가. 그림이 늦게 떠서 길어져도 따라가고, 손으로 올리면 멈춘다.
+  bool _stick = true;
+
   void _toBottom() {
+    _stick = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
     });
@@ -475,204 +417,208 @@ class _QuestionThreadScreenState extends State<QuestionThreadScreen> {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
+    final layout = AppLayout.of(context);
     final q = _q;
     final p = q?.problemId == null ? null : app.problem(q!.problemId!);
-    final wide = MediaQuery.sizeOf(context).width >= 1000;
-
-    Widget? problemPane;
-    if (p != null) {
-      problemPane = Card(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              const Text('질문한 문제', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-              const Spacer(),
+    // 넓거나 눕힌 화면: 왼쪽에 문제, 오른쪽에 주고받은 글
+    final twoPane = p != null && layout.size.width >= 800;
+    final g = layout.gutter;
+    final problem = p == null
+        ? null
+        : Section('질문한 문제',
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (p.hasSolution)
+                SectionAction(_solution ? '해설 접기' : '해설', onTap: () => setState(() => _solution = !_solution)),
               if (!app.isTeacher)
-                TextButton.icon(
-                  onPressed: () => SolveScreen.open(context, title: '질문한 문제', problems: [p], mode: 'review'),
-                  icon: const Icon(Icons.refresh_rounded, size: 18),
-                  label: const Text('다시 풀기'),
-                ),
+                SectionAction('다시 풀기',
+                    onTap: () => SolveScreen.open(context, title: '질문한 문제', problems: [p], mode: 'review')),
             ]),
-            const SizedBox(height: 10),
-            ProblemBrief(problem: p, showSolution: true, compact: true),
-          ]),
-        ),
-      );
-    }
+            children: [const SizedBox(height: 12), ProblemBrief(problem: p, showSolution: _solution, compact: true)]);
 
     final thread = Column(children: [
       Expanded(
         child: q == null
             ? Center(
                 child: _error != null
-                    ? Text(_error!, style: const TextStyle(color: AppColors.wrong))
+                    ? Text(_error!, style: AppText.note.copyWith(color: AppColors.wrong))
                     : const CircularProgressIndicator())
-            : ListView(
-                controller: _scroll,
-                padding: const EdgeInsets.fromLTRB(8, 8, 8, 16),
-                children: [
-                  if (!wide && problemPane != null) ...[SizedBox(height: 360, child: problemPane), const SizedBox(height: 12)],
-                  for (final m in q.messages) _Bubble(message: m, api: _api),
-                  if (q.resolved)
-                    const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: Center(
-                        child: Pill('해결된 질문이에요 · 다시 쓰면 질문이 열려요', color: AppColors.inkMuted, icon: Icons.check_circle_rounded),
-                      ),
-                    ),
-                ],
-              ),
+            : NotificationListener<ScrollNotification>(
+                onNotification: (n) {
+                  if (n is UserScrollNotification) _stick = n.metrics.extentAfter < 24;
+                  return false;
+                },
+                child: NotificationListener<ScrollMetricsNotification>(
+                    onNotification: (_) {
+                      if (_stick) {
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (_stick && _scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
+                        });
+                      }
+                      return false;
+                    },
+                    child: ListView(
+                      controller: _scroll,
+                      padding: EdgeInsets.fromLTRB(twoPane ? 0 : g, 4, g, 16),
+                      children: [
+                        _measure(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          if (!twoPane && problem != null) ...[problem, const SizedBox(height: 28)],
+                          SectionHeader(
+                              [
+                                if (app.isTeacher) q.student.name else q.teacher.name,
+                                if (app.isTeacher && q.student.grade.isNotEmpty) q.student.grade,
+                              ].join(' · '),
+                              trailing: Text(q.statusLabel, style: AppText.note)),
+                          for (final m in q.messages) _Message(message: m, api: _api),
+                          if (q.resolved)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Text('해결된 질문이에요 · 다시 쓰면 질문이 열려요', style: AppText.note),
+                            ),
+                        ])),
+                      ],
+                    ))),
       ),
-      if (q != null) _composer(p),
+      if (q != null) _composer(p, layout, twoPane),
     ]);
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(q?.title ?? '질문'),
+        toolbarHeight: layout.short ? 48 : null,
+        title: Text(q?.title ?? '질문',
+            style: layout.short ? null : AppText.titleSmall.copyWith(fontSize: layout.narrow ? 19 : 22)),
         actions: [
-          if (q != null) ...[
-            Center(child: Pill(q.statusLabel, color: questionStatusColor(q.status))),
-            const SizedBox(width: 8),
-            if (!q.resolved)
-              TextButton.icon(
-                key: const Key('q-resolve'),
-                onPressed: _resolve,
-                icon: const Icon(Icons.check_circle_outline_rounded),
-                label: const Text('해결됨'),
-              ),
-          ],
+          if (q != null && !q.resolved) SectionAction('해결됨', key: const Key('q-resolve'), onTap: _resolve),
           const SizedBox(width: 12),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-        child: wide && problemPane != null
-            ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                SizedBox(width: 440, child: problemPane),
-                const SizedBox(width: 16),
+      body: SafeArea(
+        top: false,
+        child: !twoPane
+            ? thread
+            : Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                SizedBox(
+                  width: layout.wide ? 480 : 320,
+                  child: SingleChildScrollView(padding: EdgeInsets.fromLTRB(g, 4, 0, 24), child: problem),
+                ),
+                SizedBox(width: layout.wide ? 56 : 28),
                 Expanded(child: thread),
-              ])
-            : thread,
+              ]),
       ),
     );
   }
 
-  Widget _composer(Problem? p) {
+  static Widget _measure(Widget child) => Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: child),
+      );
+
+  /// 답 쓰는 칸. 자판이 올라와 높이가 얼마 안 남아도 이 칸과 보내기는 늘 보인다.
+  Widget _composer(Problem? p, AppLayout layout, bool twoPane) {
     final teacher = AppScope.read(context).isTeacher;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.line),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (_ink != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Row(children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Image.memory(_ink!, height: 90, fit: BoxFit.contain),
-              ),
-              const SizedBox(width: 10),
-              const Text('필기 그림을 함께 보내요', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.inkSoft)),
-              IconButton(onPressed: () => setState(() => _ink = null), icon: const Icon(Icons.close_rounded)),
-            ]),
-          ),
-        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Expanded(
-            child: TextField(
-              key: const Key('q-reply-text'),
-              controller: _text,
-              minLines: 1,
-              maxLines: 6,
-              decoration: InputDecoration(
-                hintText: teacher ? r'답장 쓰기 · 수식은 $v = v_0 + at$ 처럼' : '더 궁금한 점 쓰기',
-                border: InputBorder.none,
-                filled: false,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          OutlinedButton.icon(
-            key: const Key('q-reply-ink'),
-            onPressed: _sending ? null : () => _draw(p),
-            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-            icon: const Icon(Icons.draw_rounded, size: 19),
-            label: Text(teacher ? '필기로 답하기' : '필기 첨부'),
-          ),
-          const SizedBox(width: 8),
-          FilledButton.icon(
-            key: const Key('q-send'),
-            onPressed: _sending ? null : _send,
-            style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-            icon: _sending
-                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                : const Icon(Icons.send_rounded, size: 19),
-            label: const Text('보내기'),
-          ),
-        ]),
-      ]),
+    final field = TextField(
+      key: const Key('q-reply-text'),
+      controller: _text,
+      minLines: 1,
+      maxLines: layout.short ? 2 : 6,
+      decoration: InputDecoration(
+          hintText: teacher ? r'답장 · 수식은 $v = v_0 + at$ 처럼' : '더 궁금한 점', hintMaxLines: 1, isDense: true),
     );
+    final draw = SectionAction(teacher ? '필기로 답하기' : '필기 첨부',
+        key: const Key('q-reply-ink'), onTap: _sending ? null : () => _draw(p));
+    final send = FilledButton(
+      key: const Key('q-send'),
+      onPressed: _sending ? null : _send,
+      style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
+      child: Text(_sending ? '보내는 중…' : '보내기'),
+    );
+    final attached = _ink == null
+        ? null
+        : Row(mainAxisSize: MainAxisSize.min, children: [
+            Image.memory(_ink!, height: layout.short ? 40 : 64, width: layout.short ? 60 : 96, fit: BoxFit.contain),
+            SectionAction('필기 빼기', onTap: () => setState(() => _ink = null)),
+          ]);
+    // 폰 세로에서는 글 칸을 한 줄로 넓게 쓰고 버튼을 아래에, 나머지는 한 줄에 놓는다.
+    final stacked = layout.narrow;
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      const Divider(),
+      Padding(
+        padding: EdgeInsets.fromLTRB(twoPane ? 0 : layout.gutter, 8, layout.gutter, 8),
+        child:
+            _measure(Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (attached != null && !layout.short)
+            Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(padding: const EdgeInsets.only(bottom: 8), child: attached)),
+          if (stacked) ...[
+            field,
+            const SizedBox(height: 8),
+            Row(children: [draw, const Spacer(), send]),
+          ] else
+            Row(children: [
+              Expanded(child: field),
+              const SizedBox(width: 8),
+              if (attached != null && layout.short) attached else draw,
+              const SizedBox(width: 8),
+              send,
+            ]),
+        ])),
+      ),
+    ]);
   }
 }
 
-class _Bubble extends StatelessWidget {
-  const _Bubble({required this.message, required this.api});
+/// 글 하나: 누가 언제 썼는지 작은 글자, 그 아래 본문. 선생님 글은 한 단 들여 쓴다.
+class _Message extends StatelessWidget {
+  const _Message({required this.message, required this.api});
   final QuestionMessage message;
   final AccountApi api;
 
   @override
   Widget build(BuildContext context) {
     final m = message;
-    final color = m.fromTeacher ? AppColors.correct : AppColors.blue;
-    return Align(
-      alignment: m.mine ? Alignment.centerRight : Alignment.centerLeft,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 640),
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.07),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: color.withValues(alpha: 0.25)),
-          ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(m.fromTeacher ? Icons.co_present_rounded : Icons.school_rounded, size: 16, color: color),
-              const SizedBox(width: 6),
-              Text(m.name, style: TextStyle(fontWeight: FontWeight.w800, color: color)),
-              const SizedBox(width: 8),
-              Text(fmtDate(m.at), style: const TextStyle(fontSize: 12, color: AppColors.inkMuted)),
-            ]),
-            if (m.body.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              MathText(m.body, style: const TextStyle(fontSize: 15.5, height: 1.6, color: AppColors.ink)),
-            ],
-            if (m.image != null) ...[
-              const SizedBox(height: 8),
-              GestureDetector(
-                onTap: () => Navigator.of(context)
-                    .push(MaterialPageRoute<void>(builder: (_) => _ImageViewer(api: api, path: m.image!))),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    color: Colors.white,
-                    constraints: const BoxConstraints(maxHeight: 360),
-                    child: AuthImage(api: api, path: m.image!),
-                  ),
-                ),
-              ),
-            ],
-          ]),
-        ),
-      ),
-    );
+    return LayoutBuilder(builder: (context, box) {
+      final by = [
+        Text(m.name, style: AppText.row.copyWith(fontSize: 14.5, fontWeight: FontWeight.w600)),
+        Text([if (m.fromTeacher && !m.name.contains('선생님')) '선생님', fmtDate(m.at)].join(' · '), style: AppText.note),
+      ];
+      return Padding(
+        padding: EdgeInsets.only(left: m.fromTeacher ? (box.maxWidth < 560 ? 20 : 48) : 0, top: 18, bottom: 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: by),
+          if (m.body.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            MathText(m.body, style: AppText.row.copyWith(height: 1.65, fontWeight: FontWeight.w400)),
+          ],
+          if (m.image != null) ...[
+            const SizedBox(height: 10),
+            GestureDetector(
+              onTap: () => Navigator.of(context)
+                  .push(MaterialPageRoute<void>(builder: (_) => _ImageViewer(api: api, path: m.image!))),
+              child: _Picture(maxHeight: 360, child: AuthImage(api: api, path: m.image!)),
+            ),
+          ],
+        ]),
+      );
+    });
   }
+}
+
+/// 흰 종이에 쓴 그림이 바탕과 섞이지 않게 가는 테두리만 두른다.
+class _Picture extends StatelessWidget {
+  const _Picture({required this.child, required this.maxHeight});
+  final Widget child;
+  final double maxHeight;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(AppTheme.radius)),
+        // 그림이 테두리를 덮지 않게 위에 그린다
+        foregroundDecoration: BoxDecoration(
+            border: Border.all(color: AppColors.lineStrong), borderRadius: BorderRadius.circular(AppTheme.radius)),
+        child: child,
+      );
 }
 
 class _ImageViewer extends StatelessWidget {
@@ -736,7 +682,8 @@ class _AuthImageState extends State<AuthImage> {
             gaplessPlayback: true,
             // keep a box while the picture decodes
             frameBuilder: (context, child, frame, sync) => frame == null && !sync
-                ? const SizedBox(width: 160, height: 110, child: Center(child: CircularProgressIndicator(strokeWidth: 2.5)))
+                ? const SizedBox(
+                    width: 160, height: 110, child: Center(child: CircularProgressIndicator(strokeWidth: 2.5)))
                 : child,
           );
         }
@@ -744,10 +691,8 @@ class _AuthImageState extends State<AuthImage> {
           return Padding(
             padding: const EdgeInsets.all(16),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.broken_image_outlined, color: AppColors.inkMuted),
-              const SizedBox(width: 8),
-              const Text('그림을 불러오지 못했어요', style: TextStyle(color: AppColors.inkMuted)),
-              TextButton(onPressed: () => setState(() => _f = _load()), child: const Text('다시')),
+              Text('그림을 불러오지 못했어요', style: AppText.note),
+              SectionAction('다시', onTap: () => setState(() => _f = _load())),
             ]),
           );
         }
@@ -790,7 +735,8 @@ class _AskTeacherScreenState extends State<AskTeacherScreen> {
   void initState() {
     super.initState();
     final p = widget.problem;
-    _title = TextEditingController(text: p == null ? '' : '[${p.subjectName}] ${p.topic.isEmpty ? p.unit : p.topic} 질문');
+    _title =
+        TextEditingController(text: p == null ? '' : '[${p.subjectName}] ${p.topic.isEmpty ? p.unit : p.topic} 질문');
     _image = widget.snapshot;
     final teachers = AppScope.read(context).myTeachers;
     if (teachers.isNotEmpty) _teacher = teachers.first.id;
@@ -838,112 +784,98 @@ class _AskTeacherScreenState extends State<AskTeacherScreen> {
     final app = AppScope.of(context);
     final teachers = app.myTeachers;
     final p = widget.problem;
+    final layout = AppLayout.of(context);
+    final ready = app.signedIn && teachers.isNotEmpty;
     return Scaffold(
-      appBar: AppBar(title: const Text('선생님께 질문')),
-      body: !app.signedIn || teachers.isEmpty
-          ? ListView(padding: const EdgeInsets.all(32), children: [
-              if (!app.signedIn) const _NeedAccount() else const LinkTeacherCard(),
-            ])
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(32, 12, 32, 40),
-              children: [
-                if (teachers.length > 1) ...[
-                  const Text('누구에게', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.inkSoft)),
-                  const SizedBox(height: 8),
-                  Wrap(spacing: 8, children: [
-                    for (final t in teachers)
-                      ChoiceChip(label: Text(t.name), selected: _teacher == t.id, onSelected: (_) => setState(() => _teacher = t.id)),
-                  ]),
-                  const SizedBox(height: 16),
-                ] else
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: Text('받는 사람: ${teachers.first.name}', style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.inkSoft)),
-                  ),
-                TextField(
-                  key: const Key('ask-title'),
-                  controller: _title,
-                  decoration: const InputDecoration(labelText: '제목 (선택)'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  key: const Key('ask-body'),
-                  controller: _body,
-                  minLines: 4,
-                  maxLines: 10,
-                  decoration: const InputDecoration(
-                    labelText: '무엇이 궁금한가요?',
-                    hintText: r'예: 3번 보기에서 왜 운동량이 보존되는지 모르겠어요. 수식은 $p = mv$ 처럼 쓸 수 있어요.',
-                    alignLabelWithHint: true,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Row(children: [
-                  const Text('첨부', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.inkSoft)),
-                  const Spacer(),
-                  TextButton.icon(
-                    key: const Key('ask-draw'),
-                    onPressed: () async {
-                      final png = await HandwriteScreen.open(context, problem: p, image: _image);
-                      if (png != null && mounted) setState(() => _image = png);
-                    },
-                    icon: const Icon(Icons.draw_rounded),
-                    label: Text(_image == null ? '필기로 쓰기' : '그림 위에 더 쓰기'),
-                  ),
-                ]),
-                const SizedBox(height: 6),
-                if (_image != null)
-                  Stack(children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
-                      child: Container(
-                        color: Colors.white,
-                        constraints: const BoxConstraints(maxHeight: 380),
-                        width: double.infinity,
-                        child: Image.memory(_image!, fit: BoxFit.contain),
-                      ),
-                    ),
-                    Positioned(
-                      right: 8,
-                      top: 8,
-                      child: IconButton.filledTonal(
-                        tooltip: '그림 빼기',
-                        onPressed: () => setState(() => _image = null),
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-                    ),
-                  ])
-                else
-                  const Text('첨부한 그림이 없어요', style: TextStyle(color: AppColors.inkMuted)),
-                if (p != null) ...[
-                  const SizedBox(height: 20),
-                  const Text('문제', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.inkSoft)),
-                  const SizedBox(height: 8),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(18),
-                      child: ProblemBrief(problem: p, showAnswer: false, compact: true),
-                    ),
-                  ),
-                ],
-                if (_error != null) ...[
-                  const SizedBox(height: 12),
-                  Text(_error!, style: const TextStyle(color: AppColors.wrong, fontWeight: FontWeight.w700)),
-                ],
-                const SizedBox(height: 20),
-                FilledButton.icon(
-                  key: const Key('ask-send'),
-                  onPressed: _sending ? null : _send,
-                  style: FilledButton.styleFrom(backgroundColor: AppColors.accent, minimumSize: const Size.fromHeight(56)),
-                  icon: _sending
-                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                      : const Icon(Icons.send_rounded),
-                  label: const Text('질문 보내기'),
-                ),
-              ],
+      appBar: AppBar(
+        toolbarHeight: layout.short ? 52 : 64,
+        title: const Text('선생님께 질문'),
+        actions: [
+          // 보내기는 위에 둔다 — 자판이 올라와도 늘 보인다
+          if (ready)
+            Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: FilledButton(
+                key: const Key('ask-send'),
+                onPressed: _sending ? null : _send,
+                style: FilledButton.styleFrom(minimumSize: const Size(64, 44)),
+                child: Text(_sending ? '보내는 중…' : '보내기'),
+              ),
             ),
+        ],
+      ),
+      body: SafeArea(
+        top: false,
+        child: ListView(padding: EdgeInsets.fromLTRB(layout.gutter, 4, layout.gutter, 40), children: [
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: !ready
+                  ? (app.signedIn ? const LinkTeacherCard() : const _NeedAccount())
+                  : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _form(teachers, p, layout)),
+            ),
+          ),
+        ]),
+      ),
     );
   }
+
+  List<Widget> _form(List<PersonRef> teachers, Problem? p, AppLayout layout) => [
+        if (teachers.length > 1)
+          TextTabs<String?>(
+            items: [for (final t in teachers) (t.id, t.name)],
+            selected: _teacher,
+            onChanged: (v) => setState(() => _teacher = v),
+          )
+        else
+          Text('받는 사람 ${teachers.first.name}', style: AppText.note),
+        const SizedBox(height: 12),
+        TextField(
+          key: const Key('ask-title'),
+          controller: _title,
+          decoration: const InputDecoration(hintText: '제목 (선택)'),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          key: const Key('ask-body'),
+          controller: _body,
+          minLines: layout.short ? 3 : 5,
+          maxLines: 12,
+          decoration: const InputDecoration(
+            hintText: '무엇이 궁금한가요?\n' r'수식은 $p = mv$ 처럼 써요.',
+            alignLabelWithHint: true,
+          ),
+        ),
+        if (_error != null)
+          Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text(_error!, style: AppText.note.copyWith(color: AppColors.wrong))),
+        const SizedBox(height: 20),
+        Section('그림',
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (_image != null) SectionAction('빼기', onTap: () => setState(() => _image = null)),
+              SectionAction(_image == null ? '필기로 쓰기' : '그림 위에 더 쓰기', key: const Key('ask-draw'), onTap: () async {
+                final png = await HandwriteScreen.open(context, problem: p, image: _image);
+                if (png != null && mounted) setState(() => _image = png);
+              }),
+            ]),
+            children: [
+              const SizedBox(height: 12),
+              if (_image != null)
+                Align(
+                    alignment: Alignment.centerLeft,
+                    child: _Picture(maxHeight: 380, child: Image.memory(_image!, fit: BoxFit.contain)))
+              else
+                Text('첨부한 그림이 없어요', style: AppText.note),
+            ]),
+        if (p != null) ...[
+          const SizedBox(height: 28),
+          Section('문제', children: [
+            const SizedBox(height: 12),
+            ProblemBrief(problem: p, showAnswer: false, compact: true),
+          ]),
+        ],
+      ];
 }
 
 // ───────────────────────────────────────────────────────────── handwriting
@@ -1006,12 +938,12 @@ class _HandwriteScreenState extends State<HandwriteScreen> {
     Widget? underlay;
     if (widget.image != null) {
       underlay = Padding(
-        padding: const EdgeInsets.only(top: 90),
+        padding: const EdgeInsets.only(top: 24),
         child: Image.memory(widget.image!, width: 1000, fit: BoxFit.fitWidth),
       );
     } else if (widget.imagePath != null && api != null) {
       underlay = Padding(
-        padding: const EdgeInsets.only(top: 90),
+        padding: const EdgeInsets.only(top: 24),
         child: AuthImage(api: api, path: widget.imagePath!, width: 1000),
       );
     } else if (widget.problem != null) {
@@ -1027,39 +959,32 @@ class _HandwriteScreenState extends State<HandwriteScreen> {
     }
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: AppLayout.of(context).short ? 52 : 64,
         title: const Text('필기로 쓰기'),
         actions: [
-          FilledButton.icon(
+          FilledButton(
             key: const Key('ink-attach'),
             onPressed: _busy ? null : _attach,
-            icon: const Icon(Icons.check_rounded),
-            label: const Text('첨부하기'),
+            style: FilledButton.styleFrom(minimumSize: const Size(64, 44)),
+            child: const Text('첨부하기'),
           ),
           const SizedBox(width: 16),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: Stack(children: [
-            Positioned.fill(
-              child: RepaintBoundary(
-                key: _shot,
-                child: InkCanvas(key: _canvas, controller: _ink, underlay: underlay),
-              ),
+      body: SafeArea(
+        top: false,
+        // 도구는 그림으로 뜨는 종이(_shot) 바깥에 놓인다. 자리는 다른 필기 화면과 같다.
+        child: InkSideTools(
+          controller: _ink,
+          onSettingsChanged: () => app.updateInk((_) {}),
+          onResetView: () => _canvas.currentState?.resetView(),
+          axis: AppLayout.of(context).penTools,
+          child: ClipRect(
+            child: RepaintBoundary(
+              key: _shot,
+              child: InkCanvas(key: _canvas, controller: _ink, underlay: underlay),
             ),
-            Positioned(
-              left: 14,
-              right: 14,
-              top: 12,
-              child: InkToolbar(
-                controller: _ink,
-                onSettingsChanged: () => app.updateInk((_) {}),
-                onResetView: () => _canvas.currentState?.resetView(),
-              ),
-            ),
-          ]),
+          ),
         ),
       ),
     );

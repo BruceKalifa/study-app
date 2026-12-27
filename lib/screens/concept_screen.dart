@@ -6,19 +6,105 @@ import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
 import '../app/book_shelf.dart';
+import '../app/layout.dart';
 import '../app/theme.dart';
 import '../core/problem.dart';
 import '../ink/ink_canvas.dart';
 import '../ink/ink_controller.dart';
-import '../ink/ink_toolbar.dart';
+import '../ink/ink_rail.dart';
 import '../ink/shape_hint.dart';
 import '../services/note_sync.dart';
-import '../widgets/common.dart';
+import '../widgets/analysis_panels.dart' show AnswerTally;
 import '../widgets/math_text.dart';
 import '../widgets/problem_card.dart' show showsOrigin;
 import '../widgets/study_tracked.dart';
 import 'lesson3d_screen.dart';
 import 'solve_screen.dart';
+
+/// 종이에 필기하며 읽는 화면의 틀 (개념 · 개념책). 도구는 풀이 화면과 같은 자리에서 종이 옆을 차지한다.
+/// 보통은 위에 제목, 종이 아래에 [bar]. 가로로 든 폰은 높이가 모자라니 [bar] 대신 제목 줄에 [compact] 를 둔다.
+class InkPageFrame extends StatelessWidget {
+  const InkPageFrame({
+    super.key,
+    this.scaffoldKey,
+    this.drawer,
+    required this.title,
+    this.lead,
+    this.actions = const [],
+    this.ink,
+    required this.onSettingsChanged,
+    required this.onResetView,
+    required this.page,
+    this.bar,
+    this.compact = const [],
+  });
+  final Key? scaffoldKey;
+  final Widget? drawer;
+  final String title;
+
+  /// 제목 앞 버튼 (목차).
+  final Widget? lead;
+  final List<Widget> actions;
+
+  /// 필기. 없으면(3D 수업·불러오는 중) 도구도 없다.
+  final InkController? ink;
+  final VoidCallback onSettingsChanged;
+  final VoidCallback onResetView;
+  final Widget page;
+  final Widget? bar;
+  final List<Widget> compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLayout.of(context);
+    final foot = l.short ? null : bar;
+    final c = ink;
+    final body = c == null
+        ? Column(children: [Expanded(child: page), if (foot != null) foot])
+        : InkSideTools(
+            controller: c,
+            onSettingsChanged: onSettingsChanged,
+            onResetView: onResetView,
+            axis: l.penTools,
+            footer: foot,
+            child: page,
+          );
+    final name = Text(title, maxLines: 1, overflow: TextOverflow.ellipsis);
+    if (l.short) {
+      return Scaffold(
+        key: scaffoldKey,
+        drawer: drawer,
+        body: SafeArea(
+          child: Column(children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 52),
+              child: Row(children: [
+                const BackButton(),
+                if (lead != null) ...[lead!, const SizedBox(width: 4)],
+                Expanded(child: DefaultTextStyle.merge(style: AppText.row, child: name)),
+                ...actions,
+                ...compact,
+                const SizedBox(width: 8),
+              ]),
+            ),
+            Expanded(child: body),
+          ]),
+        ),
+      );
+    }
+    return Scaffold(
+      key: scaffoldKey,
+      drawer: drawer,
+      appBar: AppBar(
+        leading: const BackButton(),
+        titleSpacing: 0,
+        title: lead == null ? name : Row(children: [lead!, const SizedBox(width: 4), Expanded(child: name)]),
+        actions: actions.isEmpty ? null : [...actions, const SizedBox(width: 8)],
+      ),
+      body: SafeArea(top: false, child: body),
+    );
+  }
+}
 
 /// 개념 페이지 읽기 — 교재의 개념·실전개념·공식 정리를 종이처럼 펼쳐 놓고 펜으로 필기한다.
 /// 필기는 개념마다 자동 저장되고, 연 개념은 "읽음" 으로 표시된다.
@@ -160,125 +246,95 @@ class _ConceptScreenState extends State<ConceptScreen> with WidgetsBindingObserv
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final c = _c;
-    final color = widget.color ?? AppColors.blue;
     final ink = _ink;
     final read = app.isConceptRead(c.id);
     final ps = _problems();
     final lesson = c.lesson3d.isNotEmpty;
-    return Scaffold(
-      backgroundColor: const Color(0xFFE3E7E2),
-      appBar: AppBar(
-        title: Text(c.title.isEmpty ? '개념' : c.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        actions: [
-          if (widget.concepts.length > 1)
-            Center(
-              child: Text('${_index + 1} / ${widget.concepts.length}',
-                  style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.inkSoft)),
-            ),
-          if (lesson) ...[
-            IconButton(
-              key: const Key('lesson-prev'),
-              tooltip: '이전 개념',
-              onPressed: _index > 0 ? () => _open(_index - 1) : null,
-              icon: const Icon(Icons.chevron_left_rounded, size: 28),
-            ),
-            IconButton(
-              key: const Key('lesson-next'),
-              tooltip: '다음 개념',
-              onPressed: _index < widget.concepts.length - 1 ? () => _open(_index + 1) : null,
-              icon: const Icon(Icons.chevron_right_rounded, size: 28),
-            ),
-            if (ps.isNotEmpty)
-              TextButton.icon(
-                key: const Key('concept-solve'),
-                onPressed: () => SolveScreen.open(context, title: c.title.isEmpty ? '개념 문제' : '${c.title} · 문제', problems: ps),
-                icon: Icon(Icons.edit_rounded, color: color),
-                label: Text('문제 풀기 · ${ps.length}', style: TextStyle(color: color, fontWeight: FontWeight.w800)),
-              ),
-          ],
-          IconButton(
-            key: const Key('concept-read'),
-            tooltip: read ? '읽음 표시 빼기' : '읽음으로 표시',
-            onPressed: () => app.setConceptRead(c.id, !read),
-            icon: Icon(read ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded,
-                color: read ? AppColors.correct : AppColors.inkMuted),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: lesson
-          // 3D 수업: 수업 화면이 아래쪽 조작줄까지 직접 그리므로, 이동·문제풀기는 위쪽 막대에 둔다
+    void solve() =>
+        SolveScreen.open(context, title: c.title.isEmpty ? '개념 문제' : '${c.title} · 문제', problems: ps);
+    TextButton turn(String key, String label, int to) => TextButton(
+          key: Key(key),
+          style: TextButton.styleFrom(minimumSize: const Size(56, 48)),
+          onPressed: to < 0 || to >= widget.concepts.length ? null : () => _open(to),
+          child: Text(label),
+        );
+    final prev = turn('lesson-prev', '이전', _index - 1), next = turn('lesson-next', '다음', _index + 1);
+    final many = widget.concepts.length > 1;
+    final solveButton = ps.isEmpty
+        ? null
+        : FilledButton(
+            key: const Key('concept-solve'),
+            style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+            onPressed: solve,
+            child: Text('문제 풀기 · ${ps.length}문항', maxLines: 1, softWrap: false));
+    return InkPageFrame(
+      title: c.title.isEmpty ? '개념' : c.title,
+      actions: [
+        if (many) Text('${_index + 1} / ${widget.concepts.length}', style: AppText.note),
+        TextButton(
+          key: const Key('concept-read'),
+          style: TextButton.styleFrom(
+              minimumSize: const Size(56, 48), foregroundColor: read ? AppColors.ink : AppColors.inkMuted),
+          onPressed: () => app.setConceptRead(c.id, !read),
+          child: Text(read ? '읽음' : '안 읽음', semanticsLabel: read ? '읽음 표시 빼기' : '읽음으로 표시'),
+        ),
+      ],
+      ink: lesson ? null : ink,
+      onSettingsChanged: () => app.updateInk((_) {}),
+      onResetView: () => _canvas.currentState?.resetView(),
+      page: lesson
           ? Lesson3DView(key: ValueKey('lesson-${c.id}'), html: c.lesson3d)
-          : Stack(children: [
-        Positioned.fill(
-          child: ink == null
-              ? const Center(child: CircularProgressIndicator())
-              : InkCanvas(
-                  key: _canvas,
-                  controller: ink,
-                  underlay: NotificationListener<SizeChangedLayoutNotification>(
-                    // 그림이 다 풀려 높이가 정해지면(또는 바뀌면) 종이도 그만큼 늘린다
-                    onNotification: (_) {
-                      WidgetsBinding.instance.addPostFrameCallback((_) => _fitPage());
-                      return false;
-                    },
-                    child: SizeChangedLayoutNotifier(
-                      child: ConceptSheet(key: _sheetKey, concept: c, color: color, serif: app.settings.examFont),
+          : ColoredBox(
+              color: AppColors.paperDeep,
+              child: ink == null
+                  ? const Center(child: CircularProgressIndicator())
+                  : Stack(children: [
+                      Positioned.fill(
+                        child: InkCanvas(
+                          key: _canvas,
+                          controller: ink,
+                          underlay: NotificationListener<SizeChangedLayoutNotification>(
+                            // 그림이 다 풀려 높이가 정해지면(또는 바뀌면) 종이도 그만큼 늘린다
+                            onNotification: (_) {
+                              WidgetsBinding.instance.addPostFrameCallback((_) => _fitPage());
+                              return false;
+                            },
+                            child: SizeChangedLayoutNotifier(
+                              child: ConceptSheet(key: _sheetKey, concept: c, serif: app.settings.examFont),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned(left: 0, right: 0, bottom: 16, child: Center(child: ShapeSnapHint(controller: ink))),
+                      Positioned(left: 16, right: 16, bottom: 52, child: Center(child: PlacingHint(controller: ink))),
+                    ]),
+            ),
+      bar: !many && ps.isEmpty
+          ? null
+          : Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              child: Row(mainAxisAlignment: many ? MainAxisAlignment.spaceBetween : MainAxisAlignment.center, children: [
+                if (many) prev,
+                if (solveButton != null)
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [AnswerTally(app, ps), solveButton]),
                     ),
                   ),
-                ),
-        ),
-        if (ink != null) ...[
-          Positioned(
-            left: 14,
-            right: 14,
-            top: 12,
-            child: InkToolbar(
-              controller: ink,
-              onSettingsChanged: () => app.updateInk((_) {}),
-              onResetView: () => _canvas.currentState?.resetView(),
+                if (many) next,
+              ]),
             ),
-          ),
-          Positioned(left: 0, right: 0, bottom: 84, child: Center(child: ShapeSnapHint(controller: ink))),
-          Positioned(left: 16, right: 16, bottom: 120, child: Center(child: PlacingHint(controller: ink))),
-        ],
-        Positioned(
-          left: 18,
-          right: 18,
-          bottom: 16 + MediaQuery.of(context).padding.bottom,
-          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            if (_index > 0) _navButton(Icons.chevron_left_rounded, '이전 개념', () => _open(_index - 1)),
-            const SizedBox(width: 10),
-            if (ps.isNotEmpty)
-              FilledButton.icon(
-                key: const Key('concept-solve'),
-                style: FilledButton.styleFrom(backgroundColor: color, minimumSize: const Size(0, 52)),
-                onPressed: () => SolveScreen.open(context, title: c.title.isEmpty ? '개념 문제' : '${c.title} · 문제', problems: ps),
-                icon: const Icon(Icons.edit_rounded),
-                label: Text('이 개념 문제 풀기 · ${ps.length}문항'),
-              ),
-            const SizedBox(width: 10),
-            if (_index < widget.concepts.length - 1) _navButton(Icons.chevron_right_rounded, '다음 개념', () => _open(_index + 1)),
-          ]),
-        ),
-      ]),
+      compact: [if (many) ...[prev, next], if (solveButton != null) ...[AnswerTally(app, ps), solveButton]],
     );
   }
-
-  Widget _navButton(IconData icon, String tip, VoidCallback onTap) => Material(
-        color: AppColors.surface,
-        elevation: 2,
-        shape: const CircleBorder(),
-        child: IconButton(tooltip: tip, onPressed: onTap, icon: Icon(icon, size: 28)),
-      );
 }
 
 /// 종이(너비 1000) 위에 놓이는 개념 한 장: 종류 · 제목 · 본문.
 /// PDF 쪽 이미지([Concept.images])가 있으면 제목·본문 대신 그 쪽들을 종이 너비에 꼭 맞게 위아래로 펼친다 (PDF 그대로).
 class ConceptSheet extends StatefulWidget {
-  const ConceptSheet({super.key, required this.concept, required this.color, this.serif = true});
+  const ConceptSheet({super.key, required this.concept, this.serif = true});
   final Concept concept;
-  final Color color;
   final bool serif;
 
   @override
@@ -329,7 +385,6 @@ class _ConceptSheetState extends State<ConceptSheet> {
   @override
   Widget build(BuildContext context) {
     final c = widget.concept;
-    final color = widget.color;
     if (c.images.isNotEmpty) {
       return SizedBox(
         width: 1000,
@@ -349,20 +404,17 @@ class _ConceptSheetState extends State<ConceptSheet> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(64, 72, 64, 40),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Pill(c.kind, color: color),
-            if (c.topic.isNotEmpty) ...[
-              const SizedBox(width: 10),
-              Text(c.topic, style: const TextStyle(fontSize: 22, color: AppColors.inkMuted, fontWeight: FontWeight.w600)),
-            ],
-          ]),
+          // 이 종이에 쓴 필기는 자리(좌표)로 저장된다. 머리 줄 높이를 바꾸면 예전 필기가 글에서 밀리니 그대로 둔다.
+          SizedBox(
+            height: c.topic.isEmpty ? 28.75 : 33,
+            child: Text(c.topic.isEmpty ? c.kind : '${c.kind} · ${c.topic}',
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.note.copyWith(fontSize: 21, height: 1.3)),
+          ),
           const SizedBox(height: 14),
           if (c.title.isNotEmpty)
             Text(c.title,
-                style: TextStyle(fontSize: 44, fontWeight: FontWeight.w800, height: 1.25, fontFamily: face, letterSpacing: -1)),
-          const SizedBox(height: 10),
-          Container(height: 3, width: 120, color: color),
-          const SizedBox(height: 30),
+                style: TextStyle(fontSize: 44, fontWeight: FontWeight.w600, height: 1.25, fontFamily: face, letterSpacing: -1)),
+          const SizedBox(height: 43),
           MathText(c.body, style: TextStyle(fontSize: 27, height: 1.85, fontFamily: face, color: AppColors.ink)),
           if (showsOrigin(context) && (c.source ?? '').isNotEmpty)
             Padding(

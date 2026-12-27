@@ -3,13 +3,14 @@ import 'package:flutter/material.dart';
 import '../app/app_state.dart';
 import '../app/theme.dart';
 import '../core/problem.dart';
+import '../widgets/analysis_panels.dart' show AnswerWord;
 import '../widgets/common.dart';
 import '../widgets/math_text.dart';
 import '../widgets/problem_card.dart' show showsOrigin;
-import '../widgets/workbook_card.dart' show stageColor, workbookLevelColor;
 import 'answer_key_screen.dart';
 import 'open_book.dart';
 import 'solve_screen.dart';
+import 'subject_book_screen.dart' show BookFrame;
 
 /// 교재 한 권: problems in order, progress, 이어 풀기 / 틀린 것만.
 /// 개념 교재(CORE TYPE 처럼 개념·실전개념이 문제와 함께 든 책)는 목차마다 개념 카드가 문제 위에 나온다.
@@ -58,208 +59,128 @@ class _WorkbookScreenState extends State<WorkbookScreen> {
     final showProblems = _show != 'concept';
     void read(Concept c) => openConcept(context, concepts: readOrder, c: c, workbookId: w.id, color: color);
 
-    return Scaffold(
-      appBar: AppBar(title: Text(w.series.isNotEmpty ? w.series : (course?.name ?? '교재'))),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(32, 8, 32, 40),
-        children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Wrap(spacing: 6, runSpacing: 6, children: [
-                  Pill(stageLabel(w.stage), color: stageColor(w.stage)),
-                  Pill(w.level, color: workbookLevelColor(w.level)),
-                  if (w.scope.isNotEmpty) Pill(w.scope, color: AppColors.inkSoft),
-                  if (w.publisher.isNotEmpty) Pill(w.publisher, color: AppColors.inkSoft),
-                  if (concepts.isNotEmpty) Pill('개념 ${concepts.length}편', color: AppColors.inkSoft),
-                ]),
-                const SizedBox(height: 12),
-                Text(w.title, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -1.0, height: 1.2)),
-                if (w.desc.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text(w.desc, style: const TextStyle(fontSize: 15.5, color: AppColors.inkSoft, fontWeight: FontWeight.w500)),
-                ],
-              ]),
-            ),
-            if (MediaQuery.sizeOf(context).width >= 600) ...[
-              const SizedBox(width: 24),
-              _BookProgress(done: done, total: total),
-            ],
-          ]),
-          if (MediaQuery.sizeOf(context).width < 600) ...[
-            const SizedBox(height: 16),
-            Align(alignment: Alignment.centerLeft, child: _BookProgress(done: done, total: total)),
-          ],
-          const SizedBox(height: 22),
-          Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            if (concepts.isNotEmpty)
-              FilledButton.tonalIcon(
-                key: const Key('wb-concepts'),
-                onPressed: () {
-                  final next = readOrder.indexWhere((c) => !app.isConceptRead(c.id));
-                  read(readOrder[next < 0 ? 0 : next]);
-                },
-                style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
-                icon: const Icon(Icons.auto_stories_rounded),
-                label: Text(readOrder.every((c) => app.isConceptRead(c.id)) ? '개념 다시 보기' : '개념 읽기'),
-              ),
-            FilledButton.icon(
-              key: const Key('wb-continue'),
-              style: FilledButton.styleFrom(backgroundColor: AppColors.accent, minimumSize: const Size(0, 52)),
-              onPressed: ps.isEmpty
-                  ? null
-                  : () => solve(() => SolveScreen.open(context,
-                      title: w.title, problems: firstOpen <= 0 ? ps : [...ps.sublist(firstOpen), ...ps.sublist(0, firstOpen)])),
-              icon: const Icon(Icons.play_arrow_rounded),
-              label: Text(!onShelf
-                  ? '내 교재에 담고 풀기'
-                  : done == 0
-                      ? '처음부터 풀기'
-                      : (unsolved.isEmpty ? '다시 풀기' : '이어 풀기 (${unsolved.length}문항 남음)')),
-            ),
-            if (kEndlessEnabled && onShelf)
-              OutlinedButton.icon(
-                onPressed: () => SolveScreen.endless(context, workbookId: w.id, title: w.title),
-                icon: const Icon(Icons.all_inclusive_rounded),
-                label: const Text('무한 풀기'),
-              ),
-            if (wrong.isNotEmpty)
-              OutlinedButton.icon(
-                onPressed: () => SolveScreen.open(context,
-                    title: '${w.title} · 오답 변형', problems: [for (final p in wrong) app.makeVariant(p)], mode: 'variant'),
-                icon: const Icon(Icons.auto_awesome_rounded),
-                label: Text('틀린 ${wrong.length}문항 변형으로'),
-              ),
-            OutlinedButton.icon(
-              onPressed: ps.isEmpty
-                  ? null
-                  : () => solve(() => SolveScreen.open(context,
-                      title: '${w.title} · 시험', problems: ps, mode: 'exam', timeLimitMs: ps.length * 3 * 60000)),
-              icon: const Icon(Icons.timer_outlined),
-              label: const Text('시험처럼 풀기'),
-            ),
-            OutlinedButton.icon(
-              key: const Key('wb-answers'),
-              onPressed: () => AnswerKeyScreen.open(context, w.id),
-              icon: const Icon(Icons.fact_check_outlined),
-              label: const Text('답안표'),
-            ),
-            TextButton.icon(
-              key: const Key('wb-toggle'),
-              onPressed: () {
-                if (onShelf) {
-                  app.removeWorkbook(w.id);
-                } else {
-                  app.addWorkbook(w.id);
-                }
-                ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(onShelf ? '내 교재에서 뺐어요 · 푼 기록은 그대로 남아요' : '내 교재에 담았어요')));
-              },
-              icon: Icon(onShelf ? Icons.bookmark_remove_rounded : Icons.bookmark_add_rounded),
-              label: Text(onShelf ? '내 교재에서 빼기' : '내 교재에 담기'),
-            ),
-          ]),
-          const SizedBox(height: 28),
-          if (concepts.isNotEmpty) ...[
-            SegmentedButton<String>(
-              key: const Key('wb-show'),
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: 'all', label: Text('전체')),
-                ButtonSegment(value: 'concept', label: Text('개념만')),
-                ButtonSegment(value: 'problem', label: Text('문제만')),
-              ],
-              selected: {_show},
-              onSelectionChanged: (v) => setState(() => _show = v.first),
-            ),
-            const SizedBox(height: 18),
-          ],
-          // 단원이 여럿인 교재(FLOW·BRIDGE TYPE 처럼)는 단원별로 묶어서 — 번호는 교재 전체 번호 그대로
-          for (final g in groups)
-            if ((showConcepts && g.concepts.isNotEmpty) || (showProblems && g.idx.isNotEmpty)) ...[
-              if (g.name.isNotEmpty)
-                _SectionHeader(
-                  name: g.name,
-                  color: color,
-                  count: g.idx.length,
-                  concepts: g.concepts.length,
-                  onSolve: g.idx.isEmpty
-                      ? null
-                      : () => solve(() => SolveScreen.open(context,
-                          title: '${w.title} · ${g.name}', problems: [for (final i in g.idx) ps[i]])),
-                ),
-              if (showConcepts && g.concepts.isNotEmpty)
-                Card(
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(children: [
-                    for (var k = 0; k < g.concepts.length; k++) ...[
-                      if (k > 0) const Divider(height: 1),
-                      _ConceptRow(concept: g.concepts[k], color: color, onTap: () => read(g.concepts[k])),
-                    ],
-                  ]),
-                ),
-              if (showConcepts && g.concepts.isNotEmpty && showProblems && g.idx.isNotEmpty) const SizedBox(height: 8),
-              if (showProblems && g.idx.isNotEmpty)
-                Card(
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(children: [
-                    for (var k = 0; k < g.idx.length; k++) ...[
-                      if (k > 0) const Divider(height: 1),
-                      _Row(n: g.idx[k] + 1, problem: ps[g.idx[k]], color: color, withUnit: usesTableOfContents(ps), onTap: () {
-                        final i = g.idx[k];
-                        solve(() => SolveScreen.open(context, title: w.title, problems: [...ps.sublist(i), ...ps.sublist(0, i)]));
-                      }),
-                    ],
-                  ]),
-                ),
-              const SizedBox(height: 20),
-            ],
-        ],
+    return BookFrame(
+      barTitle: w.series.isNotEmpty ? w.series : course?.name,
+      title: w.title,
+      note: [
+        [
+          stageLabel(w.stage),
+          for (final t in [w.level, w.scope, w.publisher])
+            if (t.isNotEmpty) t,
+          if (concepts.isNotEmpty) '개념 ${concepts.length}편',
+        ].join(' · '),
+        if (w.desc.isNotEmpty) w.desc,
+      ].join('\n'),
+      now: total == 0
+          ? null
+          : done == 0
+              ? '$total문항'
+              : (unsolved.isEmpty ? '$total문항을 모두 풀었어요' : '$total문항 가운데 $done문항 풀이, ${firstOpen + 1}번부터'),
+      button: FilledButton(
+        key: const Key('wb-continue'),
+        onPressed: ps.isEmpty
+            ? null
+            : () => solve(() => SolveScreen.open(context,
+                title: w.title, problems: firstOpen <= 0 ? ps : [...ps.sublist(firstOpen), ...ps.sublist(0, firstOpen)])),
+        child: Text(!onShelf
+            ? '내 교재에 담고 풀기'
+            : done == 0
+                ? '처음부터 풀기'
+                : (unsolved.isEmpty ? '다시 풀기' : '이어서 풀기')),
       ),
-    );
-  }
-}
-
-/// 교재 진도 — 큰 고정폭 숫자, 그 아래 형광펜으로 칠한 막대 (이 화면에서 단 하나 눈에 띄는 것).
-class _BookProgress extends StatelessWidget {
-  const _BookProgress({required this.done, required this.total});
-  final int done, total;
-
-  @override
-  Widget build(BuildContext context) {
-    final v = total == 0 ? 0.0 : (done / total).clamp(0.0, 1.0);
-    return SizedBox(
-      width: 168,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
-        Text.rich(
-          TextSpan(children: [
-            TextSpan(
-                text: '$done',
-                style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w800, letterSpacing: -1.2, color: AppColors.ink)),
-            TextSpan(
-                text: ' / $total',
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.inkMuted)),
-          ]),
-          style: const TextStyle(fontFeatures: AppColors.tabular, height: 1.1),
-        ),
-        const SizedBox(height: 2),
-        Text(total > 0 && done >= total ? '모두 풀었어요' : '문항 풀이',
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkMuted)),
-        const SizedBox(height: 8),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(3),
-          child: Container(
-            height: 10,
-            color: AppColors.paperDeep,
-            alignment: Alignment.centerLeft,
-            child: FractionallySizedBox(
-              widthFactor: v,
-              heightFactor: 1,
-              child: const ColoredBox(color: AppColors.highlight),
-            ),
+      links: [
+        if (concepts.isNotEmpty)
+          TextButton(
+            key: const Key('wb-concepts'),
+            style: BookFrame.link,
+            onPressed: () {
+              final next = readOrder.indexWhere((c) => !app.isConceptRead(c.id));
+              read(readOrder[next < 0 ? 0 : next]);
+            },
+            child: Text(readOrder.every((c) => app.isConceptRead(c.id)) ? '개념 다시 보기' : '개념 읽기'),
           ),
+        if (kEndlessEnabled && onShelf)
+          TextButton(
+            style: BookFrame.link,
+            onPressed: () => SolveScreen.endless(context, workbookId: w.id, title: w.title),
+            child: const Text('무한 풀기'),
+          ),
+        if (wrong.isNotEmpty)
+          TextButton(
+            style: BookFrame.link,
+            onPressed: () => SolveScreen.open(context,
+                title: '${w.title} · 오답 변형', problems: [for (final p in wrong) app.makeVariant(p)], mode: 'variant'),
+            child: Text('틀린 ${wrong.length}문항 변형으로'),
+          ),
+        TextButton(
+          style: BookFrame.link,
+          onPressed: ps.isEmpty
+              ? null
+              : () => solve(() => SolveScreen.open(context,
+                  title: '${w.title} · 시험', problems: ps, mode: 'exam', timeLimitMs: ps.length * 3 * 60000)),
+          child: const Text('시험처럼 풀기'),
         ),
-      ]),
+        TextButton(
+          key: const Key('wb-answers'),
+          style: BookFrame.link,
+          onPressed: () => AnswerKeyScreen.open(context, w.id),
+          child: const Text('답안표'),
+        ),
+        TextButton(
+          key: const Key('wb-toggle'),
+          style: BookFrame.link,
+          onPressed: () {
+            if (onShelf) {
+              app.removeWorkbook(w.id);
+            } else {
+              app.addWorkbook(w.id);
+            }
+            ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(onShelf ? '내 교재에서 뺐어요 · 푼 기록은 그대로 남아요' : '내 교재에 담았어요')));
+          },
+          child: Text(onShelf ? '내 교재에서 빼기' : '내 교재에 담기'),
+        ),
+      ],
+      tabs: concepts.isEmpty
+          ? null
+          : TextTabs<String>(
+              key: const Key('wb-show'),
+              items: const [('all', '전체'), ('concept', '개념만'), ('problem', '문제만')],
+              selected: _show,
+              onChanged: (v) => setState(() => _show = v),
+            ),
+      contents: [
+        // 단원이 여럿인 교재(FLOW·BRIDGE TYPE 처럼)는 단원별로 묶어서 — 번호는 교재 전체 번호 그대로
+        for (final g in groups)
+          if ((showConcepts && g.concepts.isNotEmpty) || (showProblems && g.idx.isNotEmpty)) ...[
+            if (g.name.isNotEmpty)
+              SectionHeader(
+                g.name,
+                subtitle: [
+                  if (g.concepts.isNotEmpty) '개념 ${g.concepts.length}',
+                  if (g.idx.isNotEmpty || g.concepts.isEmpty) '${g.idx.length}문항',
+                ].join(' · '),
+                trailing: g.idx.isEmpty
+                    ? null
+                    : SectionAction('풀기',
+                        key: Key('wb-unit-${g.name}'),
+                        onTap: () => solve(() => SolveScreen.open(context,
+                            title: '${w.title} · ${g.name}', problems: [for (final i in g.idx) ps[i]]))),
+              ),
+            if (showConcepts)
+              for (final c in g.concepts) _ConceptRow(concept: c, onTap: () => read(c)),
+            if (showProblems)
+              for (final i in g.idx)
+                _ProblemRow(
+                  n: i + 1,
+                  problem: ps[i],
+                  withUnit: usesTableOfContents(ps),
+                  onTap: () => solve(() =>
+                      SolveScreen.open(context, title: w.title, problems: [...ps.sublist(i), ...ps.sublist(0, i)])),
+                ),
+            const SizedBox(height: 28),
+          ],
+      ],
     );
   }
 }
@@ -339,131 +260,75 @@ List<(String, List<int>)> byTableOfContents(List<Problem> ps) {
   return [for (final k in order) (k, by[k]!)];
 }
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader(
-      {required this.name, required this.color, required this.count, this.concepts = 0, required this.onSolve});
-  final String name;
-  final Color color;
-  final int count;
-  final int concepts;
-  final VoidCallback? onSolve;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10, top: 6),
-      child: Row(children: [
-        Container(width: 4, height: 18, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2))),
-        const SizedBox(width: 10),
-        Flexible(
-          child: Text(name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
-        ),
-        const SizedBox(width: 10),
-        Text([if (concepts > 0) '개념 $concepts', if (count > 0 || concepts == 0) '$count문항'].join(', '),
-            style: const TextStyle(
-                color: AppColors.inkMuted, fontWeight: FontWeight.w600, fontSize: 13, fontFeatures: AppColors.tabular)),
-        const Spacer(),
-        if (onSolve != null)
-          TextButton.icon(
-            key: Key('wb-unit-$name'),
-            onPressed: onSolve,
-            icon: const Icon(Icons.play_arrow_rounded, size: 18),
-            label: const Text('이 목차 풀기'),
-          ),
-      ]),
-    );
-  }
-}
-
-class _Row extends StatelessWidget {
-  const _Row({required this.n, required this.problem, required this.color, required this.onTap, this.withUnit = false});
+/// 문항 한 줄: 번호, 유형과 문제 앞머리 … 맞음·틀림, 난이도.
+class _ProblemRow extends StatelessWidget {
+  const _ProblemRow({required this.n, required this.problem, required this.onTap, this.withUnit = false});
   final int n;
   final Problem problem;
-  final Color color;
   final bool withUnit;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.of(context);
-    final st = app.stateOf(problem.id);
+    final p = problem;
+    final st = AppScope.of(context).stateOf(p.id);
+    final right = st.attempts == 0 ? null : st.lastCorrect;
+    final stem = MathText.plain(p.stem).replaceAll('\n', ' ').trim();
     return InkWell(
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-        child: Row(children: [
-          SizedBox(
-            width: 36,
-            child: Text('$n',
-                style: const TextStyle(
-                    fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.inkMuted, fontFeatures: AppColors.tabular)),
-          ),
-          ResultMark(correct: st.attempts == 0 ? null : st.lastCorrect, size: 26),
-          const SizedBox(width: 14),
-          SizedBox(
-            width: 230,
-            child: Text(tocRowLabel(problem, withUnit: withUnit),
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
-          ),
-          Expanded(
-            child: Text(MathText.plain(problem.stem).replaceAll('\n', ' '),
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.inkSoft)),
-          ),
-          const SizedBox(width: 12),
-          if (showsOrigin(context) && problem.source != null) ...[
-            Pill('기출', color: AppColors.accent, dense: true),
-            const SizedBox(width: 8),
-          ],
-          if (problem.passageId != null) ...[
-            const Pill('지문', color: AppColors.inkSoft, dense: true),
-            const SizedBox(width: 8),
-          ],
-          DifficultyDots(problem.difficulty, color: color, size: 6),
-        ]),
-      ),
+      borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+      child: Column(children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 68),
+          child: Row(children: [
+            SizedBox(width: 34, child: Text('$n', style: AppText.note)),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text(tocRowLabel(p, withUnit: withUnit), maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.row),
+                if (stem.isNotEmpty) Text(stem, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.note),
+              ]),
+            ),
+            const SizedBox(width: 16),
+            Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
+              if (right != null)
+                AnswerWord(right, style: AppText.note),
+              Text(
+                  [
+                    if (showsOrigin(context) && p.source != null) '기출',
+                    if (p.passageId != null) '지문',
+                    '난이도 ${p.difficulty}',
+                  ].join(' · '),
+                  style: AppText.note),
+            ]),
+          ]),
+        ),
+        const Divider(),
+      ]),
     );
   }
 }
 
+/// 개념 한 줄: 이름과 유형 … 읽음, 종류.
 class _ConceptRow extends StatelessWidget {
-  const _ConceptRow({required this.concept, required this.color, required this.onTap});
+  const _ConceptRow({required this.concept, required this.onTap});
   final Concept concept;
-  final Color color;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.of(context);
-    final read = app.isConceptRead(concept.id);
-    return InkWell(
-      key: Key('concept-${concept.id}'),
+    final c = concept;
+    final read = AppScope.of(context).isConceptRead(c.id);
+    return LedgerRow(
+      c.title.isEmpty ? '개념' : c.title,
+      key: Key('concept-${c.id}'),
+      note: c.topic.isEmpty ? null : c.topic,
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (read) const Text('읽음', style: AppText.note),
+        if (c.lesson3d.isNotEmpty)
+          const Padding(padding: EdgeInsets.only(left: 12), child: Text('3D', style: AppText.note)),
+        Padding(padding: const EdgeInsets.only(left: 12), child: Text(c.kind, style: AppText.note)),
+      ]),
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
-        child: Row(children: [
-          SizedBox(width: 36, child: Icon(Icons.auto_stories_rounded, size: 22, color: color)),
-          Icon(read ? Icons.check_circle_rounded : Icons.circle_outlined,
-              size: 24, color: read ? AppColors.correct : AppColors.lineStrong),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Text(concept.title.isEmpty ? '개념' : concept.title,
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
-          ),
-          if (concept.topic.isNotEmpty) ...[
-            Text(concept.topic,
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.inkMuted)),
-            const SizedBox(width: 12),
-          ],
-          if (concept.lesson3d.isNotEmpty) ...[
-            Pill('3D', color: AppColors.accent, icon: Icons.view_in_ar_rounded, dense: true),
-            const SizedBox(width: 8),
-          ],
-          Pill(concept.kind, color: color, dense: true),
-        ]),
-      ),
     );
   }
 }

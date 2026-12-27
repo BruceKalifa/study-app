@@ -4,12 +4,15 @@ import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
 import '../app/billing.dart';
+import '../app/layout.dart';
 import '../app/purchases.dart';
 import '../app/theme.dart';
 import '../services/account_api.dart' show ApiError;
 import '../services/billing_api.dart';
 import '../widgets/billing_parts.dart';
+import '../widgets/common.dart';
 import '../widgets/phone_verify.dart';
+import '../widgets/track_picker.dart' show PickMark;
 
 /// 요금제 이름. 가격은 코드에 없다 — 스토어가 준 글자만 보여 준다.
 String planName(String id) => switch (id) {
@@ -109,7 +112,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   }
 
   Widget _coupon(CouponInfo c) {
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    final body = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text('첫 ${fmtMonths(c.months)} 무료 쿠폰이 있어요', key: const Key('coupon-title'), style: kQuietTitle),
       const SizedBox(height: 10),
       Text('전 과목 교재를 모두 쓸 수 있어요. 누른 날부터 ${fmtMonths(c.months)}이고, 누르기 전에는 기간이 줄지 않아요.', style: kQuietBody),
@@ -128,15 +131,16 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
               if (now != null) _useCoupon(now);
             })
       else
-        FilledButton(
+        ActionSlot(FilledButton(
           key: const Key('coupon-use'),
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56), backgroundColor: AppColors.accent),
           onPressed: _saving ? null : () => _useCoupon(c),
           child: const Text('쿠폰 쓰기'),
-        ),
+        )),
       const SizedBox(height: 12),
       const Text('끝나도 저절로 결제되지 않아요.', style: kQuietNote),
     ]);
+    // 번호를 넣는 동안에는 입력 칸이 또렷하게 면을 걷는다
+    return _phone ? body : FocusPanel(child: body);
   }
 
   // ------------------------------------------------------------ 구독 바꾸기·사기
@@ -213,10 +217,43 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         final sub = e?.subscription;
         final live = sub != null && sub.live;
         final coupon = _b.usableCoupon;
-        return QuietPage(title: '구독', children: [
-          if (coupon != null) ...[
-            _coupon(coupon),
-          ] else if (e == null)
+        final note = [
+          if (_p.note != null) ...[
+            const SizedBox(height: 16),
+            Text(_p.note!,
+                key: const Key('sub-note'), style: kQuietBody.copyWith(color: _p.noteBad ? AppColors.wrong : AppColors.ink)),
+          ],
+          if (e != null && (!free || live)) ...[
+            const SizedBox(height: 16),
+            Wrap(spacing: 24, children: [
+              TextButton(
+                  key: const Key('sub-restore'),
+                  style: kFlushButton,
+                  onPressed: _p.busy ? null : _p.restore,
+                  child: const Text('구매 복원')),
+              TextButton(key: const Key('sub-manage'), style: kFlushButton, onPressed: _manage, child: const Text('구독 관리·해지')),
+            ]),
+          ],
+        ];
+        final plan = free ? null : _plan();
+        // 쿠폰이 있으면 할 일은 쿠폰이다: 요금제는 그 아래에 한 단으로 둔다
+        final split = plan != null && coupon == null;
+        final short = AppLayout.of(context).short;
+        final buy = [
+          if (plan != null && split) ...[
+            if (!short) const SizedBox(height: 24),
+            FocusPanel(
+                padding: short ? const EdgeInsets.all(18) : null,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _buyPart(e!, plan, quiet: false))),
+          ] else if (plan != null) ...[
+            const SizedBox(height: 20),
+            ..._buyPart(e!, plan, quiet: true),
+          ],
+        ];
+        return QuietPage(title: '구독', wideAside: true, aside: split ? [...buy, ...note] : const [], children: [
+          if (coupon != null)
+            _coupon(coupon)
+          else if (e == null)
             const Text('지금은 모든 교재를 쓸 수 있어요', style: kQuietTitle)
           else if (free)
             _free(e)
@@ -224,30 +261,15 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             _status(e),
           if (_couponError != null) ...[
             const SizedBox(height: 14),
-            Text(_couponError!,
-                key: const Key('coupon-error'),
-                style: kQuietBody.copyWith(color: AppColors.wrong, fontWeight: FontWeight.w700)),
+            Text(_couponError!, key: const Key('coupon-error'), style: kQuietBody.copyWith(color: AppColors.wrong)),
           ],
           if (live && free) ...[const SizedBox(height: 32), _subscription(e!, sub)],
           if (!free) ...[
-            SizedBox(height: coupon != null ? 44 : 32),
-            if (coupon != null) ...[const Text('구독', style: kQuietHead), const SizedBox(height: 12)],
-            ..._plans(e, quiet: coupon != null),
+            SizedBox(height: coupon != null ? 44 : 24),
+            SectionHeader(coupon != null ? '구독' : '요금제'),
+            for (final p in _planList()) _planRow(e, p),
           ],
-          if (_p.note != null) ...[
-            const SizedBox(height: 16),
-            Text(_p.note!,
-                key: const Key('sub-note'),
-                style: kQuietBody.copyWith(color: _p.noteBad ? AppColors.wrong : AppColors.ink, fontWeight: FontWeight.w700)),
-          ],
-          if (e != null && (!free || live)) ...[
-            const SizedBox(height: 20),
-            Wrap(spacing: 4, children: [
-              TextButton(
-                  key: const Key('sub-restore'), onPressed: _p.busy ? null : _p.restore, child: const Text('구매 복원')),
-              TextButton(key: const Key('sub-manage'), onPressed: _manage, child: const Text('구독 관리·해지')),
-            ]),
-          ],
+          if (!split) ...[...buy, ...note],
         ]);
       },
     );
@@ -256,7 +278,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   Widget _free(Entitlement e) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('지금은 모두 무료예요', style: kQuietTitle),
         const SizedBox(height: 10),
-        const Text('모든 과목의 교재를 결제 없이 쓸 수 있어요.', style: kQuietBody),
+        Text('모든 과목의 교재를 결제 없이 쓸 수 있어요.', style: kQuietBody),
         if (e.freeUntil != null) ...[
           const SizedBox(height: 14),
           MarkedText('${fmtLastDay(e.freeUntil!)}까지', key: const Key('free-until')),
@@ -319,7 +341,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       ]);
     }
     if (_b.lockReason == LockReason.needsOnline && _b.hasLocks) {
-      lines.addAll([const SizedBox(height: 10), const Text('인터넷에 한 번 연결하면 이용권을 확인하고 교재를 열어요.', style: kQuietBody)]);
+      lines.addAll([const SizedBox(height: 10), Text('인터넷에 한 번 연결하면 이용권을 확인하고 교재를 열어요.', style: kQuietBody)]);
     }
     if (e.creditMonths > 0) {
       lines.addAll([
@@ -365,20 +387,29 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
   // ------------------------------------------------------------ 요금제
 
-  List<Widget> _plans(Entitlement e, {required bool quiet}) {
+  List<PlanInfo> _planList() {
     final server = _p.plans?.plans ?? const <PlanInfo>[];
-    final list = [
+    return [
       for (final k in _known) server.where((p) => p.id == k.id).firstOrNull ?? k,
       for (final p in server)
         if (!_known.any((k) => k.id == p.id)) p,
     ];
-    final plan = list.where((p) => p.id == _picked).firstOrNull ?? list.first;
+  }
+
+  /// 지금 고른 요금제.
+  PlanInfo _plan() {
+    final list = _planList();
+    return list.where((p) => p.id == _picked).firstOrNull ?? list.first;
+  }
+
+  /// 결제 단추와 그 조건. [quiet]: 쿠폰이 할 일이라 채운 단추로 두지 않는다.
+  List<Widget> _buyPart(Entitlement e, PlanInfo plan, {required bool quiet}) {
     final sub = e.subscription;
     final using = sub != null && sub.live && sub.plan == plan.id;
     final ready = _p.plans?.open == true && (_p.plans?.accountTag ?? '').isNotEmpty && _p.products[plan.id] != null;
     final onBuy = ready && !using && !_p.busy ? () => _buy(plan) : null;
     final label = _p.busy
-        ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: AppColors.inkMuted))
+        ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.inkMuted))
         : Text(using
             ? '이용 중'
             : !ready
@@ -389,28 +420,15 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                         ? '${planName(plan.id)}으로 바꾸기'
                         : '구독하기');
     return [
-      for (final p in list) ...[const Divider(height: 1), _planRow(e, p)],
-      const Divider(height: 1),
-      const SizedBox(height: 22),
       if (!using && _b.account != null) ...[
         // 다른 솔빗 계정에 결제하는 실수를 막는다
         Text('지금 로그인한 ${_b.account!.name}(${_b.account!.loginId}) 계정으로 이용해요',
-            key: const Key('sub-account'), style: kQuietBody.copyWith(fontWeight: FontWeight.w700)),
+            key: const Key('sub-account'), style: kQuietBody),
         const SizedBox(height: 12),
       ],
-      // 강조하는 단추는 한 화면에 하나 — 쿠폰이 있으면 쿠폰 쪽이다
-      if (quiet)
-        OutlinedButton(
-            key: const Key('sub-buy'),
-            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
-            onPressed: onBuy,
-            child: label)
-      else
-        FilledButton(
-            key: const Key('sub-buy'),
-            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56), backgroundColor: AppColors.accent),
-            onPressed: onBuy,
-            child: label),
+      ActionSlot(quiet
+          ? OutlinedButton(key: const Key('sub-buy'), onPressed: onBuy, child: label)
+          : FilledButton(key: const Key('sub-buy'), onPressed: onBuy, child: label)),
       const SizedBox(height: 12),
       Text(_small(plan, using ? sub : null), key: const Key('sub-small'), style: kQuietNote),
     ];
@@ -429,64 +447,46 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
   static String _every(PlanInfo p) => p.months <= 1 ? '매달' : '${p.months}개월마다';
 
+  /// 요금표 한 줄: 이름과 내용 … 스토어가 준 가격, 고른 것 표시.
   Widget _planRow(Entitlement e, PlanInfo p) {
     final on = _picked == p.id;
     final price = _p.products[p.id]?.price;
     final desc = !p.allSubjects
-        ? '과목 하나를 골라 그 과목 교재를 모두'
+        ? '고른 과목 하나의 교재 모두'
         : p.autoRenew
-            ? '모든 과목의 교재를 모두'
-            : '모든 과목을 ${p.months > 0 ? '${p.months}개월' : '한 학기'} 동안\n한 번 결제, 자동 갱신 없음';
+            ? '모든 과목의 교재'
+            : '모든 과목 ${p.months > 0 ? '${p.months}개월' : '한 학기'}, 자동 갱신 없음';
+    final choose = on && !p.allSubjects && !(e.subscription?.live == true && e.subscription?.plan == p.id);
     return Material(
       type: MaterialType.transparency,
-      child: Semantics(
-        selected: on,
-        button: true,
-        child: InkWell(
-          key: Key('plan-${p.id}'),
-          onTap: () => setState(() => _picked = p.id),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 2),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 1),
-                child: Icon(on ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
-                    size: 22, color: on ? AppColors.accent : AppColors.lineStrong),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(planName(p.id),
-                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, letterSpacing: -0.4)),
-                  const SizedBox(height: 3),
-                  Text(desc, style: kQuietNote.copyWith(fontSize: 13.5)),
-                  if (on && !p.allSubjects && !(e.subscription?.live == true && e.subscription?.plan == p.id))
-                    InkWell(
-                      key: const Key('plan-subject'),
-                      onTap: _pickSubject,
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 14, bottom: 6),
-                        child: Text(_subjectOk == null ? '과목 고르기' : '${e.subjectName(_subjectOk)}  ·  바꾸기',
-                            style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppColors.accent)),
-                      ),
-                    ),
-                ]),
-              ),
-              const SizedBox(width: 14),
-              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Text(price ?? '준비 중',
-                    key: Key('price-${p.id}'),
-                    style: TextStyle(
-                        fontSize: price == null ? 14 : 17,
-                        fontWeight: price == null ? FontWeight.w600 : FontWeight.w800,
-                        color: price == null ? AppColors.inkMuted : AppColors.ink,
-                        fontFeatures: AppColors.tabular)),
-                if (price != null) Text(p.autoRenew ? _every(p) : '한 번', style: kQuietNote),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Semantics(
+          selected: on,
+          button: true,
+          child: LedgerRow(
+            planName(p.id),
+            key: Key('plan-${p.id}'),
+            note: desc,
+            last: choose,
+            onTap: () => setState(() => _picked = p.id),
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
+                Text(price ?? '준비 중', key: Key('price-${p.id}'), style: price == null ? AppText.note : AppText.row),
+                if (price != null) Text(p.autoRenew ? _every(p) : '한 번', style: AppText.note),
               ]),
+              const SizedBox(width: 12),
+              PickMark(on),
             ]),
           ),
         ),
-      ),
+        if (choose)
+          LedgerRow(
+            _subjectOk == null ? '과목 고르기' : '${e.subjectName(_subjectOk)}  ·  바꾸기',
+            key: const Key('plan-subject'),
+            lead: '과목',
+            onTap: _pickSubject,
+          ),
+      ]),
     );
   }
 }

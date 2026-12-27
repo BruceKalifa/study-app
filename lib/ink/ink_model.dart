@@ -4,6 +4,27 @@ import 'dart:ui';
 /// Tools a stroke can be drawn with. Eraser/lasso never become strokes.
 enum InkTool { pen, highlighter, eraser, lasso }
 
+/// 펜 종류. 획마다 적어 두고, 없으면(예전 필기) [fountain] 으로 그린다.
+enum PenKind { fountain, ballpoint, pencil, brush, felt }
+
+String penName(PenKind k) => switch (k) {
+      PenKind.fountain => '만년필',
+      PenKind.ballpoint => '볼펜',
+      PenKind.pencil => '연필',
+      PenKind.brush => '붓펜',
+      PenKind.felt => '사인펜',
+    };
+
+PenKind penKindOf(Object? name) {
+  for (final k in PenKind.values) {
+    if (k.name == name) return k;
+  }
+  return PenKind.fountain;
+}
+
+/// 필압을 모르는 입력(손가락·마우스·필압 끔)에 넣는 값.
+const double kNoPressure = 0.55;
+
 /// Logical page width shared by every device (see docs/live-protocol.md).
 const double kPageWidth = 1000;
 
@@ -44,6 +65,9 @@ class InkStroke {
   final String id;
   final InkTool tool;
 
+  /// 펜 종류 (형광펜이면 뜻 없음).
+  final PenKind pen;
+
   /// ARGB colour.
   final int color;
 
@@ -61,6 +85,7 @@ class InkStroke {
     required this.width,
     required this.startedAt,
     required this.points,
+    this.pen = PenKind.fountain,
   });
 
   // ---- caches (not serialised) ----
@@ -90,6 +115,14 @@ class InkStroke {
     return _bounds = Rect.fromLTRB(minX - pad, minY - pad, maxX + pad, maxY + pad);
   }
 
+  /// 부분 지우개로 잘린 끝: 마지막 점을 한 번 더 적어 둔다 (거기서는 붓끝처럼 가늘게 하지 않는다).
+  /// 잘린 처음은 첫 점의 시각이 0 이 아닌 것으로 안다. 펜으로는 같은 점이 두 번 들어오지 않는다.
+  static bool isCutEnd(List<InkPoint> pts) {
+    if (pts.length < 2) return false;
+    final a = pts[pts.length - 2], b = pts.last;
+    return a.x == b.x && a.y == b.y && a.t == b.t;
+  }
+
   int get durationMs => points.isEmpty ? 0 : points.last.t;
 
   InkStroke copyWith({String? id, int? color, double? width, List<InkPoint>? points, int? startedAt}) =>
@@ -100,6 +133,7 @@ class InkStroke {
         width: width ?? this.width,
         startedAt: startedAt ?? this.startedAt,
         points: points ?? List<InkPoint>.of(this.points),
+        pen: pen,
       );
 
   InkStroke translated(double dx, double dy) =>
@@ -110,6 +144,7 @@ class InkStroke {
   Map<String, dynamic> toJson() => {
         'id': id,
         'tool': tool == InkTool.highlighter ? 'highlighter' : 'pen',
+        if (pen != PenKind.fountain) 'pen': pen.name,
         'color': colorHex,
         'alpha': (color >> 24) & 0xFF,
         'width': width,
@@ -121,6 +156,7 @@ class InkStroke {
   Map<String, dynamic> toLiveJson() => {
         'id': id,
         'tool': tool == InkTool.highlighter ? 'highlighter' : 'pen',
+        if (pen != PenKind.fountain) 'pen': pen.name,
         'color': colorHex,
         'width': width,
         'points': [for (final p in points) [InkPoint._r(p.x), InkPoint._r(p.y), InkPoint._r3(p.p)]],
@@ -137,6 +173,7 @@ class InkStroke {
       width: (j['width'] as num?)?.toDouble() ?? 3,
       startedAt: (j['startedAt'] as num?)?.toInt() ?? 0,
       points: [for (final p in (j['points'] as List? ?? const [])) InkPoint.fromJson(p)],
+      pen: penKindOf(j['pen']),
     );
   }
 }

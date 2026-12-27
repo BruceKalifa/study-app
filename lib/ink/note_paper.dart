@@ -252,6 +252,7 @@ int strokeSig(InkStroke s) {
   add(s.tool == InkTool.highlighter ? 1 : 0);
   add(s.color);
   add((s.width * 1000).round());
+  if (s.pen != PenKind.fountain) add(100 + s.pen.index); // 만년필은 예전 필기와 같은 지문
   for (final p in s.points) {
     add((p.x * 10).round());
     add((p.y * 10).round());

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../app/theme.dart';
+import '../services/pencil.dart';
 import 'ink_controller.dart';
 import 'ink_model.dart';
 import 'stroke_renderer.dart';
@@ -124,6 +125,11 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
   int _drawDownAt = 0;
   double _drawTravel = 0;
 
+  // 펜 버튼(지우개 끝)으로 지우다 뗀 때와 자리 — 직후의 튐을 가려낸다
+  int _eraserUpAt = 0;
+  Offset _eraserUpPos = Offset.zero;
+  bool _maybeBounce = false;
+
   // Palm-rejection state is shared by every canvas on screen (page + answer pad):
   // a palm resting on the answer pad must be rejected while the pen writes on the page.
   static int _lastStylusContact = 0;
@@ -158,6 +164,13 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
     super.initState();
     _ticker = createTicker(_onFling);
     c.addListener(_onController);
+    Pencil.taps.addListener(_onPencilTap);
+    // 연필 결이 준비되면 그 전에 그린 연필 획을 다시 그린다
+    if (!StrokeRenderer.grainReady) {
+      StrokeRenderer.loadGrain().then((_) {
+        if (mounted) c.committed.value++;
+      });
+    }
   }
 
   @override
@@ -176,8 +189,17 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
   @override
   void dispose() {
     c.removeListener(_onController);
+    Pencil.taps.removeListener(_onPencilTap);
     _ticker.dispose();
     super.dispose();
+  }
+
+  /// 애플펜슬 두 번 톡 치기: 지우개 ↔ 쓰던 도구. 가려진 화면의 캔버스는 그대로 둔다.
+  InkTool _beforeEraser = InkTool.pen;
+  void _onPencilTap() {
+    if (widget.readOnly || _drawPointer != null || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    if (c.tool != InkTool.eraser) _beforeEraser = c.tool;
+    c.tool = c.tool == InkTool.eraser ? _beforeEraser : InkTool.eraser;
   }
 
   void _onController() {
@@ -243,7 +265,7 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
   }
 
   double _pressure(PointerEvent e) {
-    if (!_isStylus(e.kind)) return 0.55;
+    if (!_isStylus(e.kind)) return kNoPressure;
     final lo = e.pressureMin, hi = e.pressureMax;
     if (hi > lo) return ((e.pressure - lo) / (hi - lo)).clamp(0.0, 1.0);
     return e.pressure.clamp(0.0, 1.0);
@@ -378,13 +400,19 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
   }
 
   void _startDraw(PointerEvent e, {required bool stylus}) {
+    c.viewScale = scale;
     _drawPointer = e.pointer;
     _drawIsStylus = stylus;
     _drawLast = e.localPosition;
     _drawStart = e.localPosition;
     _drawDownAt = _now;
     _drawTravel = 0;
-    _drawIsEraser = _wantsEraser(e);
+    // 버튼으로 지우다 뗀 직후 같은 자리에 다시 닿은 것: 바로 이어지면 튄 것이라 계속 지우개,
+    // 조금 뒤면 일단 쓰게 두고 짧은 점으로 끝나면 버린다 (_onUp).
+    final gap = _drawDownAt - _eraserUpAt;
+    final near = _isStylus(e.kind) && (e.localPosition - _eraserUpPos).distance < 24;
+    _maybeBounce = near && gap < 200;
+    _drawIsEraser = _wantsEraser(e) || (near && gap < 60);
     c.pointerDown(toPage(e.localPosition), _pressure(e), forceEraser: _drawIsEraser, timeMs: _ms(e));
   }
 
@@ -423,11 +451,12 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
       if (_isStylus(e.kind)) _markPen(e);
       _drawTravel = math.max(_drawTravel, (e.localPosition - _drawStart).distance);
       _drawLast = e.localPosition;
-      final wantEraser = _wantsEraser(e);
       final pos = toPage(e.localPosition);
-      if (wantEraser != _drawIsEraser) {
-        _drawIsEraser = wantEraser;
-        c.switchGestureTool(pos, _pressure(e), eraser: wantEraser);
+      // 한 번 지우개가 되면 펜을 뗄 때까지 지우개다. 손은 버튼을 먼저 놓고 펜을 떼므로,
+      // 그 사이의 움직임이 글씨로 남지 않게 한다.
+      if (!_drawIsEraser && _wantsEraser(e)) {
+        _drawIsEraser = true;
+        c.switchGestureTool(pos, _pressure(e), eraser: true);
       } else {
         c.pointerMove(pos, _pressure(e), timeMs: _ms(e));
       }
@@ -471,8 +500,14 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
     if (e.pointer == _drawPointer) {
       if (_isStylus(e.kind)) _markPen(e);
       _drawPointer = null;
+      if (_drawIsEraser) {
+        _eraserUpAt = _now;
+        _eraserUpPos = e.localPosition;
+      }
       if (cancelled) {
         c.pointerCancel();
+      } else if (!_drawIsEraser && _maybeBounce && _now - _drawDownAt < 100 && _drawTravel < 6) {
+        c.pointerCancel(); // 지우고 떼면서 튄 점
       } else if (!_drawIsEraser &&
           widget.onTapPage != null &&
           (c.tool == InkTool.pen || c.tool == InkTool.highlighter) &&
@@ -481,7 +516,7 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
           widget.onTapPage!(toPage(_drawStart), _drawIsStylus)) {
         c.pointerCancel(); // the tap selected something: no dot
       } else {
-        c.pointerUp();
+        c.pointerUp(pos: toPage(e.localPosition), timeMs: _ms(e));
       }
       return;
     }
@@ -610,6 +645,7 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
         _clamp();
       }
       final s = scale;
+      c.viewScale = s; // 확대·축소·화면 크기가 바뀌면 늘 여기를 지난다
       final m = Matrix4.identity()
         ..setEntry(0, 0, s)
         ..setEntry(1, 1, s)
@@ -658,7 +694,7 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
                           ),
                         ),
                         Positioned.fill(
-                          child: RepaintBoundary(child: CustomPaint(painter: ActiveInkPainter(c))),
+                          child: RepaintBoundary(child: CustomPaint(painter: ActiveInkPainter(c, s))),
                         ),
                       ],
                     ),
@@ -836,22 +872,26 @@ class CommittedInkPainter extends CustomPainter {
 }
 
 class ActiveInkPainter extends CustomPainter {
-  ActiveInkPainter(this.c) : super(repaint: Listenable.merge([c.activeTick, c.committed]));
+  ActiveInkPainter(this.c, [this.scale = 1]) : super(repaint: Listenable.merge([c.activeTick, c.committed]));
   final InkController c;
+
+  /// 종이 1 단위의 화면 크기 — 커서·올가미의 선 굵기와 점선 간격이 확대와 상관없이 같게.
+  final double scale;
 
   static final Paint _lasso = Paint()
     ..style = PaintingStyle.stroke
-    ..strokeWidth = 1.6
     ..color = const Color(0xFF2F6BFF);
   static final Paint _lassoFill = Paint()..color = const Color(0x142F6BFF);
   static final Paint _cursor = Paint()
     ..style = PaintingStyle.stroke
-    ..strokeWidth = 1.4
     ..color = const Color(0x99555555);
   static final Paint _cursorFill = Paint()..color = const Color(0x22FFFFFF);
 
   @override
   void paint(Canvas canvas, Size size) {
+    final px = 1 / (scale <= 0 ? 1.0 : scale);
+    _lasso.strokeWidth = 1.6 * px;
+    _cursor.strokeWidth = 1.4 * px;
     final a = c.active;
     if (a != null) StrokeRenderer.paint(canvas, a, live: true, predicted: c.predicted);
 
@@ -865,7 +905,7 @@ class ActiveInkPainter extends CustomPainter {
       }
       final b = c.selectionBounds;
       if (b != null) {
-        final r = RRect.fromRectAndRadius(b.inflate(10), const Radius.circular(10));
+        final r = RRect.fromRectAndRadius(b.inflate(10 * px), Radius.circular(10 * px));
         canvas.drawRRect(r, _lassoFill);
         _dashedRRect(canvas, r, _lasso);
       }
@@ -901,14 +941,15 @@ class ActiveInkPainter extends CustomPainter {
   void _dashedPath(Canvas canvas, Path path, Paint p) {
     for (final metric in path.computeMetrics()) {
       var d = 0.0;
+      final px = 1 / (scale <= 0 ? 1.0 : scale);
       while (d < metric.length) {
-        final seg = metric.extractPath(d, math.min(d + 8, metric.length));
+        final seg = metric.extractPath(d, math.min(d + 8 * px, metric.length));
         canvas.drawPath(seg, p);
-        d += 14;
+        d += 14 * px;
       }
     }
   }
 
   @override
-  bool shouldRepaint(covariant ActiveInkPainter old) => old.c != c;
+  bool shouldRepaint(covariant ActiveInkPainter old) => old.c != c || old.scale != scale;
 }

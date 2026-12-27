@@ -4,20 +4,22 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
+import '../app/layout.dart';
 import '../app/theme.dart';
 import '../core/problem.dart';
 import '../ink/ink_canvas.dart';
 import '../ink/ink_controller.dart';
 import '../ink/ink_model.dart';
-import '../ink/ink_toolbar.dart';
 import '../ink/shape_hint.dart';
 import '../pdf/pdf_view.dart';
 import '../services/note_sync.dart';
+import '../widgets/common.dart';
 import '../widgets/study_tracked.dart';
+import 'concept_screen.dart' show InkPageFrame;
 import 'solve_screen.dart';
 
 /// 개념책 — 원본 PDF 쪽을 책처럼 넘겨 읽고, 그 위에 필기·형광펜.
-/// 태블릿 가로는 두 쪽 펼침, 그 밖에는 한 쪽씩. 예제를 누르면 일반 풀이 화면으로 푼다.
+/// 태블릿 가로는 두 쪽 펼침, 그 밖에는(폰·폴드) 한 쪽씩. 예제를 누르면 일반 풀이 화면으로 푼다.
 /// 필기는 PDF 쪽마다 따로 저장해서, 펼침·한 쪽 보기를 오가도 같은 자리에 남는다.
 class ConceptBookScreen extends StatefulWidget {
   const ConceptBookScreen({super.key, required this.concepts, this.index = 0, this.workbookId, this.color});
@@ -73,6 +75,7 @@ class _ConceptBookScreenState extends State<ConceptBookScreen> with WidgetsBindi
   late AppState _app;
   late final List<BookPage> _pages = bookPages(widget.concepts);
   int _cursor = 0; // 보이는 첫 쪽
+  int _reading = 0; // 마지막으로 편 쪽 (두 쪽 펼침으로 갔다 와도 이 쪽으로 돌아온다)
   bool _spread = false; // 두 쪽 펼침
   InkController? _ink;
   List<BookPage> _shown = const [];
@@ -98,7 +101,7 @@ class _ConceptBookScreenState extends State<ConceptBookScreen> with WidgetsBindi
       WidgetsBinding.instance.addObserver(this);
       final start = widget.concepts.isEmpty ? null : widget.concepts[widget.index.clamp(0, widget.concepts.length - 1)];
       final i = start == null ? 0 : _pages.indexWhere((p) => p.concept.id == start.id);
-      _cursor = math.max(0, i);
+      _cursor = _reading = math.max(0, i);
     }
   }
 
@@ -201,6 +204,7 @@ class _ConceptBookScreenState extends State<ConceptBookScreen> with WidgetsBindi
   static InkStroke _map(InkStroke s, double k, Offset o) => InkStroke(
         id: s.id,
         tool: s.tool,
+        pen: s.pen,
         color: s.color,
         width: s.width * k,
         startedAt: s.startedAt,
@@ -236,7 +240,8 @@ class _ConceptBookScreenState extends State<ConceptBookScreen> with WidgetsBindi
   }
 
   void _go(int cursor) {
-    final n = _alignCursor(cursor.clamp(0, math.max(0, _pages.length - 1)));
+    _reading = cursor.clamp(0, math.max(0, _pages.length - 1));
+    final n = _alignCursor(_reading);
     if (n == _cursor && _ink != null) return;
     _flush();
     setState(() => _cursor = n);
@@ -254,7 +259,8 @@ class _ConceptBookScreenState extends State<ConceptBookScreen> with WidgetsBindi
       final o = _origin(slot);
       for (final e in p.examples) {
         final r = Rect.fromLTRB(o.dx + e.rect.x0 * k, o.dy + e.rect.y0 * k, o.dx + e.rect.x1 * k, o.dy + e.rect.y1 * k);
-        if (_chipRect(r).inflate(6).contains(pos)) {
+        final chip = _chipRect(r);
+        if (chip.inflate(math.max(6, (44 / _fit - chip.height) / 2)).contains(pos)) {
           _solve(e);
           return true;
         }
@@ -263,8 +269,14 @@ class _ConceptBookScreenState extends State<ConceptBookScreen> with WidgetsBindi
     return false;
   }
 
-  /// "풀어 보기" 단추 자리 — 예제 영역 오른쪽 위.
-  Rect _chipRect(Rect example) => Rect.fromLTWH(example.right - 96, example.top - 2, 96, 30);
+  /// 종이 1000 이 화면에서 차지하는 배율 (확대하지 않았을 때).
+  double _fit = 1;
+
+  /// "풀어 보기" 단추 자리 — 예제 영역 오른쪽 위. 폰에서는 종이가 작게 보이니 그만큼 크게 놓는다.
+  Rect _chipRect(Rect example) {
+    final w = (76 / _fit).clamp(96.0, 180.0), h = (28 / _fit).clamp(30.0, 66.0);
+    return Rect.fromLTWH(example.right - w, example.top - 2 - (h - 30), w, h);
+  }
 
   void _solve(PdfExample e) {
     final p = _app.bank.byId(e.problem);
@@ -293,94 +305,76 @@ class _ConceptBookScreenState extends State<ConceptBookScreen> with WidgetsBindi
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final size = MediaQuery.sizeOf(context);
-    final spread = size.width > size.height && size.width >= 900;
+    final l = AppLayout.of(context);
+    final spread = l.wide && !l.short && l.size.width > l.size.height;
     if (spread != _spread || (_ink == null && !_loading)) {
       final was = _ink != null;
       if (was) _flush();
       _spread = spread;
-      _cursor = _alignCursor(_cursor);
+      _cursor = _alignCursor(_reading);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _load();
       });
     }
-    final color = widget.color ?? AppColors.blue;
     final ink = _ink;
     final cur = _shown.isEmpty ? (_pages.isEmpty ? null : _pages[_cursor]) : _shown.first;
     final concept = cur?.concept;
     final last = _shown.isEmpty ? _cursor : _cursor + _shown.length - 1;
-    return Scaffold(
-      key: _scaffold,
-      backgroundColor: const Color(0xFFE3E7E2),
-      drawer: Drawer(width: 400, child: _toc(app, color)),
-      appBar: AppBar(
-        leading: const BackButton(),
-        titleSpacing: 0,
-        title: Row(children: [
-          IconButton(
-            key: const Key('book-toc'),
-            tooltip: '목차',
-            onPressed: () => _scaffold.currentState?.openDrawer(),
-            icon: const Icon(Icons.menu_rounded),
+    // 폰 세로: 아래 줄이 좁아 쪽 막대를 종이 바로 밑에 따로 둔다
+    final tight = !l.short && l.size.width < 664;
+    final paper = LayoutBuilder(builder: (context, box) {
+      _fit = box.maxWidth <= 0 ? 1 : box.maxWidth / 1000;
+      if (ink == null) return const Center(child: CircularProgressIndicator());
+      return Stack(children: [
+        Positioned.fill(
+          child: InkCanvas(
+            key: _canvas,
+            controller: ink,
+            paperColor: AppColors.paperDeep,
+            onTapPage: _onTap,
+            underlay: _spreadView(),
           ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: Text(concept?.title.isNotEmpty == true ? concept!.title : '개념',
-                maxLines: 1, overflow: TextOverflow.ellipsis),
-          ),
-        ]),
+        ),
+        Positioned(left: 0, right: 0, bottom: 16, child: Center(child: ShapeSnapHint(controller: ink))),
+      ]);
+    });
+    return InkPageFrame(
+      scaffoldKey: _scaffold,
+      drawer: Drawer(
+        width: math.min(400, l.size.width * .88),
+        backgroundColor: AppColors.surface,
+        child: _toc(app),
       ),
-      body: _pages.isEmpty
-          ? const Center(child: Text('원본 PDF 쪽이 없어요'))
-          : Column(children: [
-              Expanded(
-                child: Stack(children: [
-                  Positioned.fill(
-                    child: ink == null
-                        ? const Center(child: CircularProgressIndicator())
-                        : InkCanvas(
-                            key: _canvas,
-                            controller: ink,
-                            paperColor: const Color(0xFFE3E7E2),
-                            onTapPage: _onTap,
-                            underlay: _spreadView(color),
-                          ),
-                  ),
-                  if (ink != null) ...[
-                    Positioned(
-                      left: 14,
-                      right: 14,
-                      top: 10,
-                      child: InkToolbar(
-                        controller: ink,
-                        onSettingsChanged: () => app.updateInk((_) {}),
-                        onResetView: () => _canvas.currentState?.resetView(),
-                      ),
-                    ),
-                    Positioned(left: 0, right: 0, bottom: 20, child: Center(child: ShapeSnapHint(controller: ink))),
-                  ],
-                  Positioned(
-                    left: 8,
-                    top: 0,
-                    bottom: 0,
-                    child: Center(child: _turn(Icons.chevron_left_rounded, '이전 쪽', _cursor > 0 ? () => _step(-1) : null)),
-                  ),
-                  Positioned(
-                    right: 8,
-                    top: 0,
-                    bottom: 0,
-                    child: Center(
-                        child: _turn(Icons.chevron_right_rounded, '다음 쪽', last < _pages.length - 1 ? () => _step(1) : null)),
-                  ),
-                ]),
-              ),
-              _bottomBar(app, concept, color, last),
-            ]),
+      title: concept?.title.isNotEmpty == true ? concept!.title : '개념',
+      lead: TextButton(
+        key: const Key('book-toc'),
+        style: TextButton.styleFrom(minimumSize: const Size(56, 48)),
+        onPressed: () => _scaffold.currentState?.openDrawer(),
+        child: const Text('목차'),
+      ),
+      ink: _pages.isEmpty ? null : ink,
+      onSettingsChanged: () => app.updateInk((_) {}),
+      onResetView: () => _canvas.currentState?.resetView(),
+      page: _pages.isEmpty
+          ? const EmptyState(title: '원본 PDF 쪽이 없어요')
+          : tight
+              ? Column(children: [Expanded(child: paper), SizedBox(height: 44, child: _slider())])
+              : paper,
+      bar: _pages.isEmpty ? null : _bar(app, concept, last, slider: !tight),
+      compact: [
+        if (_pages.isNotEmpty) ...[
+          _prev(),
+          _pageLabel(),
+          _next(last),
+          if (l.size.width >= 760) SizedBox(width: 140, child: _slider()),
+          if (concept != null) ..._marks(app, concept),
+        ],
+      ],
     );
   }
 
   /// 종이(너비 1000) 위에 놓이는 쪽들 + 예제 "풀어 보기" 단추.
-  Widget _spreadView(Color color) {
+  Widget _spreadView() {
     final shown = _shown;
     if (shown.isEmpty) return const SizedBox(height: 400);
     return SizedBox(
@@ -402,7 +396,7 @@ class _ConceptBookScreenState extends State<ConceptBookScreen> with WidgetsBindi
                   for (final e in p.examples)
                     Positioned.fromRect(
                       rect: _chipRect(Rect.fromLTRB(e.rect.x0 * k, e.rect.y0 * k, e.rect.x1 * k, e.rect.y1 * k)),
-                      child: IgnorePointer(child: _SolveChip(color: color)),
+                      child: IgnorePointer(child: _SolveChip(_app.lastResult(e.problem))),
                     ),
                 ]);
               }),
@@ -413,73 +407,92 @@ class _ConceptBookScreenState extends State<ConceptBookScreen> with WidgetsBindi
     );
   }
 
-  Widget _turn(IconData icon, String tip, VoidCallback? onTap) => Material(
-        color: Colors.white.withValues(alpha: 0.75),
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: SizedBox(
-            width: 46,
-            height: 92,
-            child: Icon(icon, size: 30, color: onTap == null ? AppColors.lineStrong : AppColors.inkSoft, semanticLabel: tip),
-          ),
-        ),
+  // ── 쪽 넘기기 · 읽은 표시 ──
+  Widget _turn(IconData icon, String tip, VoidCallback? onTap) => IconButton(
+        tooltip: tip,
+        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+        onPressed: onTap,
+        icon: Icon(icon, color: onTap == null ? AppColors.lineStrong : AppColors.ink),
       );
 
-  Widget _bottomBar(AppState app, Concept? c, Color color, int last) {
-    final read = c != null && app.isConceptRead(c.id);
-    final review = c != null && app.isConceptReview(c.id);
-    final pageLabel = _shown.length > 1 ? '${_shown.first.page}–${_shown.last.page}쪽' : '${_shown.isEmpty ? '' : _shown.first.page}쪽';
-    return Container(
-      color: AppColors.surface,
-      padding: EdgeInsets.fromLTRB(20, 8, 20, 8 + MediaQuery.paddingOf(context).bottom),
+  Widget _prev() => _turn(Icons.chevron_left_rounded, '이전 쪽', _cursor > 0 ? () => _step(-1) : null);
+  Widget _next(int last) =>
+      _turn(Icons.chevron_right_rounded, '다음 쪽', last < _pages.length - 1 ? () => _step(1) : null);
+
+  Widget _pageLabel() => Row(mainAxisSize: MainAxisSize.min, children: [
+        Text(
+            _shown.length > 1
+                ? '${_shown.first.page}–${_shown.last.page}쪽'
+                : '${_shown.isEmpty ? '' : _shown.first.page}쪽',
+            style: AppText.row),
+        Text(' / ${_pages.length}', style: AppText.note),
+      ]);
+
+  Widget _slider() => Slider(
+        key: const Key('book-slider'),
+        value: _cursor.toDouble(),
+        min: 0,
+        max: math.max(1, _pages.length - 1).toDouble(),
+        onChanged: _pages.length < 2 ? null : (v) => setState(() => _cursor = _alignCursor(v.round())),
+        onChangeEnd: (v) => _go(v.round()),
+      );
+
+  List<Widget> _marks(AppState app, Concept c) {
+    final read = app.isConceptRead(c.id), review = app.isConceptReview(c.id);
+    const size = Size(0, 48), pad = EdgeInsets.symmetric(horizontal: 12);
+    void understood() {
+      app.setConceptReview(c.id, false);
+      app.setConceptRead(c.id, !read);
+    }
+
+    return [
+      TextButton(
+        key: const Key('book-review'),
+        style: TextButton.styleFrom(
+            minimumSize: size, padding: pad, foregroundColor: review ? AppColors.accent : AppColors.inkSoft),
+        onPressed: () => app.setConceptReview(c.id, !review),
+        child: Text(review ? '다시 볼 곳' : '다시 볼래'),
+      ),
+      read
+          ? OutlinedButton(
+              key: const Key('book-understood'),
+              style: OutlinedButton.styleFrom(minimumSize: size, padding: pad),
+              onPressed: understood,
+              child: const Text('이해함'),
+            )
+          : FilledButton(
+              key: const Key('book-understood'),
+              style: FilledButton.styleFrom(minimumSize: size, padding: pad),
+              onPressed: understood,
+              child: const Text('이해했어요'),
+            ),
+    ];
+  }
+
+  Widget _bar(AppState app, Concept? c, int last, {required bool slider}) {
+    final marks = c == null ? const <Widget>[] : _marks(app, c);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 2, 12, 2),
       child: Row(children: [
-        Text(pageLabel, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-        Text(' / ${_pages.length}', style: const TextStyle(color: AppColors.inkMuted, fontSize: 13.5)),
-        Expanded(
-          child: Slider(
-            key: const Key('book-slider'),
-            value: _cursor.toDouble(),
-            min: 0,
-            max: math.max(1, _pages.length - 1).toDouble(),
-            activeColor: AppColors.ink,
-            onChanged: _pages.length < 2 ? null : (v) => setState(() => _cursor = _alignCursor(v.round())),
-            onChangeEnd: (v) => _go(v.round()),
-          ),
-        ),
-        if (c != null) ...[
-          OutlinedButton.icon(
-            key: const Key('book-review'),
-            onPressed: () => app.setConceptReview(c.id, !review),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(0, 46),
-              backgroundColor: review ? AppColors.reviewSoft : null,
+        _prev(),
+        _pageLabel(),
+        _next(last),
+        if (slider) ...[
+          Expanded(child: _slider()),
+          ...marks,
+        ] else
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Row(mainAxisSize: MainAxisSize.min, children: marks),
             ),
-            icon: Icon(review ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-                color: review ? AppColors.review : AppColors.ink),
-            label: const Text('다시 볼래'),
           ),
-          const SizedBox(width: 8),
-          FilledButton.icon(
-            key: const Key('book-understood'),
-            onPressed: () {
-              app.setConceptReview(c.id, false);
-              app.setConceptRead(c.id, !read);
-            },
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 46),
-              backgroundColor: read ? AppColors.correct : AppColors.ink,
-            ),
-            icon: Icon(read ? Icons.check_circle_rounded : Icons.check_rounded),
-            label: Text(read ? '이해했어요 ✓' : '이해했어요'),
-          ),
-        ],
       ]),
     );
   }
 
-  Widget _toc(AppState app, Color color) {
+  Widget _toc(AppState app) {
     final concepts = widget.concepts.where((c) => c.pdf != null).toList();
     final done = concepts.where((c) => app.isConceptRead(c.id)).length;
     final review = concepts.where((c) => app.isConceptReview(c.id)).length;
@@ -491,120 +504,74 @@ class _ConceptBookScreenState extends State<ConceptBookScreen> with WidgetsBindi
     for (final c in concepts) {
       if (c.unit.isNotEmpty && c.unit != unit) {
         unit = c.unit;
-        items.add(Padding(
-          padding: const EdgeInsets.fromLTRB(22, 14, 16, 4),
-          child: Text(c.unit, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.inkSoft)),
-        ));
+        items.add(Padding(padding: const EdgeInsets.only(top: 18, bottom: 4), child: Text(c.unit, style: AppText.note)));
       }
       items.add(_tocTile(app, c, curId));
     }
     return SafeArea(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(22, 18, 18, 10),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('이해함 $done / ${concepts.length}${review > 0 ? ' · 다시 볼 곳 $review' : ''}',
-                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-            const SizedBox(height: 8),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: concepts.isEmpty ? 0 : done / concepts.length,
-                minHeight: 6,
-                backgroundColor: AppColors.paperDeep,
-                color: AppColors.correct,
-              ),
-            ),
-          ]),
-        ),
-        const Divider(height: 1),
-        Expanded(
-          child: ListView(padding: const EdgeInsets.symmetric(vertical: 8), children: [
-            ...items,
-          ]),
-        ),
-        const Divider(height: 1),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
-          child: Row(children: [
-            if (summary.isNotEmpty) ...[
-              Expanded(
-                child: FilledButton(
-                  style: FilledButton.styleFrom(minimumSize: const Size(0, 48), backgroundColor: AppColors.ink),
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                    final i = _pages.indexWhere((p) => p.concept.id == summary.last.id);
-                    if (i >= 0) _go(i);
-                  },
-                  child: const Text('시험 직전 요약'),
-                ),
-              ),
-              const SizedBox(width: 8),
-            ],
-            Expanded(
-              child: OutlinedButton(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(22, 12, 20, 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SectionHeader('목차', subtitle: '이해함 $done / ${concepts.length}${review > 0 ? ' · 다시 볼 곳 $review' : ''}'),
+          Expanded(child: ListView(padding: const EdgeInsets.only(bottom: 16), children: items)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            if (examples.isNotEmpty)
+              OutlinedButton(
                 key: const Key('book-all-examples'),
                 style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-                onPressed: examples.isEmpty
-                    ? null
-                    : () {
-                        Navigator.of(context).pop();
-                        _flush();
-                        SolveScreen.open(context, title: '예제 모아 풀기', problems: examples);
-                      },
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  _flush();
+                  SolveScreen.open(context, title: '예제 모아 풀기', problems: examples);
+                },
                 child: Text('예제만 모아 풀기 · ${examples.length}'),
               ),
-            ),
-          ]),
-        ),
-      ]),
-    );
-  }
-
-  Widget _tocTile(AppState app, Concept c, String? curId) {
-    return ListTile(
-                key: Key('toc-${c.id}'),
-                dense: true,
-                selected: c.id == curId,
-                selectedTileColor: AppColors.blueSoft,
-                tileColor: app.isConceptReview(c.id) ? AppColors.reviewSoft : null,
-                leading: SizedBox(
-                  width: 22,
-                  child: app.isConceptRead(c.id)
-                      ? const Icon(Icons.check_rounded, color: AppColors.correct, semanticLabel: '이해함')
-                      : app.isConceptReview(c.id)
-                          ? const Icon(Icons.bookmark_rounded, color: AppColors.review, semanticLabel: '다시 볼래')
-                          : null,
-                ),
-                title: Text(c.title, style: const TextStyle(fontSize: 14.5)),
-                trailing: Text('${c.pdf!.pages.first}쪽', style: const TextStyle(color: AppColors.inkMuted, fontSize: 12.5)),
-                onTap: () {
+            if (summary.isNotEmpty)
+              TextButton(
+                style: TextButton.styleFrom(minimumSize: const Size(44, 48)),
+                onPressed: () {
                   Navigator.of(context).pop();
-                  final i = _pages.indexWhere((p) => p.concept.id == c.id);
+                  final i = _pages.indexWhere((p) => p.concept.id == summary.last.id);
                   if (i >= 0) _go(i);
                 },
-              );
-  }
-}
-
-class _SolveChip extends StatelessWidget {
-  const _SolveChip({required this.color});
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: AppColors.ink,
-        borderRadius: BorderRadius.circular(999),
-        boxShadow: const [BoxShadow(color: Color(0x401C2126), blurRadius: 6, offset: Offset(0, 2))],
+                child: const Text('시험 직전 요약'),
+              ),
+          ]),
+        ]),
       ),
-      child: const Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.edit_rounded, size: 14, color: Colors.white),
-        SizedBox(width: 4),
-        Text('풀어 보기', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
-      ]),
     );
   }
+
+  Widget _tocTile(AppState app, Concept c, String? curId) => LedgerRow(
+        c.title,
+        key: Key('toc-${c.id}'),
+        accent: c.id == curId,
+        value: '${c.pdf!.pages.first}쪽',
+        note: app.isConceptRead(c.id) ? '이해함' : (app.isConceptReview(c.id) ? '다시 볼 곳' : null),
+        onTap: () {
+          Navigator.of(context).pop();
+          final i = _pages.indexWhere((p) => p.concept.id == c.id);
+          if (i >= 0) _go(i);
+        },
+      );
+}
+
+/// 예제 옆 "풀어 보기". 종이와 함께 커지고 작아진다. 푼 예제는 맞음·틀림 표시가 붙는다.
+class _SolveChip extends StatelessWidget {
+  const _SolveChip(this.correct);
+  final bool? correct;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(color: AppColors.accentSoft, borderRadius: BorderRadius.circular(AppTheme.radiusSmall)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: FittedBox(
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Text('풀어 보기', style: AppText.note.copyWith(color: AppColors.accent, fontWeight: FontWeight.w600)),
+            if (correct != null) ...[const SizedBox(width: 3), SolvedMark(correct: correct, size: 15)],
+          ])),
+        ),
+      );
 }

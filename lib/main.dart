@@ -3,22 +3,36 @@ import 'package:flutter/services.dart';
 
 import 'app/app_state.dart';
 import 'app/billing_guide.dart';
+import 'app/school_look.dart';
 import 'app/storage.dart';
 import 'app/theme.dart';
 import 'core/problem_bank.dart';
 import 'screens/app_root.dart';
+import 'screens/feedback_screen.dart' show appShotKey;
 import 'services/content_import.dart';
+import 'services/error_log.dart';
+import 'services/feedback.dart';
 import 'services/handwriting.dart';
+import 'services/pencil.dart';
 import 'services/updater.dart';
 import 'widgets/update_dialog.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  ErrorLog.instance.install();
+  Pencil.attach();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   final bank = await ProblemBank.load(rootBundle);
   final storage = await FileStorage.create();
+  await ErrorLog.instance.open(storage);
   final state = AppState(storage: storage, baseBank: bank);
   await state.init();
+  ErrorLog.instance
+    ..profileId = (() => state.profile.id)
+    ..secrets = (() => [
+          for (final p in state.profiles) ...[p.name, p.account?.name, p.account?.loginId, p.account?.userId, p.account?.token, p.account?.communityKey],
+          state.learner.nickname,
+        ].nonNulls);
   // download the handwriting model in the background (first launch only)
   Handwriting.instance.prepare();
   runApp(PulinoteApp(state: state));
@@ -38,11 +52,20 @@ class _PulinoteAppState extends State<PulinoteApp> with WidgetsBindingObserver {
   late final BillingGuide _billing = BillingGuide(widget.state, _nav, _messenger);
   DateTime? _lastUpdateCheck;
   bool _updateShown = false;
+  late SchoolLook _look = SchoolLook.forApp(widget.state);
+
+  /// 학교나 "학교 색 쓰기" 가 바뀌었을 때만 앱 전체 색을 바꾼다.
+  void _syncLook() {
+    final next = SchoolLook.forApp(widget.state);
+    if (next != _look) setState(() => _look = next);
+  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    FeedbackService.of(widget.state).start();
+    widget.state.addListener(_syncLook);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkUpdate();
       _checkOpenedFile();
@@ -52,7 +75,7 @@ class _PulinoteAppState extends State<PulinoteApp> with WidgetsBindingObserver {
 
   /// 다른 앱(카카오톡, 내 파일…)에서 .pulinote 교재 파일을 이 앱으로 열었을 때.
   Future<void> _checkOpenedFile() async {
-    if (!Updater.supported) return;
+    if (!BookFiles.supported) return;
     final bytes = await BookFiles.takeOpened();
     if (bytes == null) return;
     String msg;
@@ -85,8 +108,10 @@ class _PulinoteAppState extends State<PulinoteApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    FeedbackService.of(widget.state).stop();
     _billing.dispose();
     WidgetsBinding.instance.removeObserver(this);
+    widget.state.removeListener(_syncLook);
     super.dispose();
   }
 
@@ -95,8 +120,10 @@ class _PulinoteAppState extends State<PulinoteApp> with WidgetsBindingObserver {
     if (s == AppLifecycleState.paused || s == AppLifecycleState.hidden) {
       widget.state.saveNow();
       widget.state.notes.pushNow();
+      ErrorLog.instance.save();
     } else if (s == AppLifecycleState.resumed) {
       widget.state.onResumed();
+      FeedbackService.of(widget.state).resume();
       _checkUpdate();
       _checkOpenedFile();
       _billing.checkLink();
@@ -111,8 +138,11 @@ class _PulinoteAppState extends State<PulinoteApp> with WidgetsBindingObserver {
         title: kAppName,
         navigatorKey: _nav,
         scaffoldMessengerKey: _messenger,
+        navigatorObservers: [ErrorLog.instance.screens],
+        builder: (_, child) => RepaintBoundary(key: appShotKey, child: child),
         debugShowCheckedModeBanner: false,
-        theme: AppTheme.light(),
+        theme: AppTheme.light(_look),
+        themeAnimationDuration: kSchoolLookFade,
         home: const AppRoot(),
       ),
     );

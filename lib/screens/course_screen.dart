@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
 import '../app/book_shelf.dart';
+import '../app/layout.dart';
+import '../app/school_look.dart';
 import '../app/theme.dart';
 import '../core/subject_book.dart';
 import '../core/subject_field.dart';
 import '../widgets/book_rows.dart';
+import '../widgets/common.dart';
 import 'open_book.dart';
 
 /// 학교별 코스 ("한양대 코스"): 그 학교 판 교재를 과목 순서대로 이어 보여 준다.
@@ -22,7 +25,7 @@ class CourseScreen extends StatelessWidget {
     final app = AppScope.of(context);
     final all = app.courses;
     final course = all.where((c) => c.school == school).firstOrNull;
-    if (course == null) return Scaffold(appBar: AppBar(), body: const Center(child: Text('아직 이 학교 교재가 없어요')));
+    if (course == null) return Scaffold(appBar: AppBar(), body: const EmptyState(title: '이 학교 교재가 아직 없어요'));
     final others = [for (final c in all) if (c.school != school) c];
     final open = [for (final g in course.books) if (!app.isLockedBook(g)) g];
     final left = [for (final g in open) if (!app.hasBook(g)) g];
@@ -45,55 +48,78 @@ class CourseScreen extends StatelessWidget {
         field = f;
         rows.add(QuietHead(f));
       }
-      rows.add(BookRow(group: g, index: i + 1));
+      rows.add(BookRow(group: g, index: i + 1, current: identical(g, next)));
     }
 
+    final l = AppLayout.of(context);
+    final count = '교재 ${course.books.length}권, $total문항 가운데 $done문항 풀이';
+    final (d, t) = next == null ? (done, total) : app.bookProgress(next);
+    final cont = next == null
+        ? null
+        : FilledButton(
+            key: const Key('course-continue'),
+            onPressed: () => continueBook(context, next!),
+            child: const Text('이어서 풀기'),
+          );
     final summary = <Widget>[
-      Text(course.title, style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: -1.2, height: 1.2)),
-      const SizedBox(height: 8),
-      Text('$school판 교재 ${course.books.length}권을 과목 순서대로 모았어요',
-          style: const TextStyle(fontSize: 15, height: 1.6, color: AppColors.inkSoft)),
-      const SizedBox(height: 28),
-      MarkedProgress(done: done, total: total),
-      const SizedBox(height: 24),
-      if (next != null) ...[
-        FilledButton(
-          key: const Key('course-continue'),
-          style: FilledButton.styleFrom(backgroundColor: AppColors.accent, minimumSize: const Size.fromHeight(54)),
-          onPressed: () => continueBook(context, next!),
-          child: const Text('이어서 풀기'),
-        ),
-        const SizedBox(height: 8),
-        Text(next.title, style: kBookNote),
-        const SizedBox(height: 16),
-      ],
-      if (left.isNotEmpty)
-        _addAll(context, app, left, main: next == null)
-      else if (open.isNotEmpty)
-        const Text('모든 교재를 내 교재에 담았어요', style: kBookNote),
+      if (!l.short) ...[PageTitle(course.title, note: count), const SizedBox(height: 24)],
+      FocusPanel(
+        padding: l.short ? const EdgeInsets.all(20) : null,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (next != null) ...[TaggedName(Text(next.name, style: AppText.row), tag: EditionBox.of(next)), const SizedBox(height: 4)],
+          MarkedProgress(done: d, total: t),
+          const SizedBox(height: 20),
+          Wrap(spacing: 8, runSpacing: 4, children: [
+            if (cont != null) cont,
+            if (left.isNotEmpty) _addAll(context, app, left, main: next == null),
+          ]),
+          if (left.isEmpty && open.isNotEmpty)
+            const Padding(padding: EdgeInsets.only(top: 8), child: Text('모두 내 교재에 담았어요', style: kBookNote)),
+        ]),
+      ),
     ];
     final more = others.isEmpty
         ? const <Widget>[]
-        : [const SizedBox(height: 40), OtherCourses(courses: others, replace: true)];
+        : [const SizedBox(height: 32), OtherCourses(courses: others, replace: true)];
 
-    return Scaffold(
-      appBar: AppBar(),
+    // 그 학교 코스는 그 학교의 색으로
+    return Theme(
+        data: AppTheme.light(SchoolLook.forApp(app, grades: [school])),
+        child: Scaffold(
+      appBar: AppBar(
+        toolbarHeight: l.short ? 48 : null,
+        title: l.short ? Text(course.title) : null,
+        actions: [if (l.short) Padding(padding: EdgeInsets.only(right: l.gutter), child: Text(count, style: AppText.note))],
+      ),
       body: SafeArea(
+        top: false,
         child: LayoutBuilder(builder: (context, box) {
-          if (box.maxWidth < 900) {
-            final side = box.maxWidth < 600 ? 20.0 : 40.0;
+          final side = l.gutter;
+          // 태블릿과 가로로 든 폰: 왼쪽에 진도와 버튼, 오른쪽에 교재 차례
+          if (box.maxWidth < 900 && !l.short) {
             return ListView(
               padding: EdgeInsets.fromLTRB(side, 4, side, 48),
-              children: [...summary, const SizedBox(height: 32), ...rows, ...more],
+              children: [
+                ...summary,
+                const SizedBox(height: 28),
+                ...rows,
+                ...more,
+              ],
             );
           }
           return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(width: 392, child: ListView(padding: const EdgeInsets.fromLTRB(40, 4, 32, 40), children: [...summary, ...more])),
-            Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(40, 4, 56, 56), children: rows)),
+            SizedBox(
+              width: l.short ? 320 : 440,
+              child: ListView(padding: EdgeInsets.fromLTRB(side, 4, 0, 32), children: [...summary, ...more]),
+            ),
+            Expanded(
+              child: ListView(
+                  padding: EdgeInsets.fromLTRB(l.short ? 40 : 72, 4, bookPagePadding(context, box.maxWidth).right, 48), children: rows),
+            ),
           ]);
         }),
       ),
-    );
+    ));
   }
 
   Widget _addAll(BuildContext context, AppState app, List<BookGroup> left, {required bool main}) {
@@ -106,27 +132,22 @@ class CourseScreen extends StatelessWidget {
         ..showSnackBar(SnackBar(content: Text('교재 ${left.length}권을 내 교재에 담았어요')));
     }
 
+    const key = Key('course-add-all');
     final text = Text(left.length == 1 ? '남은 1권 담기' : '${left.length}권 모두 담기');
-    return main
-        ? FilledButton(
-            key: const Key('course-add-all'),
-            style: FilledButton.styleFrom(backgroundColor: AppColors.accent, minimumSize: const Size.fromHeight(54)),
-            onPressed: add,
-            child: text)
-        : OutlinedButton(
-            key: const Key('course-add-all'),
-            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
-            onPressed: add,
-            child: text);
+    return main ? FilledButton(key: key, onPressed: add, child: text) : TextButton(
+            key: key, style: TextButton.styleFrom(minimumSize: const Size(44, 52)), onPressed: add, child: text);
   }
 }
 
 /// 홈과 교재 찾기에 놓는 "한양대 코스 바로가기". 교재가 있는 학교가 없으면 아무것도 보이지 않는다.
 class CourseShortcuts extends StatelessWidget {
-  const CourseShortcuts({super.key, this.showOthers = true, this.padding = EdgeInsets.zero});
+  const CourseShortcuts({super.key, this.showOthers = true, this.heading, this.padding = EdgeInsets.zero});
 
   /// 내 학교 코스가 있을 때도 다른 학교 코스를 함께 보일지. 내 학교 코스가 없으면 늘 보인다.
   final bool showOthers;
+
+  /// 구획 이름. 이미 구획 안에 있으면 비운다.
+  final String? heading;
   final EdgeInsets padding;
 
   @override
@@ -136,68 +157,24 @@ class CourseShortcuts extends StatelessWidget {
     if (all.isEmpty) return const SizedBox.shrink();
     final mine = [for (final c in all) if (c.mine) c];
     final others = [for (final c in all) if (!c.mine) c];
+    final children = <Widget>[
+      for (final c in mine)
+        LedgerRow(c.title, key: Key('course-${c.school}'), value: '${c.books.length}권', onTap: () => CourseScreen.open(context, c.school)),
+      if (others.isNotEmpty && (showOthers || mine.isEmpty))
+        OtherCourses(courses: others, label: mine.isEmpty ? '학교별 코스' : '다른 학교'),
+    ];
     return Padding(
       padding: padding,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        for (final (i, c) in mine.indexed) _MyCourse(course: c, first: i == 0),
-        if (others.isNotEmpty && (showOthers || mine.isEmpty)) ...[
-          if (mine.isNotEmpty) const SizedBox(height: 10),
-          OtherCourses(courses: others, label: mine.isEmpty ? '학교별 코스' : '다른 학교 코스'),
-        ],
-      ]),
-    );
-  }
-}
-
-class _MyCourse extends StatelessWidget {
-  const _MyCourse({required this.course, required this.first});
-  final SchoolCourse course;
-  final bool first;
-
-  @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
-    var done = 0;
-    for (final g in course.books) {
-      done += app.bookProgress(g).$1;
-    }
-    final names = <String>{for (final g in course.books) app.bank.subject(g.course)?.name ?? g.title}.toList();
-    const line = BorderSide(color: AppColors.lineStrong);
-    return Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        key: Key('course-${course.school}'),
-        onTap: () => CourseScreen.open(context, course.school),
-        child: Container(
-          decoration: BoxDecoration(border: Border(top: first ? line : BorderSide.none, bottom: line)),
-          padding: const EdgeInsets.symmetric(vertical: 18),
-          child: Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${course.title} 바로가기', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
-                const SizedBox(height: 4),
-                Text(
-                    [
-                      names.length > 1 ? '${names.first}부터 ${names.last}까지 ${course.books.length}권' : '${names.first} ${course.books.length}권',
-                      if (done > 0) '$done문항 풀이',
-                    ].join(' · '),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: kBookNote),
-              ]),
-            ),
-            const SizedBox(width: 12),
-            const Icon(Icons.arrow_forward_rounded, size: 22),
-          ]),
-        ),
-      ),
+      child: heading == null
+          ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children)
+          : Section(heading!, children: children),
     );
   }
 }
 
 /// 다른 학교 코스로 가는 조용한 한 줄.
 class OtherCourses extends StatelessWidget {
-  const OtherCourses({super.key, required this.courses, this.label = '다른 학교 코스', this.replace = false});
+  const OtherCourses({super.key, required this.courses, this.label = '다른 학교', this.replace = false});
   final List<SchoolCourse> courses;
   final String label;
 

@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:io' show gzip;
+import 'dart:io' show Platform, gzip;
 import 'dart:isolate';
 import 'dart:typed_data';
 
@@ -298,6 +298,8 @@ class ContentImport {
 class BookFiles {
   BookFiles._();
   static const MethodChannel _ch = MethodChannel('pulinote/files');
+
+  static bool get supported => Platform.isAndroid || Platform.isIOS;
 
   /// A file opened with the app from another app (카카오톡, 내 파일…), once.
   static Future<Uint8List?> takeOpened() async {

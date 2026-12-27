@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
+import '../app/layout.dart';
 import '../app/theme.dart';
 import '../core/problem.dart';
 import '../pdf/pdf_view.dart';
@@ -73,8 +74,87 @@ bool showsOrigin(BuildContext context) {
 /// 배점은 문항에 적혀 있을 때만 (0 = 표시하지 않음). 난이도로 지어내지 않는다.
 int problemPoints(Problem p) => p.points ?? 0;
 
-/// 문제지 배치 번호 ([InkDocument.sheet]). 1 이하 = 답칸이 330×104 이던 때.
+/// 문제지 배치 번호 ([InkDocument.sheet]). 1 이하 = 답칸이 330×104 이던 때, 2 = 화면 크기로 배치를 정하던 때.
+/// 그 뒤로는 [SheetLayout.code] 를 적는다.
 const int kSheetVersion = 2;
+
+/// 문제지 배치: 종이(너비 1000)의 어디에 문제가 놓이는가.
+///
+/// 필기는 종이 좌표로 저장되므로 배치가 바뀌면 글씨와 문제가 어긋난다. 그래서 **쓴 때의 배치를 필기와 함께 저장**하고
+/// ([code]), 다른 크기의 화면에서 열거나 도중에 접고 펴도 그 배치로 보여 준다. 화면에 맞추는 것은 확대율이 한다.
+/// 이미 나간 코드의 배치 값은 바꾸지 않는다. 새 배치는 새 번호로 더한다.
+@immutable
+class SheetLayout {
+  const SheetLayout._(this.code, this.zoom, {this.columnFraction = 1, this.pageShare = 1, this.compact = false, this.dense = false});
+
+  /// 폰 세로: 종이 왼쪽 절반에 문제, 넘기면 오른쪽 절반이 풀이 공간.
+  static const phone = SheetLayout._(10, 1000 / 560, pageShare: .5, compact: true);
+
+  /// 폰 가로: 문제·답칸·채점이 한 화면에 들어오게 머리를 낮춘다.
+  static const phoneWide = SheetLayout._(11, 1000 / 620, pageShare: .5, compact: true, dense: true);
+
+  /// 펼친 폴드·작은 태블릿: 문제 단을 넓게.
+  static const fold = SheetLayout._(12, 1000 / 560, pageShare: .56, compact: true);
+
+  /// 태블릿: 왼쪽 44% 에 문제. 글자 크기는 화면 너비로 정한다 ([zoom] 은 1/1000 단위로 저장).
+  factory SheetLayout.tablet(double zoom) {
+    final k = (zoom.clamp(.45, 1.0) * 1000).round();
+    return SheetLayout._(100 + k - 450, k / 1000, columnFraction: .44);
+  }
+
+  /// 배치 번호가 없던 때(2 이하)의 필기: 그때처럼 화면 크기로 정한다. [old] 는 답칸이 작던 때.
+  factory SheetLayout.legacy(Size size, {bool old = false}) {
+    final split = isPhonePortrait(size);
+    if (split && !old) return const SheetLayout._(2, 1000 / 560, pageShare: .5, compact: true);
+    return SheetLayout._(old ? 0 : 2, (950 / size.width).clamp(0.45, 1.0), columnFraction: split ? 1 : .44);
+  }
+
+  /// 새 종이의 배치. 지문형([passage])은 지문까지 왼쪽에 넓게 놓아야 해서 폰 세로가 아니면 태블릿 배치를 쓴다.
+  factory SheetLayout.fresh(Size size, {bool passage = false}) {
+    if (isPhonePortrait(size)) return phone;
+    if (!passage) {
+      if (AppLayout(size).short) return phoneWide;
+      if (size.width < 840) return fold;
+    }
+    return SheetLayout.tablet(950 / size.width);
+  }
+
+  /// 저장된 필기의 배치.
+  factory SheetLayout.of(int code, Size size) => switch (code) {
+        10 => phone,
+        11 => phoneWide,
+        12 => fold,
+        >= 100 && <= 650 => SheetLayout.tablet((code - 100 + 450) / 1000),
+        2 => SheetLayout.legacy(size),
+        _ => code < 2 ? SheetLayout.legacy(size, old: true) : SheetLayout.fresh(size), // 더 새 앱이 쓴 배치
+      };
+
+  static bool isPhonePortrait(Size size) => AppLayout(size).penTools == Axis.horizontal;
+
+  final int code;
+
+  /// 종이에 대한 인쇄 크기 (작을수록 글자가 작다).
+  final double zoom;
+
+  /// 문제 단이 줄에서 차지하는 몫.
+  final double columnFraction;
+
+  /// 문제지가 종이 너비에서 차지하는 몫.
+  final double pageShare;
+  final bool compact, dense;
+
+  /// 문제지 한 단위가 종이 좌표로 얼마인가.
+  double get perUnit => pageShare * zoom;
+
+  /// 지문형은 지문까지 왼쪽에.
+  double fractionFor(bool passage) => passage && columnFraction < 1 ? .66 : columnFraction;
+
+  /// 처음 보여 줄 확대율. 폰 세로는 문제 단만 화면에 꽉 차게, 그 밖은 종이 전체.
+  double viewZoom(Size size) {
+    if (!isPhonePortrait(size)) return 1;
+    return compact && pageShare > .5 ? 1 / pageShare : 2;
+  }
+}
 
 /// 문제지 위에 글자로 찍는 버튼 (채점 · 해설 …). 종이가 펜 입력을 받으므로 위젯이 직접 눌리지 않고,
 /// 화면이 [ExamSheetKeys.actionAt] 으로 찾아 [onTap] 을 부른다. [id] 는 위젯 Key 로도 쓴다.
@@ -98,6 +178,7 @@ class ProblemSheet extends StatelessWidget {
     super.key,
     required this.problem,
     required this.number,
+    this.previous,
     this.color = AppColors.accent,
     required this.keys,
     this.selectedChoice,
@@ -113,6 +194,7 @@ class ProblemSheet extends StatelessWidget {
     this.passageLabel,
     this.pageShare = 1,
     this.compact = false,
+    this.dense = false,
     this.answerInk,
     this.candidates = const [],
     this.gradeAction,
@@ -122,8 +204,11 @@ class ProblemSheet extends StatelessWidget {
     this.actions = const [],
   });
 
-  /// 폰: 여백을 줄이고 글자를 읽을 만하게 키운다.
+  /// 폰·폴드: 여백을 줄이고 글자를 읽을 만하게 키운다.
   final bool compact;
+
+  /// 폰 가로: 번호를 단원과 한 줄에 놓아 머리를 낮춘다.
+  final bool dense;
 
   /// 답칸 안 필기가 차지한 자리 (칸 너비를 1 로 본 왼쪽·오른쪽 끝). 읽은 값이 필기를 가리지 않게 쓴다.
   final (double, double)? answerInk;
@@ -161,8 +246,11 @@ class ProblemSheet extends StatelessWidget {
   /// Show the correct choice / answer (after grading).
   final bool revealAnswer;
 
-  /// Teacher-style red mark over the number: true = ○, false = ╱, null = none.
+  /// 번호 위 채점 표시: true = 초록 ○, false = 빨강 ╱, null = 없음.
   final bool? mark;
+
+  /// 전에 푼 결과 (아직 다시 채점하기 전에만): 단원 줄 끝에 작은 체크 · X 로.
+  final bool? previous;
 
   /// Short answer as recognised from the answer box (or typed).
   final String? answerText;
@@ -186,6 +274,7 @@ class ProblemSheet extends StatelessWidget {
   /// 문제가 시작하는 높이. 예전 머리글이 있던 자리와 같아서 저장된 필기와 문제가 어긋나지 않는다.
   static const double _top = 181;
   static const double _compactTop = 116;
+  static const double _denseTop = 66;
 
   static double _widthOf(double zoom) => 1000 / zoom.clamp(0.4, 2.0);
 
@@ -237,7 +326,7 @@ class ProblemSheet extends StatelessWidget {
       Container(
         width: double.infinity,
         padding: const EdgeInsets.fromLTRB(26, 22, 26, 14),
-        decoration: BoxDecoration(border: Border.all(color: AppColors.ink, width: 1.2)),
+        decoration: BoxDecoration(color: AppColors.panel, borderRadius: BorderRadius.circular(18)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           for (final para in paras)
             Padding(
@@ -263,8 +352,6 @@ class ProblemSheet extends StatelessWidget {
             child: Text([p.subjectName, p.unit, if (p.topic.isNotEmpty) p.topic].where((t) => t.isNotEmpty).join('  ·  '),
                 maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
-          const SizedBox(width: 12),
-          DifficultyDots(p.difficulty, color: AppColors.inkMuted, size: 5),
           if (origin && p.source != null && p.label == null) ...[
             const SizedBox(width: 12),
             Flexible(child: Text(p.source!, maxLines: 1, overflow: TextOverflow.ellipsis)),
@@ -272,6 +359,13 @@ class ProblemSheet extends StatelessWidget {
           if (p.isVariant || p.isTwin) ...[
             const SizedBox(width: 12),
             const Text('변형', style: TextStyle(color: AppColors.accent, fontWeight: FontWeight.w600)),
+          ],
+          if (previous case final was?) ...[
+            const SizedBox(width: 12),
+            SolvedMark(key: const Key('solved-before'), correct: was),
+            const SizedBox(width: 3),
+            Text(was ? '맞힌 문제' : '틀린 문제',
+                style: TextStyle(color: SolvedMark.colorOf(was), fontWeight: FontWeight.w600)),
           ],
         ]),
       );
@@ -283,14 +377,29 @@ class ProblemSheet extends StatelessWidget {
         builder: (context, t, _) => CustomPaint(size: size, painter: _MarkPainter(correct: mark!, progress: t)),
       );
 
-  /// 큰 문제 번호 (채점하면 그 위에 빨간 ○ · ╱).
+  /// 큰 문제 번호 (채점하면 그 위에 ○ · ╱).
   Widget _bigNumber() => Stack(clipBehavior: Clip.none, children: [
-        Text('$number', style: TextStyle(fontSize: compact ? 52 : 72, fontWeight: FontWeight.w700, height: 1)),
-        if (mark != null) Positioned(left: -28, top: -16, child: _markOver(const Size(100, 96))),
+        Text('$number', style: TextStyle(fontSize: dense ? 34 : (compact ? 52 : 72), fontWeight: FontWeight.w600, height: 1)),
+        if (mark != null)
+          dense
+              ? Positioned(left: -14, top: -10, child: _markOver(const Size(56, 54)))
+              : Positioned(left: -28, top: -16, child: _markOver(const Size(100, 96))),
       ]);
 
   /// 문제 위 빈 곳의 맨 아래에 단원과 번호를 놓는다. 높이가 늘 같아 문제 자리가 흔들리지 않는다.
-  Widget _head({Widget? unit, Widget? number, double indent = 0}) => Container(
+  Widget _head({Widget? unit, Widget? number, double indent = 0}) {
+    if (dense) {
+      return Container(
+        height: _denseTop,
+        padding: const EdgeInsets.only(bottom: 12),
+        alignment: Alignment.bottomLeft,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+          if (number != null) ...[number, const SizedBox(width: 14)],
+          if (unit != null) Expanded(child: unit),
+        ]),
+      );
+    }
+    return Container(
         height: compact ? _compactTop : _top,
         padding: EdgeInsets.only(left: indent, bottom: number == null ? 16 : 12),
         alignment: Alignment.bottomLeft,
@@ -300,6 +409,7 @@ class ProblemSheet extends StatelessWidget {
           if (number != null) number,
         ]),
       );
+  }
 
   Widget _content(BuildContext context, Problem p, String face, int? correctChoice, double columnWidth, double line,
       bool sideBySide) {
@@ -428,7 +538,7 @@ class ProblemSheet extends StatelessWidget {
             grade: grade,
             candidates: candidates,
             edit: editAction,
-            compact: compact,
+            height: dense ? 116 : (compact ? 132 : 168),
           ),
         ),
       ],
@@ -551,7 +661,7 @@ class TexLabel extends StatelessWidget {
   }
 }
 
-/// Teacher's red pen: ○ for correct, a slash for wrong.
+/// 채점 표시: 정답은 초록 ○, 오답은 빨강 ╱.
 class _MarkPainter extends CustomPainter {
   _MarkPainter({required this.correct, required this.progress});
   final bool correct;
@@ -560,7 +670,7 @@ class _MarkPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = AppColors.wrong.withValues(alpha: 0.88)
+      ..color = (correct ? AppColors.correct : AppColors.wrong).withValues(alpha: 0.88)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 5.5
       ..strokeCap = StrokeCap.round;
@@ -587,8 +697,9 @@ class _BoxItems extends StatelessWidget {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        CustomPaint(
-          painter: const _GapBoxPainter(),
+        DecoratedBox(
+          decoration: BoxDecoration(
+              border: Border.all(color: AppColors.lineStrong, width: 1.4), borderRadius: BorderRadius.circular(18)),
           child: Container(
             width: double.infinity,
             padding: const EdgeInsets.fromLTRB(26, 30, 26, 16),
@@ -608,37 +719,20 @@ class _BoxItems extends StatelessWidget {
           top: -17,
           left: 0,
           right: 0,
-          child: Center(child: Text('<보 기>', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700))),
+          child: Center(
+            child: ColoredBox(
+              color: AppColors.surface,
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 14),
+                child: Text('보기',
+                    style: TextStyle(fontFamily: AppTheme.font, fontSize: 19, fontWeight: FontWeight.w600, color: AppColors.inkSoft)),
+              ),
+            ),
+          ),
         ),
       ],
     );
   }
-}
-
-/// 〈보기〉 상자: 위 테두리 가운데를 글자만큼 비운다 (종이 색을 덧칠하지 않게).
-class _GapBoxPainter extends CustomPainter {
-  const _GapBoxPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const half = 48.0;
-    final c = size.width / 2;
-    canvas.drawPath(
-        Path()
-          ..moveTo(c - half, 0)
-          ..lineTo(0, 0)
-          ..lineTo(0, size.height)
-          ..lineTo(size.width, size.height)
-          ..lineTo(size.width, 0)
-          ..lineTo(c + half, 0),
-        Paint()
-          ..color = AppColors.ink
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.4);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _Choices extends StatelessWidget {
@@ -792,13 +886,13 @@ class _ChoiceItem extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: selected ? color : Colors.transparent,
-                  border: Border.all(color: selected ? color : AppColors.ink, width: 1.6),
+                  border: Border.all(color: selected ? color : AppColors.lineStrong, width: 1.6),
                 ),
                 child: Text('$n',
                     style: TextStyle(
                         fontFamily: AppTheme.font,
                         fontSize: 19,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                         height: 1.0,
                         color: selected ? Colors.white : AppColors.ink)),
               ),
@@ -844,14 +938,14 @@ class _SheetButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = action;
-    // 답이 정해지면 "채점" 이 또렷해진다: 굵은 글자와 밑줄 (자리는 그대로)
+    // 답이 정해지면 "채점" 이 파란 단추가 된다. 바탕은 그림자로 넓혀 글자 자리가 움직이지 않는다
     final ready = a.id == 'submit' && a.onTap != null;
     final style = TextStyle(
         fontFamily: AppTheme.font,
         fontSize: fontSize,
         height: 1.4,
-        fontWeight: ready ? FontWeight.w800 : FontWeight.w600,
-        color: a.onTap == null ? AppColors.lineStrong : a.color);
+        fontWeight: FontWeight.w600,
+        color: ready ? Colors.white : (a.onTap == null ? AppColors.lineStrong : a.color));
     return KeyedSubtree(
       key: keys._action(a.id),
       child: Semantics(
@@ -861,7 +955,12 @@ class _SheetButton extends StatelessWidget {
         onTap: a.onTap,
         child: DecoratedBox(
           key: ready ? const Key('submit-ready') : null,
-          decoration: BoxDecoration(border: ready ? Border(bottom: BorderSide(color: a.color, width: 3)) : null),
+          decoration: ready
+              ? BoxDecoration(
+                  color: a.color,
+                  borderRadius: BorderRadius.circular(6),
+                  boxShadow: [BoxShadow(color: a.color, spreadRadius: 11)])
+              : const BoxDecoration(),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: a.math ? MathText(answerMath(a.label), style: style) : Text(a.label, softWrap: false, style: style),
@@ -872,7 +971,7 @@ class _SheetButton extends StatelessWidget {
   }
 }
 
-/// 답칸: 네 모서리 꺾쇠만 있고, 읽은 값은 칸 안 오른쪽에 파란 수식으로. 옆에 "채점".
+/// 답칸: 옅은 면 하나. 읽은 값은 칸 안 오른쪽에 파란 수식으로. 옆에 "채점".
 class _AnswerBox extends StatelessWidget {
   const _AnswerBox({
     required this.keys,
@@ -885,7 +984,7 @@ class _AnswerBox extends StatelessWidget {
     required this.grade,
     required this.candidates,
     required this.edit,
-    required this.compact,
+    required this.height,
   });
   final ExamSheetKeys keys;
   final String unit;
@@ -897,7 +996,7 @@ class _AnswerBox extends StatelessWidget {
   final SheetAction? grade;
   final List<SheetAction> candidates;
   final SheetAction? edit;
-  final bool compact;
+  final double height;
 
   /// "채점" 이 들어갈 너비. 채점한 뒤에도 비워 두어 답칸 크기가 바뀌지 않는다.
   static const double _gradeWidth = 112;
@@ -923,7 +1022,7 @@ class _AnswerBox extends StatelessWidget {
       // 옆에 "채점" 을 둘 자리가 없으면(태블릿 세로) 아래 줄로 내린다. 예전 답칸(330)보다 좁아지지 않게.
       final beside = col - unitW - _gradeWidth >= 330;
       final boxW = beside ? math.min(560.0, col - unitW - _gradeWidth) : math.max(160.0, col - unitW);
-      final boxH = compact ? 132.0 : 168.0;
+      final boxH = height;
 
       final value = text.isEmpty
           ? null
@@ -942,13 +1041,13 @@ class _AnswerBox extends StatelessWidget {
             key: keys.answerBox,
             width: boxW,
             height: boxH,
-            child: CustomPaint(
-              painter: const _CornerPainter(),
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: AppColors.panel, borderRadius: BorderRadius.circular(20)),
               child: Stack(children: [
                 if (empty && value == null)
                   const Center(
                     child: Text('여기에 답을 쓰세요',
-                        style: TextStyle(fontFamily: sans, fontSize: 17, color: AppColors.lineStrong, height: 1.4)),
+                        style: TextStyle(fontFamily: sans, fontSize: 18, color: AppColors.inkMuted, height: 1.4)),
                   ),
                 if (inside)
                   Positioned(
@@ -995,36 +1094,4 @@ class _AnswerBox extends StatelessWidget {
       ]);
     });
   }
-}
-
-/// 답칸 네 모서리의 꺾쇠.
-class _CornerPainter extends CustomPainter {
-  const _CornerPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const a = 22.0;
-    final w = size.width, h = size.height;
-    canvas.drawPath(
-        Path()
-          ..moveTo(0, a)
-          ..lineTo(0, 0)
-          ..lineTo(a, 0)
-          ..moveTo(w - a, 0)
-          ..lineTo(w, 0)
-          ..lineTo(w, a)
-          ..moveTo(w, h - a)
-          ..lineTo(w, h)
-          ..lineTo(w - a, h)
-          ..moveTo(a, h)
-          ..lineTo(0, h)
-          ..lineTo(0, h - a),
-        Paint()
-          ..color = AppColors.ink
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.6);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

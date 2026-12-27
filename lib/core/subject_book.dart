@@ -23,12 +23,26 @@ class BookGroup {
       : (isSeries ? first.series.trim() : first.title);
   String get course => first.course;
 
+  /// 이름만 ("미분적분학1 한양대판" → "미분적분학1"). 어느 판인지는 [edition] 박스로 옆에 적는다.
+  String get name {
+    var t = title;
+    for (final s in schools) {
+      t = t.replaceFirst(RegExp('\\s*${RegExp.escape(s)}\\s*판\$'), '');
+    }
+    return t.isEmpty ? title : t;
+  }
+
+  /// 이름 옆 박스에 적을 말: "한양대", 학교를 가리지 않는 과목 책은 "대학공통". 과목 책이 아니면 없다.
+  String? get edition => schools.isNotEmpty ? schools.join(' · ') : (isBook ? kCommonEdition : null);
+
   /// 어느 학교 판인지 (비면 일반판).
   Set<String> get schools => {for (final w in workbooks) ...w.schools};
 
   int get problemCount => workbooks.fold(0, (n, w) => n + w.problemIds.length);
   int get conceptCount => workbooks.fold(0, (n, w) => n + w.conceptIds.length);
 }
+
+const String kCommonEdition = '대학공통';
 
 /// 같은 과목 책끼리 묶는다. [series] 면 시리즈(FLOW TYPE …)도 한 칸으로. 처음 나온 순서를 지킨다.
 List<BookGroup> groupBooks(Iterable<Workbook> workbooks, {bool series = false}) {
@@ -163,6 +177,28 @@ class SubjectBook {
         ...practice,
         ...mocks,
       ];
+
+  /// 책 전체의 예제를 순서대로 모은 것. 예제가 없는 책이면 null.
+  BookSection? get examples => _joined('', chapters);
+
+  /// 단원마다 예제를 모은 것 (예제가 있는 단원만). 단원 이름이 없는 개념은 개념 이름으로.
+  List<BookSection> get exampleUnits {
+    final by = <String, List<BookChapter>>{};
+    for (final c in chapters) {
+      final unit = c.concept.unit.trim();
+      (by[unit.isEmpty ? c.concept.title.trim() : unit] ??= <BookChapter>[]).add(c);
+    }
+    return [
+      for (final e in by.entries)
+        if (_joined(e.key, e.value) case final s?) s,
+    ];
+  }
+
+  static BookSection? _joined(String title, Iterable<BookChapter> chapters) {
+    final parts = [for (final c in chapters) if (c.examples case final e?) e];
+    if (parts.isEmpty) return null;
+    return BookSection(BookPart.example, title, [for (final e in parts) ...e.problems], [for (final e in parts) ...e.numbers]);
+  }
 
   factory SubjectBook.of(ProblemBank bank, BookGroup group) {
     final concepts = <Concept>[];

@@ -109,7 +109,7 @@ void main() {
     await shot('05_한양대코스', s, const CourseScreen(school: '한양대'));
     await shot('06_과목책_1권', s, const SubjectBookScreen(bookId: calc));
     await shot('07_과목책_1권_N제', s, const SubjectBookScreen(bookId: calc), then: () async {
-      await t.drag(find.byType(Scrollable).last, const Offset(0, -620));
+      await t.drag(find.descendant(of: find.byKey(BookFrame.contentsKey), matching: find.byType(Scrollable)).first, const Offset(0, -620));
     });
     await shot('08_과목책_2권', s, const SubjectBookScreen(bookId: calc), then: () => tap('volume-2'));
     await shot('09_해설', s, SolutionScreen(book: book, section: book.practice.first, index: 1));

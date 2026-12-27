@@ -3,13 +3,17 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
+import '../app/layout.dart';
+import '../app/school_look.dart';
 import '../app/theme.dart';
 import '../core/problem.dart';
 import '../services/account_api.dart';
+import '../widgets/billing_parts.dart' show SoftFields;
+import '../widgets/common.dart';
 import '../widgets/logo.dart';
 import '../widgets/track_picker.dart';
 
-/// 첫 화면: 학생 / 선생님 → 로그인 · 회원가입 (또는 로그인 없이 쓰기).
+/// 첫 화면: 학생으로 시작 · 선생님으로 시작 · 로그인 (또는 로그인 없이 쓰기) → 가입·로그인 칸.
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
 
@@ -18,7 +22,8 @@ class WelcomeScreen extends StatefulWidget {
 }
 
 class _WelcomeScreenState extends State<WelcomeScreen> {
-  String? _role; // student | teacher
+  String? _role; // student | teacher (로그인만 할 때는 null — 서버가 안다)
+  bool _open = false; // 가입·로그인 칸을 열었는지
   bool _signup = false;
   bool _busy = false;
   String? _error;
@@ -46,7 +51,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     if (code == null || code == _filledInvite) return;
     _filledInvite = code;
     _role = 'student';
-    _signup = true;
+    _open = _signup = true;
     _studentCode.text = code;
     _onCodeChanged(code);
   }
@@ -141,131 +146,126 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     }
   }
 
+  void _start(String? role) => setState(() {
+        _role = role;
+        _open = true;
+        _signup = role != null;
+        _error = null;
+      });
+
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 900;
-    final card = Container(
-      constraints: const BoxConstraints(maxWidth: 520),
-      padding: const EdgeInsets.all(30),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(28),
-        boxShadow: const [BoxShadow(color: Color(0x1A1C2126), blurRadius: 40, offset: Offset(0, 16))],
-      ),
-      child: AnimatedSize(
-        duration: const Duration(milliseconds: 220),
-        alignment: Alignment.topCenter,
-        child: _role == null ? _rolePicker() : _form(),
-      ),
-    );
-
-    final hero = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      const LogoWord(height: 84, onDark: true),
-      const SizedBox(height: 28),
-      // 좁은 화면에서는 줄을 더 나누지 않고 글자를 줄인다 ("풀어 / 요" 로 끊기지 않게)
-      const FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.centerLeft,
-        child: Text('대학 수업 교재를\n펜으로 바로 풀어요',
-            style: TextStyle(fontSize: 40, fontWeight: FontWeight.w800, color: Colors.white, height: 1.25, letterSpacing: -1.6)),
-      ),
-      const SizedBox(height: 18),
-      Text('내가 고른 교재 · 매일 오답 변형 세트 · 선생님께 1:1 질문',
-          style: TextStyle(fontSize: 17, color: Colors.white.withValues(alpha: 0.75), fontWeight: FontWeight.w600)),
-    ]);
-
-    return Scaffold(
-      backgroundColor: AppColors.ink,
+    final l = AppLayout.of(context);
+    // 가로로 넓은 화면은 옆으로 나눈다: 왼쪽에 이름, 오른쪽에 할 일. 자판이 올라와도 오른쪽만 밀린다.
+    final split = l.wide || l.short;
+    final above = l.short ? (_open ? l.top : 40.0) : (split && !_open && l.size.height > l.size.width
+            ? l.size.height * 0.3 // 세워 든 큰 태블릿: 위로 몰리지 않게
+            : split || l.narrow ? l.size.height * 0.16 : l.size.height * 0.2);
+    final head = _open ? _formHead() : _cover(l);
+    final body = _open ? _form() : _choices();
+    return SchoolLookPreview(
+        grades: _open && _signup && _role == 'student' ? _grades : const [],
+        child: SoftFields(
+        child: Scaffold(
+      backgroundColor: AppColors.paper,
       body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(32),
-            child: wide
-                ? ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1180),
-                    child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-                      Expanded(child: hero),
-                      const SizedBox(width: 40),
-                      Flexible(child: card),
+        child: split
+            ? Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1080),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(
+                      child: SingleChildScrollView(
+                        padding: EdgeInsets.fromLTRB(l.gutter, above, 40, 24),
+                        child: head,
+                      ),
+                    ),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        padding: EdgeInsets.fromLTRB(8, above, l.gutter, 24),
+                        child: body,
+                      ),
+                    ),
+                  ]),
+                ),
+              )
+            : Align(
+                alignment: Alignment.topCenter,
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(l.gutter, _open ? l.top : above, l.gutter, 40),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 480),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      head,
+                      SizedBox(height: _open ? 20 : 64),
+                      body,
                     ]),
-                  )
-                : Column(children: [hero, const SizedBox(height: 32), card]),
+                  ),
+                ),
+              ),
+      ),
+    )));
+  }
+
+  Widget _cover(AppLayout l) => Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        LogoWord(height: l.short ? 64 : 84),
+        SizedBox(height: l.short ? 16 : 24),
+        Text('대학 수업 교재를 펜으로 바로 풀어요', style: AppText.row.copyWith(color: AppColors.inkSoft)),
+      ]);
+
+  Widget _choices() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        LedgerRow('학생으로 시작', key: const Key('welcome-student'), accent: true, onTap: () => _start('student')),
+        LedgerRow('선생님으로 시작', key: const Key('welcome-teacher'), onTap: () => _start('teacher')),
+        LedgerRow('로그인', key: const Key('welcome-login'), onTap: () => _start(null)),
+        LedgerRow(
+          '로그인 없이 써 보기',
+          key: const Key('welcome-offline'),
+          note: '기록은 이 기기에만 저장돼요',
+          quiet: true,
+          last: true,
+          onTap: () => AppScope.read(context).useOffline(),
+        ),
+      ]);
+
+  Widget _formHead() => Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Transform.translate(
+          offset: const Offset(-12, 0), // 화살표를 글자 왼쪽 끝에 맞춘다
+          child: IconButton(
+            key: const Key('welcome-back'),
+            tooltip: '뒤로',
+            onPressed: _busy ? null : () => setState(() => _open = false),
+            icon: const Icon(Icons.arrow_back),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _rolePicker() {
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-      const Text('어떻게 쓰실 건가요?', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.8)),
-      const SizedBox(height: 18),
-      _RoleCard(
-        key: const Key('welcome-student'),
-        icon: Icons.school_rounded,
-        title: '학생',
-        desc: '수업 교재를 골라 풀고, 오답을 관리하고, 선생님께 질문해요',
-        color: AppColors.blue,
-        onTap: () => setState(() {
-          _role = 'student';
-          _error = null;
-        }),
-      ),
-      const SizedBox(height: 12),
-      _RoleCard(
-        key: const Key('welcome-teacher'),
-        icon: Icons.co_present_rounded,
-        title: '선생님',
-        desc: '학생이 무엇을 틀렸는지 보고, 질문에 글이나 필기로 답해요',
-        color: AppColors.correct,
-        onTap: () => setState(() {
-          _role = 'teacher';
-          _error = null;
-        }),
-      ),
-      const SizedBox(height: 18),
-      TextButton(
-        key: const Key('welcome-offline'),
-        onPressed: () => AppScope.read(context).useOffline(),
-        child: const Text('로그인 없이 써 보기 · 기록은 이 기기에만 저장돼요'),
-      ),
-    ]);
-  }
+        const SizedBox(height: 4),
+        PageTitle(!_signup ? '로그인' : (_role == 'teacher' ? '선생님 가입' : '학생 가입')),
+      ]);
 
   Widget _form() {
     final teacher = _role == 'teacher';
+    const gap = SizedBox(height: 14);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-      Row(children: [
-        IconButton(
-          key: const Key('welcome-back'),
-          onPressed: _busy ? null : () => setState(() => _role = null),
-          icon: const Icon(Icons.arrow_back_rounded),
+      if (_role != null) ...[
+        TextTabs<bool>(
+          items: const [(true, '회원가입'), (false, '로그인')],
+          selected: _signup,
+          keyOf: (v) => Key(v ? 'auth-tab-signup' : 'auth-tab-login'),
+          onChanged: (v) => setState(() {
+            _signup = v;
+            _error = null;
+          }),
         ),
-        const SizedBox(width: 4),
-        Text(teacher ? '선생님' : '학생', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.8)),
-      ]),
-      const SizedBox(height: 14),
-      SegmentedButton<bool>(
-        segments: const [
-          ButtonSegment(value: false, label: Text('로그인', key: Key('auth-tab-login'))),
-          ButtonSegment(value: true, label: Text('회원가입', key: Key('auth-tab-signup'))),
-        ],
-        selected: {_signup},
-        showSelectedIcon: false,
-        onSelectionChanged: (s) => setState(() {
-          _signup = s.first;
-          _error = null;
-        }),
-      ),
-      const SizedBox(height: 18),
+        const SizedBox(height: 16),
+      ],
       if (_signup) ...[
         TextField(
           key: const Key('auth-name'),
           controller: _name,
           textInputAction: TextInputAction.next,
-          decoration: InputDecoration(labelText: teacher ? '이름 (학생에게 보여요)' : '이름', prefixIcon: const Icon(Icons.badge_outlined)),
+          decoration: InputDecoration(labelText: teacher ? '이름 (학생에게 보여요)' : '이름'),
         ),
-        const SizedBox(height: 12),
+        gap,
       ],
       TextField(
         key: const Key('auth-id'),
@@ -273,35 +273,27 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         autocorrect: false,
         enableSuggestions: false,
         textInputAction: TextInputAction.next,
-        decoration: InputDecoration(
-          labelText: '아이디',
-          helperText: _signup ? '영문 소문자·숫자 4~20자' : null,
-          prefixIcon: const Icon(Icons.person_outline_rounded),
-        ),
+        decoration: InputDecoration(labelText: '아이디', helperText: _signup ? '영문 소문자·숫자 4~20자' : null),
       ),
-      const SizedBox(height: 12),
+      gap,
       TextField(
         key: const Key('auth-pw'),
         controller: _pw,
         obscureText: true,
         textInputAction: _signup ? TextInputAction.next : TextInputAction.done,
         onSubmitted: _signup ? null : (_) => _submit(),
-        decoration: InputDecoration(
-          labelText: '비밀번호',
-          helperText: _signup ? '6자 이상' : null,
-          prefixIcon: const Icon(Icons.lock_outline_rounded),
-        ),
+        decoration: InputDecoration(labelText: '비밀번호', helperText: _signup ? '6자 이상' : null),
       ),
       if (_signup) ...[
-        const SizedBox(height: 12),
+        gap,
         TextField(
           key: const Key('auth-pw2'),
           controller: _pw2,
           obscureText: true,
-          decoration: const InputDecoration(labelText: '비밀번호 확인', prefixIcon: Icon(Icons.lock_outline_rounded)),
+          decoration: const InputDecoration(labelText: '비밀번호 확인'),
         ),
-        if (teacher) ...[
-          const SizedBox(height: 12),
+        gap,
+        if (teacher)
           TextField(
             key: const Key('auth-teacher-code'),
             controller: _code,
@@ -310,12 +302,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             decoration: const InputDecoration(
               labelText: '승인 코드',
               helperText: '정식 출시 전에는 승인받은 선생님만 가입할 수 있어요',
-              prefixIcon: Icon(Icons.verified_user_outlined),
+              helperMaxLines: 2,
             ),
-          ),
-        ],
-        if (!teacher) ...[
-          const SizedBox(height: 12),
+          )
+        else ...[
           TextField(
             key: const Key('auth-student-code'),
             controller: _studentCode,
@@ -327,16 +317,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               labelText: '추천코드',
               helperText: _codeNote ?? '선생님이나 친구에게 받은 코드를 입력하세요 (코드가 있어야 가입할 수 있어요)',
               helperMaxLines: 2,
-              helperStyle: TextStyle(color: _cohort != null ? AppColors.correct : null, fontWeight: FontWeight.w700),
-              prefixIcon: const Icon(Icons.card_giftcard_rounded),
+              helperStyle: _cohort != null ? const TextStyle(color: AppColors.correct) : null,
             ),
           ),
-          const SizedBox(height: 16),
-          const Text('학교·과정', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.inkSoft)),
-          const SizedBox(height: 4),
-          const Text('여러 개 골라도 돼요. 대학생이면 학교를 골라 주세요',
-              style: TextStyle(fontSize: 12.5, color: AppColors.inkMuted, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 8),
+          const SizedBox(height: 24),
+          const SectionHeader('학교·과정', subtitle: '여러 개 골라도 돼요. 대학생이면 학교를 골라 주세요'),
           TrackPicker(
             grades: _grades,
             allowed: _cohort?.grades,
@@ -345,74 +330,22 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           ),
         ],
       ],
-      const SizedBox(height: 10),
+      const SizedBox(height: 20),
       if (_error != null) ...[
-        const SizedBox(height: 12),
-        Container(
-          key: const Key('auth-error'),
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: AppColors.wrongSoft, borderRadius: BorderRadius.circular(12)),
-          child: Text(_error!, style: const TextStyle(color: AppColors.wrong, fontWeight: FontWeight.w700)),
-        ),
+        Text(_error!, key: const Key('auth-error'), style: AppText.row.copyWith(color: AppColors.wrong)),
+        const SizedBox(height: 14),
       ],
-      const SizedBox(height: 18),
       FilledButton(
         key: const Key('auth-submit'),
         onPressed: _busy ? null : _submit,
-        style: FilledButton.styleFrom(
-          minimumSize: const Size.fromHeight(56),
-          backgroundColor: teacher ? AppColors.correct : AppColors.blue,
-        ),
         child: _busy
-            ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
-            : Text(_signup ? '가입하고 시작하기' : '로그인', style: const TextStyle(fontSize: 17)),
+            ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.inkMuted))
+            : Text(_signup ? '가입하고 시작하기' : '로그인'),
       ),
       if (!_signup) ...[
-        const SizedBox(height: 8),
-        const Text('비밀번호를 잊었으면 선생님(관리자)께 문의하세요.',
-            textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: AppColors.inkMuted)),
+        const SizedBox(height: 12),
+        const Text('비밀번호를 잊었으면 선생님(관리자)께 문의하세요.', style: AppText.note),
       ],
     ]);
-  }
-}
-
-class _RoleCard extends StatelessWidget {
-  const _RoleCard(
-      {super.key, required this.icon, required this.title, required this.desc, required this.color, required this.onTap});
-  final IconData icon;
-  final String title, desc;
-  final Color color;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.paper,
-      borderRadius: BorderRadius.circular(20),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Row(children: [
-            Container(
-              width: 54,
-              height: 54,
-              decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(16)),
-              child: Icon(icon, color: Colors.white, size: 28),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 3),
-                Text(desc, style: const TextStyle(fontSize: 14, color: AppColors.inkSoft, height: 1.35)),
-              ]),
-            ),
-            const Icon(Icons.chevron_right_rounded, color: AppColors.inkMuted),
-          ]),
-        ),
-      ),
-    );
   }
 }

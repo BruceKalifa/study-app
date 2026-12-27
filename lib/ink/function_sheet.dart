@@ -71,7 +71,14 @@ class _FunctionSheetState extends State<_FunctionSheet> {
     final now = DateTime.now().millisecondsSinceEpoch;
     final strokes = <InkStroke>[
       if (_axes)
-        ...plotAxes(frame: frame, clip: clip, color: 0xFF9AA4B2, width: 1.6, step: _niceStep(span), startedAt: now),
+        ...plotAxes(
+            frame: frame,
+            clip: clip,
+            color: 0xFF9AA4B2,
+            width: 1.6,
+            step: niceStep(span),
+            stepY: niceStep(clip.height / scaleY),
+            startedAt: now),
       ...plotFunction(f, frame: frame, clip: clip, color: c.settings.penColor, width: c.settings.penWidth, startedAt: now + 100),
     ];
     if (strokes.isEmpty) return (null, '이 범위에서는 그릴 값이 없어요');
@@ -102,16 +109,6 @@ class _FunctionSheetState extends State<_FunctionSheet> {
         if (strokes != null) c.addStrokes(strokes);
       },
     ));
-  }
-
-  /// 눈금 간격 — 한 화면에 5~10칸쯤 되게.
-  static double _niceStep(double span) {
-    final raw = span / 8;
-    final mag = math.pow(10, (math.log(raw) / math.ln10).floor()).toDouble();
-    for (final m in [1, 2, 5, 10]) {
-      if (raw <= mag * m) return mag * m;
-    }
-    return mag * 10;
   }
 
   @override

@@ -23,6 +23,7 @@ const { createAccountsApi } = require('./accounts');
 const { createQuestionsApi } = require('./questions');
 const { createBooksApi } = require('./books');
 const { createNotesApi } = require('./notes');
+const { createFeedbackApi } = require('./feedback');
 const { clientIp, viaProxy, sendError } = require('./http-util');
 const { readText, refuseWhileStuck } = require('./json-store');
 
@@ -214,11 +215,14 @@ function cleanPoints(points, limit = MAX_POINTS_PER_STROKE) {
   return out;
 }
 const COLOR_RE = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
+/** 앱의 PenKind. 없으면 만년필(예전 앱)이라 적지 않는다 */
+const PENS = ['fountain', 'ballpoint', 'pencil', 'brush', 'felt'];
 function cleanStroke(m) {
   if (!m || (typeof m.id !== 'string' && typeof m.id !== 'number')) return null;
   return {
     id: String(m.id).slice(0, 80),
     tool: m.tool === 'highlighter' ? 'highlighter' : 'pen',
+    ...(PENS.includes(m.pen) ? { pen: m.pen } : {}),
     color: typeof m.color === 'string' && COLOR_RE.test(m.color) ? m.color : '#1C2430',
     width: Math.min(200, Math.max(0.1, num(m.width, 3))),
     points: cleanPoints(m.points),
@@ -528,6 +532,7 @@ const communityApi = openOrStop(() => createCommunityApi({ dataDir: DATA_DIR, ch
 const questionsApi = openOrStop(() => createQuestionsApi({ dataDir: DATA_DIR, accounts: accountsApi }));
 const booksApi = openOrStop(() => createBooksApi({ dataDir: DATA_DIR, accounts: accountsApi, covers: (u, ids) => billingApi.covers(u, ids) }));
 const notesApi = createNotesApi({ dataDir: DATA_DIR, accounts: accountsApi }); // 여러 기기에서 이어 쓰는 필기 (docs/notes-api.md)
+const feedbackApi = openOrStop(() => createFeedbackApi({ dataDir: DATA_DIR, accounts: accountsApi, checkKey: contentApi.checkKey })); // 버그·불편 신고 (docs/feedback-api.md)
 
 // ───────────────────────── HTTP (정적 파일) ─────────────────────────
 const MIME = {
@@ -575,6 +580,7 @@ const server = http.createServer((req, res) => {
   // 선생님이 올린 교재 받기 (로그인한 학생만)
   if (booksApi.handle(req, res, reqUrl)) return;
   if (notesApi.handle(req, res, reqUrl)) return;
+  if (feedbackApi.handle(req, res, reqUrl)) return;
   // 문제 콘텐츠 API (앱 다운로드용 /api/content/…, 출제 웹용 /api/admin/…)
   if (contentApi.handle(req, res, reqUrl)) return;
   if (urlPath === '/admin' || urlPath === '/admin/business' || urlPath === '/books') {
@@ -755,6 +761,7 @@ function shutdown() {
   accountsApi.saveSync();
   questionsApi.saveSync();
   booksApi.saveSync();
+  feedbackApi.saveSync();
   for (const ws of wss.clients) { try { ws.close(1001, 'server_shutdown'); } catch (_) { /* ignore */ } }
   server.close();
   setTimeout(() => process.exit(0), 300).unref();

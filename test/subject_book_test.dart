@@ -150,6 +150,15 @@ void main() {
       expect(series.single.isSeries, isTrue);
     });
 
+    test('학교 판은 이름에서 떼어 박스로, 나머지는 대학공통', () async {
+      final s = await _state([
+        for (final (id, school) in [('calc-hyu', '한양대'), ('calc-snu', '서울대'), ('calc', '')])
+          subjectBookJson(id: id, subjectId: 'calc', subject: '미분적분학I', school: school),
+      ]);
+      final by = {for (final g in groupBooks(s.bank.workbooks, series: true)) g.id: (g.name, g.edition)};
+      expect(by.values.toSet(), {('미분적분학I', '한양대'), ('미분적분학I', '서울대'), ('미분적분학I', kCommonEdition)});
+    });
+
     test('새 값(book·bookTitle·no·field)은 저장했다 읽어도 남고, 없어도 된다', () {
       final p = Problem.fromJson({'id': 'p', 'stem': 's', 'answer': '1', 'no': 'N01-4'}, subjectId: 's', subjectName: 's');
       expect(p.no, 'N01-4');
@@ -299,8 +308,11 @@ void main() {
         expect(t.takeException(), isNull);
         await t.pumpWidget(_app(s, const SubjectBookScreen(key: Key('again'), bookId: 'calc')));
         await t.pumpAndSettle();
+        // N제를 풀다 왔으니 N제가 보인다. 개념을 골라 편다
+        await t.tap(find.byKey(const Key('part-example')));
+        await t.pumpAndSettle();
         await t.scrollUntilVisible(find.byKey(const Key('chapter-calc-c2')), 200,
-            scrollable: find.byType(Scrollable).last);
+            scrollable: find.descendant(of: find.byKey(BookFrame.contentsKey), matching: find.byType(Scrollable)).first);
         expect(t.takeException(), isNull);
         await t.tap(find.byKey(const Key('chapter-calc-c2')));
         await t.pump();
@@ -321,7 +333,7 @@ void main() {
         await t.ensureVisible(find.byKey(const Key('volume-2')));
         await t.tap(find.byKey(const Key('volume-2')));
         await t.pumpAndSettle();
-        await t.scrollUntilVisible(find.byKey(const Key('solution-calc-e1')), 200, scrollable: find.byType(Scrollable).last);
+        await t.scrollUntilVisible(find.byKey(const Key('solution-calc-e1')), 200, scrollable: find.descendant(of: find.byKey(BookFrame.contentsKey), matching: find.byType(Scrollable)).first);
         await t.tap(find.byKey(const Key('solution-calc-e1')));
         await t.pumpAndSettle();
         expect(find.byType(SolutionScreen), findsOneWidget);

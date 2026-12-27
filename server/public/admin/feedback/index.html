@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- 사용자가 쓴 글을 보여 주는 화면이라 이 폴더의 스크립트만 돌린다 -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data: blob:; form-action 'none'; base-uri 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <title>Solvit · 신고</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231C2126'/%3E%3Cpath d='M9 10h14M9 16h14M9 22h8' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../business/business.css">
+  <link rel="stylesheet" href="feedback.css">
+</head>
+<body>
+  <main class="login" id="loginPane" hidden>
+    <form id="loginForm" autocomplete="on" novalidate>
+      <p class="wordmark">Solvit</p>
+      <h1>신고</h1>
+      <p class="soft">선생님 아이디와 관리자 키가 모두 있어야 들어갈 수 있습니다.</p>
+      <label>아이디
+        <input id="loginId" name="username" autocomplete="username" autocapitalize="off" spellcheck="false">
+      </label>
+      <label>비밀번호
+        <input id="password" name="password" type="password" autocomplete="current-password">
+      </label>
+      <label>관리자 키
+        <input id="adminKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </label>
+      <p class="error" id="loginError" role="alert" hidden></p>
+      <button class="primary" type="submit" id="loginBtn">들어가기</button>
+      <p class="fine">이 창을 닫으면 로그인과 키가 지워집니다.</p>
+    </form>
+  </main>
+
+  <div id="appPane" hidden>
+    <header class="top">
+      <div class="top-in">
+        <span class="wordmark">Solvit <b>신고</b></span>
+        <nav class="nav" aria-label="화면">
+          <button type="button" data-view="reports">신고</button>
+          <button type="button" data-view="errors">오류 기록</button>
+        </nav>
+        <span class="who">
+          <span id="whoName"></span>
+          <a href="../business/">운영</a>
+          <a href="../">출제실</a>
+          <button class="link" type="button" id="logout">로그아웃</button>
+        </span>
+      </div>
+    </header>
+
+    <main class="page">
+      <div class="head">
+        <h1 id="title"></h1>
+        <button class="link" type="button" id="reload">새로 고침</button>
+      </div>
+      <p class="soft" id="note"></p>
+      <div class="filters" id="filters">
+        <select id="f-status" aria-label="상태"></select>
+        <select id="f-kind" aria-label="종류"></select>
+        <select id="f-version" aria-label="버전"></select>
+        <select id="f-where" aria-label="화면"></select>
+        <select id="f-sort" aria-label="순서"></select>
+        <input id="f-q" type="search" placeholder="글에서 찾기" aria-label="글에서 찾기" autocomplete="off">
+      </div>
+      <p class="error" id="error" role="alert" hidden></p>
+      <p class="soft" id="count" role="status"></p>
+      <div id="list"></div>
+      <button class="link more" type="button" id="more" hidden>더 보기</button>
+    </main>
+  </div>
+
+  <script src="feedback.js"></script>
+</body>
+</html>

@@ -1,5 +1,3 @@
-import 'package:flutter/material.dart';
-
 import '../app/billing.dart';
 import '../screens/subscription_screen.dart' show planName;
 import 'billing_parts.dart';
@@ -20,17 +18,4 @@ String billingSummary(Billing b) {
   final can = b.usableCoupon;
   if (can != null) return '첫 ${fmtMonths(can.months)} 무료 쿠폰을 쓸 수 있어요';
   return '구독하면 모든 교재를 볼 수 있어요';
-}
-
-/// 설정에 놓는 단추 하나.
-class QuietOpen extends StatelessWidget {
-  const QuietOpen({super.key, required this.onPressed});
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => OutlinedButton(
-        style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
-        onPressed: onPressed,
-        child: const Text('보기'),
-      );
 }

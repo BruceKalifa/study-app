@@ -74,9 +74,9 @@ function unit() {
   ok(r.spans.length === 2 && !r.days, '나눠 보내는 중에는 줄이지 않는다');
   const seen = c.rev;
   c = sync(r, { since: seen, era: c.era, study: { spans: [
-    [old + 30 * MIN, old + 90 * MIN, 'phy', 1], [old + HOUR, old + 2 * HOUR, '', 2], [old + 11 * HOUR + 30 * MIN, old + 12 * HOUR + 30 * MIN, 'phy', 0]] } });
+    [old + 30 * MIN, old + 90 * MIN, 'phy', 1], [old + HOUR, old + 2 * HOUR, '', 2], [old + 11 * HOUR + 30 * MIN, old + 12 * HOUR + 30 * MIN, 'phy', 1]] } });
   const [d1, d2] = Object.keys(r.days);
-  eq(r.days[d1], { t: HOUR, a: 90 * MIN, s: { em1: HOUR, phy: HOUR } }, '하루 합계: 겹친 것은 한 번, 타이머와 겹친 것은 타이머로');
+  eq(r.days[d1], { t: HOUR, a: 90 * MIN, s: { phy: 90 * MIN } }, '하루 합계: 푼 시간만. 읽은 시간과 타이머는 넣지 않는다');
   eq(r.days[d2], { t: 0, a: 30 * MIN, s: { phy: 30 * MIN } }, '자정을 넘긴 구간은 두 날로');
   ok(r.spans.length === 1 && c.study.folded === r.folded && c.study.days[d1].t === HOUR, '구간은 지우고 합계를 내려준다');
   sync(r, { since: 0, study: { spans: [[old, old + HOUR, 'em1', 0], [old + 5 * HOUR, old + 6 * HOUR, 'em1', 0]] } });
@@ -84,7 +84,7 @@ function unit() {
   eq(Object.keys(changesOf(r, r.seq).study), ['since', 'spans'], '바뀌지 않은 합계는 다시 보내지 않는다');
   r = student();
   for (let i = 0; i < 5; i++) {
-    sync(r, { since: 0, study: { spans: Array.from({ length: 5000 }, (_, k) => [NOW - (100 - i * 10) * DAY + k * 2000, NOW - (100 - i * 10) * DAY + k * 2000 + 1000, 'a', 0]) } });
+    sync(r, { since: 0, study: { spans: Array.from({ length: 5000 }, (_, k) => [NOW - (100 - i * 10) * DAY + k * 2000, NOW - (100 - i * 10) * DAY + k * 2000 + 1000, 'a', 1]) } });
   }
   ok(r.spans.length <= LIMITS.spans && Object.values(r.days).reduce((n, d) => n + d.a, 0) + r.spans.length * 1000 === 25000 * 1000, '수가 한도를 넘으면 오래된 날부터 줄이고 합은 그대로', [r.spans.length]);
 
