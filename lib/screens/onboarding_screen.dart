@@ -6,6 +6,7 @@ import '../app/goals.dart';
 import '../app/theme.dart';
 import '../core/problem.dart';
 import '../core/subject_book.dart';
+import '../widgets/logo.dart';
 import '../widgets/track_picker.dart';
 import 'workbook_store_screen.dart' show WorkbookCatalog;
 
@@ -100,16 +101,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               padding: const EdgeInsets.fromLTRB(28, 28, 28, 24),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Row(children: [
-                  if (!widget.editing) ...[
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(color: AppColors.ink, borderRadius: BorderRadius.circular(12)),
-                      child: const Icon(Icons.edit_rounded, color: Colors.white, size: 22),
-                    ),
-                    const SizedBox(width: 12),
-                    const Text(kAppName, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.6)),
-                  ],
+                  if (!widget.editing) const LogoWord(height: 46),
                   const Spacer(),
                   for (var i = 0; i < 3; i++)
                     AnimatedContainer(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
 import '../app/theme.dart';
+import '../widgets/logo.dart';
 import '../services/live_sync.dart';
 import 'dashboard_screen.dart';
 import 'community_screen.dart';
@@ -207,20 +208,8 @@ class _Rail extends StatelessWidget {
         right: false,
         child: Column(children: [
           const SizedBox(height: 18),
-          // logo mark
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: AppColors.highlight,
-              borderRadius: BorderRadius.circular(15),
-            ),
-            child: const Icon(Icons.draw_rounded, color: AppColors.ink, size: 26),
-          ),
-          const SizedBox(height: 6),
-          const Text(kAppName,
-              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5, letterSpacing: -0.3)),
-          const SizedBox(height: 18),
+          const LogoMark(height: 52),
+          const SizedBox(height: 22),
           Expanded(
             child: SingleChildScrollView(
               child: Column(children: [

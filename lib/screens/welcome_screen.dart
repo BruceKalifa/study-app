@@ -6,6 +6,7 @@ import '../app/app_state.dart';
 import '../app/theme.dart';
 import '../core/problem.dart';
 import '../services/account_api.dart';
+import '../widgets/logo.dart';
 import '../widgets/track_picker.dart';
 
 /// 첫 화면: 학생 / 선생님 → 로그인 · 회원가입 (또는 로그인 없이 쓰기).
@@ -159,19 +160,15 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     );
 
     final hero = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      Row(children: [
-        Container(
-          width: 52,
-          height: 52,
-          decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(16)),
-          child: const Icon(Icons.draw_rounded, color: Colors.white, size: 30),
-        ),
-        const SizedBox(width: 14),
-        const Text(kAppName, style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: -1)),
-      ]),
+      const LogoWord(height: 84, onDark: true),
       const SizedBox(height: 28),
-      const Text('대학 수업 교재를\n펜으로 바로 풀어요',
-          style: TextStyle(fontSize: 40, fontWeight: FontWeight.w800, color: Colors.white, height: 1.25, letterSpacing: -1.6)),
+      // 좁은 화면에서는 줄을 더 나누지 않고 글자를 줄인다 ("풀어 / 요" 로 끊기지 않게)
+      const FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text('대학 수업 교재를\n펜으로 바로 풀어요',
+            style: TextStyle(fontSize: 40, fontWeight: FontWeight.w800, color: Colors.white, height: 1.25, letterSpacing: -1.6)),
+      ),
       const SizedBox(height: 18),
       Text('내가 고른 교재 · 매일 오답 변형 세트 · 선생님께 1:1 질문',
           style: TextStyle(fontSize: 17, color: Colors.white.withValues(alpha: 0.75), fontWeight: FontWeight.w600)),

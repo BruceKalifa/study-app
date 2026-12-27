@@ -8,6 +8,7 @@ import '../app/theme.dart';
 import '../core/problem.dart' show stageLabel;
 import '../services/account_api.dart';
 import '../widgets/common.dart';
+import '../widgets/logo.dart';
 import '../widgets/math_text.dart';
 import '../widgets/problem_brief.dart';
 import '../widgets/update_dialog.dart' show UpdateTile;
@@ -73,14 +74,8 @@ class _TeacherShellState extends State<TeacherShell> {
             right: false,
             child: Column(children: [
               const SizedBox(height: 18),
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(color: AppColors.correct, borderRadius: BorderRadius.circular(15)),
-                child: const Icon(Icons.co_present_rounded, color: Colors.white, size: 26),
-              ),
-              const SizedBox(height: 6),
-              const Text(kAppName, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5)),
+              const LogoMark(height: 52),
+              const SizedBox(height: 8),
               const Text('선생님', style: TextStyle(color: Colors.white60, fontWeight: FontWeight.w700, fontSize: 11.5)),
               const SizedBox(height: 18),
               for (var i = 0; i < _tabs.length; i++)

@@ -54,6 +54,9 @@ class AppColors {
 
   static const rail = Color(0xFF1C2126);
 
+  /// 어두운 바탕 위 로고의 파랑 (accent 는 묻혀서 밝게)
+  static const logoOnDark = Color(0xFF8FB2FF);
+
   /// 숫자는 고정폭 (진도·시간이 바뀔 때 글자가 흔들리지 않게)
   static const tabular = [FontFeature.tabularFigures()];
 }

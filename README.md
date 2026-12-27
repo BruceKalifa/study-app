@@ -119,7 +119,7 @@ cd server && for t in content community accounts seed purge books; do node tools
 - 교재를 지키려고 앱 화면의 캡처·녹화·화면 공유를 막습니다(`tools/patch_android.sh`). 화면을 찍어 봐야 하는 시험 빌드는 `ALLOW_CAPTURE=1` 을 붙입니다
 - `android/` 폴더는 저장소에 없습니다. 위처럼 만든 뒤 `tools/patch_android.sh` 가 이름, 권한, 펜 입력, 아이콘을 적용합니다
 - CI(`.github/workflows/android.yml`)가 push마다 검사, 테스트, APK 빌드를 하고 Releases에 올립니다
-- 앱 아이콘: 원본은 `assets/icon/solvit_icon_source.png`, 기기에 들어가는 파일은 `assets/icon/android/` 에 있습니다. 원본을 바꾸면 `python3 tools/make_icon.py` 로 다시 만듭니다 (numpy, Pillow 필요)
+- 로고: 윤곽은 `assets/icon/solvit_logo.json` 에 있습니다. 바꾸면 `python3 tools/make_icon.py` 로 앱 아이콘(`assets/icon/android/`)과 화면용 윤곽(`lib/widgets/logo_paths.dart`)을 다시 만듭니다 (Pillow 필요). 화면에서는 `lib/widgets/logo.dart` 의 `LogoWord`, `LogoMark` 를 씁니다
 
 ## 라이선스
 소스 공개(오픈소스). 글꼴 Pretendard, 나눔명조, Noto Serif KR은 SIL Open Font License 1.1.
