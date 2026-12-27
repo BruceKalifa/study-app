@@ -11,7 +11,11 @@ const String kAppName = 'Solvit';
 /// 코드(SolveScreen.endless, AppState.nextEndless)는 그대로 있다.
 const bool kEndlessEnabled = false;
 
-const String kDefaultServer = 'https://pulinote-server.onrender.com';
+const String kDefaultServer = 'https://desktop-4e40r79.tail6b2110.ts.net:8443';
+
+/// 예전에 쓰던 서버. 기기에 이 주소가 저장돼 있으면 [kDefaultServer] 로 바꿔 쓴다 (서버를 옮길 때 옛 주소를 여기에 더한다).
+const kOldServers = ['pulinote-server.onrender.com'];
+String currentServer(String saved) => kOldServers.contains(Uri.tryParse(saved.trim())?.host) ? kDefaultServer : saved;
 
 /// Design tokens — "engineering pad" (공학용 계산지):
 /// 서늘한 회녹색 종이, 흑연(graphite) 글자, 설계도 파랑 하나, 형광펜 노랑은 강조 한 곳에만.

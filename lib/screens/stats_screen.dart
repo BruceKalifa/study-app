@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
 import '../app/theme.dart';
+import '../widgets/analysis_panels.dart';
 import '../widgets/common.dart';
 
 const _sectionTitle = TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -0.4, color: AppColors.ink);
@@ -45,6 +46,12 @@ class StatsScreen extends StatelessWidget {
           // 숫자 넷을 한 줄 띠로 (카드 네 개 대신)
           _FigureStrip(figures: figures, wide: box.maxWidth >= 620),
           const SizedBox(height: 16),
+          _panel(
+            title: '공부시간',
+            subtitle: '교재를 읽고 풀고 쓰는 동안 저절로 재요. 타이머와 겹친 시간은 한 번만 세요',
+            child: StudyTimePanel(app: app),
+          ),
+          const SizedBox(height: 16),
           _twoCol(
             wide,
             _panel(
@@ -83,9 +90,15 @@ class StatsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           _panel(
+            title: '자주 틀리는 유형',
+            subtitle: '많이 틀린 유형부터',
+            child: OftenWrongTopics(app: app),
+          ),
+          const SizedBox(height: 16),
+          _panel(
             title: '단원별 성취도',
             subtitle: '정답률이 낮은 단원부터',
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _unitRows(app, box.maxWidth >= 760)),
+            child: UnitStats(app: app),
           ),
         ],
       );
@@ -159,60 +172,6 @@ class StatsScreen extends StatelessWidget {
       ),
     ]);
   }
-
-  List<Widget> _unitRows(AppState app, bool wide) {
-    final rows = <(String, String, Tally, Color)>[];
-    app.byUnit.forEach((k, v) {
-      final parts = k.split('|');
-      final sub = app.bank.subject(parts.first);
-      rows.add((sub?.name ?? parts.first, parts.length > 1 ? parts[1] : '', v, Color(sub?.color ?? 0xFF5B6475)));
-    });
-    rows.sort((a, b) => a.$3.accuracy.compareTo(b.$3.accuracy));
-    if (rows.isEmpty) {
-      return [const Text('아직 기록이 없어요', style: _meta)];
-    }
-    return [
-      for (final (i, row) in rows.indexed) ...[
-        if (i > 0) const Divider(height: 1),
-        _unitRow(row.$1, row.$2, row.$3, row.$4, wide),
-      ],
-    ];
-  }
-
-  Widget _unitRow(String sub, String unit, Tally t, Color color, bool wide) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Row(children: [
-          Expanded(
-            flex: wide ? 4 : 5,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(unit.isEmpty ? sub : unit,
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-              const SizedBox(height: 3),
-              Row(children: [
-                Container(
-                    width: 7, height: 7, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2))),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: _meta.copyWith(fontSize: 12.5)),
-                ),
-              ]),
-            ]),
-          ),
-          const SizedBox(width: 14),
-          Expanded(flex: 5, child: AccuracyBar(value: t.accuracy, color: accuracyColor(t.accuracy), height: 8)),
-          const SizedBox(width: 14),
-          SizedBox(
-            width: wide ? 150 : 64,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text(pct(t.accuracy),
-                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, fontFeatures: AppColors.tabular)),
-              if (wide)
-                Text('${t.solved}문제, 평균 ${fmtDuration(t.solved == 0 ? 0 : t.timeMs ~/ t.solved)}',
-                    style: _meta.copyWith(fontSize: 12, fontFeatures: AppColors.tabular)),
-            ]),
-          ),
-        ]),
-      );
 }
 
 /// 숫자 넷을 한 장 위에 칸만 나눠서.

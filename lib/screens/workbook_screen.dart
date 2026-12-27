@@ -8,8 +8,7 @@ import '../widgets/math_text.dart';
 import '../widgets/problem_card.dart' show showsOrigin;
 import '../widgets/workbook_card.dart' show stageColor, workbookLevelColor;
 import 'answer_key_screen.dart';
-import 'concept_book_screen.dart';
-import 'concept_screen.dart';
+import 'open_book.dart';
 import 'solve_screen.dart';
 
 /// 교재 한 권: problems in order, progress, 이어 풀기 / 틀린 것만.
@@ -57,17 +56,7 @@ class _WorkbookScreenState extends State<WorkbookScreen> {
     final readOrder = [for (final g in groups) ...g.concepts];
     final showConcepts = _show != 'problem';
     final showProblems = _show != 'concept';
-    void openConcept(Concept c) {
-      // 원본 PDF 개념책: 쪽을 넘겨 읽는 책 화면
-      if (c.pdf != null) {
-        final book = [for (final x in readOrder) if (x.pdf != null) x];
-        final i = book.indexWhere((x) => x.id == c.id);
-        ConceptBookScreen.open(context, concepts: book, index: i < 0 ? 0 : i, workbookId: w.id, color: color);
-        return;
-      }
-      final i = readOrder.indexWhere((x) => x.id == c.id);
-      ConceptScreen.open(context, concepts: readOrder, index: i < 0 ? 0 : i, workbookId: w.id, color: color);
-    }
+    void read(Concept c) => openConcept(context, concepts: readOrder, c: c, workbookId: w.id, color: color);
 
     return Scaffold(
       appBar: AppBar(title: Text(w.series.isNotEmpty ? w.series : (course?.name ?? '교재'))),
@@ -108,7 +97,7 @@ class _WorkbookScreenState extends State<WorkbookScreen> {
                 key: const Key('wb-concepts'),
                 onPressed: () {
                   final next = readOrder.indexWhere((c) => !app.isConceptRead(c.id));
-                  openConcept(readOrder[next < 0 ? 0 : next]);
+                  read(readOrder[next < 0 ? 0 : next]);
                 },
                 style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
                 icon: const Icon(Icons.auto_stories_rounded),
@@ -205,7 +194,7 @@ class _WorkbookScreenState extends State<WorkbookScreen> {
                   child: Column(children: [
                     for (var k = 0; k < g.concepts.length; k++) ...[
                       if (k > 0) const Divider(height: 1),
-                      _ConceptRow(concept: g.concepts[k], color: color, onTap: () => openConcept(g.concepts[k])),
+                      _ConceptRow(concept: g.concepts[k], color: color, onTap: () => read(g.concepts[k])),
                     ],
                   ]),
                 ),

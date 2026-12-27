@@ -156,9 +156,14 @@ class DailySet {
 class StudySession {
   final int start;
   final int ms;
-  const StudySession(this.start, this.ms);
-  Map<String, dynamic> toJson() => {'s': start, 'ms': ms};
-  static StudySession fromJson(Map<String, dynamic> j) => StudySession(_i(j['s']), _i(j['ms']));
+
+  /// 서버에 올렸다 (또는 서버에서 받았다).
+  final bool sent;
+  const StudySession(this.start, this.ms, {this.sent = false});
+  int get end => start + ms;
+  Map<String, dynamic> toJson() => {'s': start, 'ms': ms, if (sent) 'up': 1};
+  static StudySession fromJson(Map<String, dynamic> j) =>
+      StudySession(_i(j['s']), _i(j['ms']), sent: j['up'] == 1);
 }
 
 class TodoItem {

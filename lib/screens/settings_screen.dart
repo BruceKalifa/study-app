@@ -6,8 +6,11 @@ import '../app/theme.dart';
 import '../ink/ink_controller.dart';
 import '../services/handwriting.dart';
 import '../services/live_sync.dart';
+import '../widgets/billing_settings.dart';
 import '../widgets/common.dart';
+import 'invite_screen.dart';
 import 'onboarding_screen.dart';
+import 'subscription_screen.dart';
 import '../widgets/update_dialog.dart' show UpdateTile;
 import 'teacher_shell.dart' show AccountCard;
 
@@ -53,6 +56,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(height: 12),
         const Card(child: Padding(padding: EdgeInsets.symmetric(horizontal: 20, vertical: 4), child: UpdateTile())),
         const SizedBox(height: 28),
+
+        // ---------------- 구독·초대 (학생 계정이고 서버가 구독을 알 때만)
+        if (app.billing.visible)
+          _Section(title: '이용권', children: [
+            _Row(
+              title: '구독',
+              sub: billingSummary(app.billing),
+              trailing: QuietOpen(key: const Key('open-subscription'), onPressed: () => SubscriptionScreen.open(context)),
+            ),
+            _Row(
+              title: '친구 초대',
+              sub: '친구에게 무료 이용을 보내고, 받은 코드를 넣어요',
+              trailing: QuietOpen(key: const Key('open-invite'), onPressed: () => InviteScreen.open(context)),
+            ),
+          ]),
 
         // ---------------- profiles (로그인 없이 쓸 때만)
         if (!app.signedIn)
@@ -204,6 +222,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _switch('풀이 시간 표시', '문제마다 타이머를 보여줘요', s.showTimer, (v) => app.updateSettings((x) => x.showTimer = v)),
           _switch('손글씨로 답 쓰기', '단답형은 문제 아래 답칸에 쓰면 자동 인식해요. 끄면 답칸을 눌러 키패드로 입력해요', s.handwritingAnswer,
               (v) => app.updateSettings((x) => x.handwritingAnswer = v)),
+          _switch('객관식은 고르면 바로 채점', '선지를 누르는 순간 채점해요. 손글씨 답과 시험은 해당되지 않아요', s.gradeOnPick,
+              (v) => app.updateSettings((x) => x.gradeOnPick = v)),
           _switch('정답이면 자동으로 다음 문제', null, s.autoAdvance, (v) => app.updateSettings((x) => x.autoAdvance = v)),
           _switch('전체화면으로 풀기', '문제와 필기 공간만 남겨요. 풀이 화면에서도 바로 켜고 끌 수 있어요', s.fullscreenSolve,
               (v) => app.updateSettings((x) => x.fullscreenSolve = v)),
@@ -280,7 +300,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   final (label, color) = switch (st) {
                     LiveStatus.online => ('연결됨 · 선생님 화면에 공유 중', AppColors.correct),
                     LiveStatus.connecting => ('연결 중…', AppColors.review),
-                    LiveStatus.error => ('연결 실패 · 같은 와이파이인지 확인하세요 (자동 재시도 중)', AppColors.wrong),
+                    LiveStatus.error => ('연결 실패 · 인터넷과 로그인을 확인하세요', AppColors.wrong),
                     LiveStatus.off => ('꺼짐', AppColors.inkMuted),
                   };
                   return _Row(
@@ -337,7 +357,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   context: context,
                   builder: (ctx) => AlertDialog(
                     title: const Text('기록을 모두 지울까요?'),
-                    content: Text('${app.profile.name}님의 풀이 기록, 오답노트, 필기가 모두 삭제돼요. 되돌릴 수 없어요.'),
+                    content: Text('${app.profile.name}님의 풀이 기록, 오답노트, 필기가 모두 삭제돼요. '
+                        '${app.signedIn ? '로그인한 다른 기기와 선생님 화면에서도 지워져요. ' : ''}되돌릴 수 없어요.'),
                     actions: [
                       TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('취소')),
                       FilledButton(

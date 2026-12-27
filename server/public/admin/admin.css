@@ -67,6 +67,8 @@ kbd { border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 
 }
 .tab:hover { color: var(--ink); }
 .tab.is-active { background: #fff; color: var(--ink); box-shadow: var(--shadow); }
+.top-link { color: var(--muted); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.top-link:hover { color: var(--ink); }
 .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 
 .save-state { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); margin-right: 6px; }

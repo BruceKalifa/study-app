@@ -28,6 +28,41 @@ class InkToolbar extends StatelessWidget {
       builder: (context, _) {
         final c = controller;
         final s = c.settings;
+        final tools = <Widget>[
+          _ToolButton(
+            icon: Icons.edit_rounded,
+            tooltip: '펜',
+            active: c.tool == InkTool.pen,
+            color: Color(s.penColor),
+            onTap: () => c.tool = InkTool.pen,
+          ),
+          _ToolButton(
+            icon: Icons.format_color_fill_rounded,
+            glyph: _Glyph.highlighter,
+            tooltip: '형광펜',
+            active: c.tool == InkTool.highlighter,
+            color: Color(s.highlighterColor).withValues(alpha: 1),
+            onTap: () => c.tool = InkTool.highlighter,
+          ),
+          _ToolButton(
+            icon: Icons.auto_fix_normal_rounded,
+            glyph: _Glyph.eraser,
+            tooltip: '지우개 (S펜 버튼을 누른 채 써도 지워져요)',
+            active: c.tool == InkTool.eraser,
+            onTap: () => c.tool = InkTool.eraser,
+          ),
+          _ToolButton(
+            icon: Icons.gesture_rounded,
+            tooltip: '올가미 선택',
+            active: c.tool == InkTool.lasso,
+            onTap: () => c.tool = InkTool.lasso,
+          ),
+          _ToolButton(
+            icon: Icons.show_chart_rounded,
+            tooltip: '함수 그리기',
+            onTap: () => showFunctionSheet(context, c),
+          ),
+        ];
         return Container(
           height: 60,
           padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -37,46 +72,17 @@ class InkToolbar extends StatelessWidget {
             border: Border.all(color: AppColors.line),
             boxShadow: const [BoxShadow(color: Color(0x0F1C2126), blurRadius: 18, offset: Offset(0, 6))],
           ),
-          child: Row(
+          child: LayoutBuilder(builder: (context, box) {
+            final narrow = box.maxWidth < 520; // 폰: 도구까지 한 줄로 밀어서 고른다
+            return Row(
             children: [
-              _ToolButton(
-                icon: Icons.edit_rounded,
-                tooltip: '펜',
-                active: c.tool == InkTool.pen,
-                color: Color(s.penColor),
-                onTap: () => c.tool = InkTool.pen,
-              ),
-              _ToolButton(
-                icon: Icons.format_color_fill_rounded,
-                glyph: _Glyph.highlighter,
-                tooltip: '형광펜',
-                active: c.tool == InkTool.highlighter,
-                color: Color(s.highlighterColor).withValues(alpha: 1),
-                onTap: () => c.tool = InkTool.highlighter,
-              ),
-              _ToolButton(
-                icon: Icons.auto_fix_normal_rounded,
-                glyph: _Glyph.eraser,
-                tooltip: '지우개 (S펜 버튼을 누른 채 써도 지워져요)',
-                active: c.tool == InkTool.eraser,
-                onTap: () => c.tool = InkTool.eraser,
-              ),
-              _ToolButton(
-                icon: Icons.gesture_rounded,
-                tooltip: '올가미 선택',
-                active: c.tool == InkTool.lasso,
-                onTap: () => c.tool = InkTool.lasso,
-              ),
-              _ToolButton(
-                icon: Icons.show_chart_rounded,
-                tooltip: '함수 그리기',
-                onTap: () => showFunctionSheet(context, c),
-              ),
-              const _Divider(),
+              if (!narrow) ...[...tools, const _Divider()],
               Expanded(
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
-                  child: _contextual(context, c, s),
+                  child: narrow
+                      ? Row(children: [...tools, const _Divider(), _contextual(context, c, s)])
+                      : _contextual(context, c, s),
                 ),
               ),
               const _Divider(),
@@ -160,8 +166,8 @@ class InkToolbar extends StatelessWidget {
                   ...extraMenu,
                 ],
               ),
-            ],
-          ),
+            ]);
+          }),
         );
       },
     );

@@ -41,6 +41,15 @@ class PdfStore {
 
   Future<bool> has(String id) async => _mem.containsKey(id) || await storage.read(_path(id)) != null;
 
+  /// 이름들 가운데 기기에 있는 것 (내용은 읽지 않는다).
+  Future<Set<String>> present(Iterable<String> ids) async {
+    final files = (await storage.list('pdfs')).toSet();
+    return {for (final id in ids) if (files.contains('$id.b64')) id};
+  }
+
+  /// 저장해 둔 그대로(base64). 교재 파일을 다시 묶을 때 쓴다.
+  Future<String?> raw(String id) => storage.read(_path(id));
+
   /// PDF 바이트 (없으면 null).
   Future<Uint8List?> bytes(String id) async {
     final hit = _mem[id];

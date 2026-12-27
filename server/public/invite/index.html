@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- /i/<코드> 로 열린다 (server.js). 파일은 /invite/ 에서 가져온다. 외부 추적·분석 코드는 넣지 않는다 -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; form-action 'none'; base-uri 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <title>Solvit 초대장</title>
+  <meta name="description" content="친구가 Solvit 무료 이용권을 보냈어요. 과목 하나를 골라 교재에 바로 필기하며 풀어 보세요.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Solvit">
+  <meta property="og:locale" content="ko_KR">
+  <meta property="og:title" content="친구가 Solvit 무료 이용권을 보냈어요">
+  <meta property="og:description" content="과목 하나를 골라 교재에 바로 필기하며 풀어 보세요. 끝나도 자동으로 결제되지 않아요.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231C2126'/%3E%3Cpath d='M10 22l2-6 8-8 4 4-8 8z' fill='none' stroke='white' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/invite/invite.css">
+</head>
+<body>
+  <main>
+    <p class="wordmark">Solvit</p>
+
+    <section id="loading"><p class="soft">초대장을 확인하고 있어요</p></section>
+
+    <section id="good" hidden>
+      <p class="from" id="from"></p>
+      <h1><mark id="months"></mark><br>무료로 써 보세요</h1>
+      <p class="soft">대학 교재를 앱에서 펴고, 그 위에 바로 필기하며 문제를 풀어요.</p>
+      <ul>
+        <li>과목은 하나를 골라요</li>
+        <li>끝나도 자동으로 결제되지 않아요</li>
+        <li>한 사람당 한 번, 휴대폰 번호로 확인해요</li>
+      </ul>
+      <div class="code">
+        <p class="soft" id="codeLabel">초대 코드</p>
+        <button type="button" id="copy" aria-describedby="copyState"><span id="code"></span></button>
+        <p class="soft" id="copyState" role="status">누르면 복사돼요</p>
+      </div>
+    </section>
+
+    <section id="bad" hidden>
+      <h1 id="badTitle"></h1>
+      <p class="soft" id="badText"></p>
+      <button type="button" class="plain" id="retry" hidden>다시 확인하기</button>
+    </section>
+
+    <div class="acts" id="acts" hidden>
+      <a class="primary" id="open">앱에서 열기</a>
+      <p class="soft" id="openHint" role="status" hidden></p>
+      <a class="plain" id="getAndroid" rel="noopener noreferrer" hidden>안드로이드 앱 받기</a>
+      <a class="plain" id="getIos" rel="noopener noreferrer" hidden>아이폰·아이패드 앱 받기</a>
+    </div>
+    <noscript><p>이 화면을 보려면 브라우저에서 자바스크립트를 켜 주세요.</p></noscript>
+  </main>
+  <script src="/invite/invite.js"></script>
+</body>
+</html>

@@ -50,6 +50,11 @@ const Set<String> _functionNames = <String>{
   'min', 'max', 'round', 'floor', 'ceil',
 };
 
+/// 붙여 쓴 상수 곱: "pii", "ipi", "ie" (π·i·e 만으로 이루어진 낱말).
+final RegExp _constWord = RegExp(r'^(?:pi|i|e){2,}$');
+
+final RegExp _letterRoot = RegExp(r'(\p{L})√', unicode: true);
+
 const String _circled = '①②③④⑤⑥⑦⑧⑨';
 const String _circledNeg = '❶❷❸❹❺❻❼❽❾';
 
@@ -127,6 +132,9 @@ class Grader {
     if (expVals.isNotEmpty && expVals.every((v) => v != null)) {
       final givenItems = _items(givenRaw);
       final givenVals = [for (final x in givenItems) _value(x)];
+      if (_wasText(expectedRaw) && _sameText(expectedRaw, givenRaw, split: false)) {
+        return GradeResult(correct: true, given: givenNorm, expected: p.answer.trim());
+      }
       if (givenVals.isEmpty || givenVals.any((v) => v == null)) {
         return GradeResult(
           correct: false,
@@ -160,10 +168,15 @@ class Grader {
     }
 
     // 그 밖의 답(구간 ( -∞, 3 ] · 집합 · 식 등)은 글자로 비교한다.
-    final expNorm = _symbolic(expectedRaw);
-    final correct = _symbolic(givenRaw).toLowerCase() == expNorm.toLowerCase();
+    final correct = _sameText(expectedRaw, givenRaw) || _sameText(expectedRaw, givenRaw, split: false);
     return GradeResult(correct: correct, given: givenNorm, expected: p.answer.trim());
   }
+
+  static bool _sameText(String a, String b, {bool split = true}) =>
+      _symbolic(a, split: split).toLowerCase() == _symbolic(b, split: split).toLowerCase();
+
+  /// 붙여 쓴 π·i·e 때문에 값으로 못 읽고 글자로 비교하던 정답인가 (e^(πi) = e^πi 처럼 글자로 맞던 답을 그대로 맞게).
+  static bool _wasText(String expectedRaw) => _items(expectedRaw).any((x) => _value(x, split: false) == null);
 
   static final RegExp _thousands = RegExp(r'^\d{1,3}(,\d{3})+(\.\d+)?$');
 
@@ -207,8 +220,8 @@ class Grader {
   }
 
   /// 값 하나를 복소수로 읽는다 (실수는 허수부 0). 못 읽으면 null.
-  static Cx? _value(String raw) {
-    final n = normalize(raw);
+  static Cx? _value(String raw, {bool split = true}) {
+    final n = normalize(raw, split: split);
     if (n == null) return null;
     final r = _evalNumber(n);
     if (r != null) return Cx(r, 0);
@@ -220,9 +233,9 @@ class Grader {
 
   /// 구간·집합처럼 괄호 모양이 뜻을 가르는 답: 공백만 지우고 괄호·쉼표는 그대로 둔다.
   /// 그런 기호가 없으면 예전처럼 [normalize] 로 비교한다 (2x = 2*x).
-  static String _symbolic(String input) {
+  static String _symbolic(String input, {bool split = true}) {
     final raw = plainBraces(input);
-    if (!_symbolicHint.hasMatch(raw)) return _plainParens(normalize(raw) ?? raw.trim());
+    if (!_symbolicHint.hasMatch(raw)) return _plainParens(normalize(raw, split: split) ?? raw.trim());
     final b = StringBuffer();
     for (final r in raw.runes) {
       if (_isSpaceRune(r)) continue;
@@ -283,7 +296,11 @@ class Grader {
     var out = s.replaceAllMapped(minusExp, (m) => '^(-${m[1]})');
     for (var prev = ''; prev != out;) {
       prev = out;
-      out = out.replaceAllMapped(single, (m) => '${m[1]}${m[2]}').replaceAllMapped(top, (m) => '${m[1]}${m[2]}');
+      out = out.replaceAllMapped(single, (m) {
+        // (ie)^2 는 ie^2 이 아니다
+        final power = m.end < m.input.length && m.input[m.end] == '^';
+        return power && _constWord.hasMatch(m[2]!) ? m[0]! : '${m[1]}${m[2]}';
+      }).replaceAllMapped(top, (m) => '${m[1]}${m[2]}');
     }
     return out;
   }
@@ -351,7 +368,9 @@ class Grader {
 
   /// Normalizes handwriting/keypad input to a parseable form; returns null
   /// if empty.
-  static String? normalize(String input) {
+  ///
+  /// [split]: 붙여 쓴 π·i·e 를 곱으로 푼다 ("4πi" → "4*pi*i"). false 면 예전처럼 한 낱말로 둔다.
+  static String? normalize(String input, {bool split = true}) {
     final mapped = StringBuffer();
     for (final r in input.runes) {
       if (_isSpaceRune(r)) continue;
@@ -401,7 +420,7 @@ class Grader {
           mapped.write('^3');
         case 'π':
         case 'Π':
-          mapped.write('pi');
+          mapped.write(split ? 'π' : 'pi'); // 옆 글자와 한 낱말로 붙지 않게 기호로 두었다가 아래에서 pi 로
         case 'ⅈ':
           mapped.write('i');
         default:
@@ -425,8 +444,11 @@ class Grader {
     s = noCommas.toString();
     if (s.isEmpty) return null;
 
-    if (s.contains('√')) s = _expandSqrt(s);
-    s = _insertImplicitMul(s);
+    if (s.contains('√')) {
+      if (split) s = s.replaceAllMapped(_letterRoot, (m) => '${m[1]}*√'); // "i√π" 가 isqrt(…) 라는 한 낱말이 되지 않게
+      s = _expandSqrt(s);
+    }
+    s = _insertImplicitMul(s, split);
     return s.isEmpty ? null : s;
   }
 
@@ -481,6 +503,7 @@ class Grader {
       final end = close < 0 ? s.length : close + 1;
       return _Operand('sqrt(${_expandSqrt(inner)})', end);
     }
+    if (c == 'π') return _Operand('sqrt(π)', j + 1);
     if (_isDigitCh(c) || c == '.') {
       var k = j;
       while (k < s.length && (_isDigitCh(s[k]) || s[k] == '.')) {
@@ -525,7 +548,7 @@ class Grader {
 
   /// Inserts '*' for implicit multiplication: "2pi" -> "2*pi",
   /// "2sqrt(3)" -> "2*sqrt(3)", "3(4)" -> "3*(4)", ")(" -> ")*(".
-  static String _insertImplicitMul(String s) {
+  static String _insertImplicitMul(String s, bool split) {
     final pieces = <_Piece>[];
     var i = 0;
     final n = s.length;
@@ -553,12 +576,22 @@ class Grader {
           }
         }
         pieces.add(_Piece(_K.number, s.substring(start, i)));
+      } else if (c == 'π') {
+        pieces.add(const _Piece(_K.ident, 'pi'));
+        i++;
       } else if (_isLetterCh(c)) {
         final start = i;
         while (i < n && (_isLetterCh(s[i]) || _isDigitCh(s[i]))) {
           i++;
         }
         final word = s.substring(start, i);
+        // "pie" 는 낱말로 본다 (π·e 로 읽히려면 πe 나 pi*e 로)
+        if (split && word != 'pie' && _constWord.hasMatch(word)) {
+          for (final m in RegExp('pi|i|e').allMatches(word)) {
+            pieces.add(_Piece(_K.ident, m[0]!));
+          }
+          continue;
+        }
         final lower = word.toLowerCase();
         final canonical =
             (_functionNames.contains(lower) || lower == 'pi') ? lower : word;

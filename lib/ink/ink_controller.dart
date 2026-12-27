@@ -5,6 +5,7 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 
 import 'ink_model.dart';
+import 'note_paper.dart' show insertByStart;
 import 'shape_snap.dart';
 import 'stroke_renderer.dart';
 
@@ -257,6 +258,31 @@ class InkController extends ChangeNotifier {
     _undo.clear();
     _redo.clear();
     clearSelection(notify: false);
+    _commitChanged();
+  }
+
+  /// 다른 기기에서 온 획을 지금 종이에 합친다. 쓰고 있는 획과 고른 획은 건드리지 않고,
+  /// 되돌리기 기록에도 똑같이 넣어서 되돌리기가 다른 기기의 필기를 지우거나 되살리지 않게 한다.
+  void mergeRemote(List<InkStroke> put, Set<String> drop, {double? pageHeight}) {
+    if (pageHeight != null && pageHeight > this.pageHeight) this.pageHeight = pageHeight;
+    final here = {for (final s in _strokes) s.id};
+    final byId = {for (final s in put) s.id: s};
+    final fresh = [for (final s in put) if (!here.contains(s.id)) s];
+    List<InkStroke> merge(List<InkStroke> l) {
+      final ids = {for (final s in l) s.id};
+      return insertByStart([for (final s in l) if (!drop.contains(s.id)) byId[s.id] ?? s],
+          [for (final s in fresh) if (!ids.contains(s.id)) s]);
+    }
+
+    _strokes = merge(_strokes);
+    for (final h in [_undo, _redo]) {
+      for (var i = 0; i < h.length; i++) {
+        h[i] = merge(h[i]);
+      }
+    }
+    selection.removeAll(drop);
+    sink?.restore(_strokes);
+    activeTick.value++;
     _commitChanged();
   }
 

@@ -8,11 +8,13 @@
 - **출제실**(문제 만들기 웹) 제공 (`http://…/admin`) — 글 + LaTeX 수식으로 문항·지문·문제집 작성
 - 앱이 문제를 내려받는 **콘텐츠 API** (`http://…/api/content/…`, 자세한 내용은 `docs/content-api.md`)
 - **교재 창고** (`http://…/books/`) — 선생님이 `.pulinote` 교재를 올리면 학생 앱이 저절로 받습니다. 학생 가입 추천코드도 여기서 봅니다
+- **요금제, 가입 쿠폰, 친구 초대권, 운영 화면** (`http://…/admin/business/`, 자세한 내용은 `docs/billing-api.md`, 스토어 키 준비는 `docs/billing-setup.md`)
 - **계정, 선생님-학생 연결, 풀이 기록, 1:1 질문** (자세한 내용은 `docs/accounts-api.md`)
 - 앱의 **커뮤니티 게시판**과 **공부시간 순위** (`http://…/api/community/…`, `/api/ranking`, 자세한 내용은 `docs/community-api.md`)
 
 학생별 제출 기록(최근 200개)과 통계는 `server/data/records.json` 에 저장되어, 서버를 껐다 켜도 남아 있습니다.
-필기 자체는 저장하지 않고, 학생이 지금 보고 있는 페이지의 필기만 메모리에 들고 있습니다.
+실시간 화면의 필기는 저장하지 않고, 학생이 지금 보고 있는 페이지의 필기만 메모리에 들고 있습니다.
+여러 기기에서 이어 쓰는 필기는 `server/data/notes/` 에 사람마다 따로 저장합니다 (`docs/notes-api.md`).
 
 ## 1. 선생님 컴퓨터에서 실행하기
 
@@ -81,16 +83,19 @@ npm run sim
 선생님 화면에서 실시간으로 필기가 나타나는지 확인할 수 있습니다.
 
 ```bash
+# 서버를 LIVE_OPEN=1 로 켜야 합니다 (이 컴퓨터 안에서 연습할 때만)
 node tools/sim-student.js --forever            # 계속 반복 (Ctrl + C 로 종료)
 node tools/sim-student.js ws://192.168.0.12:8080/ws --count 2 --speed 2
 ```
 
 > 시뮬레이터 학생도 기록에 남습니다. 지우려면 서버를 끄고 `data/records.json` 을 삭제하세요.
 
-자동 점검: 서버를 켠 상태에서 `npm test` 를 실행하면 선생님·학생 역할의 테스트 클라이언트가 접속해
+자동 점검: 서버를 켠 상태에서 `npm test` 를 실행하면 (서버와 같은 `TEACHER_SIGNUP_CODE` 나 선생님 로그인 토큰 `TEACHER_TOKEN` 이 환경변수에 있어야 합니다) 선생님·학생 역할의 테스트 클라이언트가 접속해
 snapshot, 실시간 획 중계, 메시지 전달, records.json 저장 등을 확인합니다. (테스트 학생 "테스트봇"이 기록에 남습니다.)
 
 ## 3. 선생님 화면 사용법
+
+처음 열면 로그인이 필요하다고 나옵니다. 안내를 눌러 교재 창고(`/books/`)에서 선생님 아이디로 로그인한 뒤, 같은 탭에서 이 화면으로 돌아오면 됩니다.
 
 - **실시간 탭**: 접속 중이거나 오늘 접속했던 학생이 종이 모양 칸으로 보입니다.
   칸마다 이름, 접속 상태(초록 점), 지금 푸는 문제, 마지막 제출 결과(정답/오답과 제출한 답)가 표시되고,
@@ -110,7 +115,7 @@ snapshot, 실시간 획 중계, 메시지 전달, records.json 저장 등을 확
 
 ### 열기
 
-1. 서버를 켭니다(`npm start`). 검은 창에 **`★ 출제 도구 관리자 키: 482913`** 같은 6자리 키가 표시됩니다.
+1. 서버를 켭니다(`npm start`). 검은 창에 **`★ 출제 도구 관리자 키: …`** 가 표시됩니다.
    - 키는 처음 켤 때 한 번 만들어 `server/data/admin-key.txt` 에 저장되므로 다음에 켜도 같습니다.
    - 키를 바꾸려면 이 파일을 지우고 다시 켜거나, `ADMIN_KEY=원하는키 npm start` (PowerShell: `$env:ADMIN_KEY="원하는키"; npm start`).
 2. 브라우저에서 **`http://<선생님 PC 주소>:8080/admin`** 을 엽니다. (이 컴퓨터에서는 `http://localhost:8080/admin`)
@@ -196,7 +201,7 @@ snapshot, 실시간 획 중계, 메시지 전달, records.json 저장 등을 확
 - 무료 요금제는 한동안 접속이 없으면 서버가 잠들거나, 재시작 시 디스크가 초기화되어 `data/records.json` 이 지워질 수 있습니다.
   기록(커뮤니티 글·순위 포함)을 계속 남기려면 영구 디스크(볼륨)를 붙이고 `DATA_DIR` 환경변수로 그 경로를 지정하세요.
   **만든 문제(`content/`)도 같은 이유로 지워질 수 있으니** `CONTENT_DIR` 도 영구 디스크로 지정하고, `ADMIN_KEY` 를 긴 값으로 정하세요.
-- 선생님 화면(실시간 필기)에는 로그인 기능이 없습니다. 인터넷에 공개하면 주소를 아는 누구나 선생님 화면을 볼 수 있으니, 주소를 외부에 공유하지 마세요.
+- 선생님 화면(실시간 필기)은 선생님으로 로그인해야 보입니다.
   출제실과 관리 API 는 관리자 키가 있어야 쓸 수 있지만, 문제 내려받기(`/api/content/…`)는 키 없이 열려 있습니다.
 
 ## 7. 참고 (개발자용)
@@ -214,6 +219,7 @@ snapshot, 실시간 획 중계, 메시지 전달, records.json 저장 등을 확
 - 환경변수: `PORT`(기본 8080), `HOST`(기본 0.0.0.0), `DATA_DIR`(기본 `server/data`),
   `CONTENT_DIR`(기본 `server/content`), `SEED_DIR`(기본 `assets/problems`), `ADMIN_KEY`(없으면 `data/admin-key.txt`),
   `TZ_OFFSET_MIN`(날짜 계산, 기본 540 = 한국 시간), `TEACHER_SIGNUP_CODE`(선생님 가입 승인 코드, 없으면 선생님 가입이 닫힘),
+  `TRUST_PROXY=cloudflare`(Cloudflare Tunnel 뒤) 또는 `tailscale`(Tailscale Funnel 뒤에서 켤 때만. 횟수 제한에 진짜 접속자 주소를 쓴다),
   `STUDENT_SIGNUP_CODES`(학생 추천코드를 고정할 때), `CLOSED_COHORTS`(새 가입을 받지 않는 부류, 기본 `high,nsu`),
   `SEED_ACCOUNTS`(처음 켤 때 넣을 계정).
 - 기타 주소: `GET /api/info`(학생 앱용 주소 목록, `adminUrls` 추가), `GET /healthz`.
@@ -225,4 +231,5 @@ snapshot, 실시간 획 중계, 메시지 전달, records.json 저장 등을 확
 - 테스트:
   - `npm run test:content` — 임시 폴더로 서버를 직접 띄워 콘텐츠 API 전체를 확인합니다(서버를 켜 둘 필요 없음, 기본 문제·기록은 건드리지 않음).
   - `npm run test:community` — 임시 폴더로 서버를 직접 띄워 커뮤니티·순위 API(검증, 도배 방지, 신고·숨김, 관리, 이름 가리기, userId 비노출, 재시작 후 유지)를 확인합니다.
+  - `npm run test:billing`, `npm run test:store` — 요금제·쿠폰·초대권 규칙(가짜 스토어)과, 자료 파일이 깨지거나 잠기거나 저장이 막혔을 때를 확인합니다.
   - `npm test` (= `npm run test:live`) — 켜 둔 서버(localhost:8080)에 접속해 실시간 기능을 확인합니다.

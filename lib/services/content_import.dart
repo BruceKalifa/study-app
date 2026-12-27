@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io' show gzip;
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
@@ -52,6 +53,24 @@ class ContentImport {
   final Storage storage;
 
   static const _indexPath = 'imports/_index.json';
+
+  /// 교재 JSON 에서 PDF 를 떼어 내고 남기는 이름 목록. PDF 는 [PdfStore] 에만 둔다:
+  /// 교재마다 몇 MB 라서 JSON 에 함께 두면 앱을 켤 때마다 수십 권의 PDF 를 모두 읽게 된다.
+  static const _refs = 'pdfRefs';
+
+  PdfStore get _pdfs => PdfStore.instance ?? PdfStore(storage);
+
+  /// [j] 의 PDF 를 기기에 두고 JSON 에는 이름만 남긴다. 저장이 안 된 PDF 는 JSON 에 그대로 둔다.
+  Future<bool> _detachPdfs(Map<String, dynamic> j) async {
+    final pdfs = j['pdfs'];
+    if (pdfs is! Map || pdfs.isEmpty) return false;
+    final kept = await _pdfs.present(await _pdfs.putAll(pdfs));
+    if (kept.isEmpty) return false;
+    j[_refs] = {for (final r in (j[_refs] as List? ?? const [])) '$r', ...kept}.toList();
+    final left = {for (final e in pdfs.entries) if (!kept.contains('${e.key}')) '${e.key}': e.value};
+    left.isEmpty ? j.remove('pdfs') : j['pdfs'] = left;
+    return true;
+  }
   static const format = 'pulinote-bundle';
 
   /// Several books in one file: `{format:'pulinote-collection', books:[bundle, …]}`.
@@ -103,14 +122,20 @@ class ContentImport {
       for (final c in (j['courses'] as List? ?? const []))
         if (c is Map) Subject.fromJson(c.map((k, v) => MapEntry('$k', v))),
     ];
-    // 학교를 따로 적지 않은 옛 교재: 과목 대상이 특정 학교('한양대')였으면 그 학교 교재로 본다 (예전처럼 한양대생에게만).
+    // 학교를 따로 적지 않은 옛 교재: 과목 대상이 특정 학교('한양대')였으면 그 학교 판으로 본다 (추천 순서와 학교별 코스에 쓴다).
     final schoolsOf = <String, List<String>>{
       for (final c in courses) c.id: [for (final g in c.grades) if (kUniversities.contains(g)) g],
     };
-    final wbs = [
+    var wbs = [
       for (final w in Workbook.listFromJson(j['workbooks'] ?? const []))
-        if (w.schools.isEmpty && (schoolsOf[w.course]?.isNotEmpty ?? false)) w.withSchools(schoolsOf[w.course]!) else w,
+        if (w.schools.isEmpty && (schoolsOf[w.course]?.isNotEmpty ?? false)) w.copyWith(schools: schoolsOf[w.course]!) else w,
     ];
+    // 한 파일에 한 과목의 개념 · N제 · 모의고사가 함께 있으면 과목 책 한 권이다 (`book` 을 적지 않았어도).
+    if (wbs.length > 1 &&
+        wbs.every((w) => w.book.isEmpty && w.course == wbs.first.course) &&
+        wbs.any((w) => w.conceptIds.isNotEmpty)) {
+      wbs = [for (final w in wbs) w.copyWith(book: '${j['id']}', bookTitle: '${j['title'] ?? ''}')];
+    }
     return BookBundle('${j['id']}', '${j['title'] ?? j['id']}', courses, wbs);
   }
 
@@ -131,14 +156,14 @@ class ContentImport {
 
   /// Validates and stores the book(s) in [bytes]; a book with the same id is replaced.
   Future<List<BookBundle>> add(List<int> bytes, {String sha = ''}) async {
-    final all = decodeAll(bytes);
+    // 큰 교재를 푸는 동안 화면이 멈추지 않게 따로 돌린다
+    final all = bytes.length > 200000 ? await Isolate.run(() => decodeAll(bytes)) : decodeAll(bytes);
     final parsed = [for (final j in all) parse(j)];
     if (parsed.any((b) => b.problemCount == 0 && b.conceptCount == 0)) throw const FormatException('문항이 없어요');
     var books = await list();
     for (var k = 0; k < all.length; k++) {
       final bundle = parsed[k];
-      // 원본 PDF 는 따로 둔다 (그릴 때 바로 꺼내게). 교재 JSON 에도 남겨 서버에 다시 올릴 때 함께 간다.
-      await (PdfStore.instance ?? PdfStore(storage)).putAll(all[k]['pdfs']);
+      await _detachPdfs(all[k]);
       await storage.write('imports/${bundle.id}.json', jsonEncode(all[k]));
       books = books.where((b) => b.id != bundle.id).toList()
         ..add(ImportedBook(bundle.id, bundle.title, bundle.problemCount, DateTime.now().millisecondsSinceEpoch, sha));
@@ -160,7 +185,18 @@ class ContentImport {
       final raw = await storage.read('imports/$id.json');
       if (raw == null) continue;
       try {
-        books.add((jsonDecode(raw) as Map).cast<String, dynamic>());
+        final j = (jsonDecode(raw) as Map).cast<String, dynamic>();
+        final refs = j.remove(_refs) as List? ?? const [];
+        if (refs.isNotEmpty) {
+          final pdfs = <String, dynamic>{...?(j['pdfs'] as Map?)?.cast<String, dynamic>()};
+          for (final r in refs) {
+            final b64 = await _pdfs.raw('$r');
+            if (b64 == null) throw StateError('pdf $r 없음'); // 그림이 빠진 교재를 서버에 올리지 않는다
+            pdfs['$r'] = b64;
+          }
+          j['pdfs'] = pdfs;
+        }
+        books.add(j);
       } catch (e) {
         debugPrint('imported $id broken: $e');
       }
@@ -208,7 +244,9 @@ class ContentImport {
       final raw = await storage.read('imports/${b.id}.json');
       if (raw == null) continue;
       try {
-        out.add(parse((jsonDecode(raw) as Map).cast<String, dynamic>()));
+        final j = (jsonDecode(raw) as Map).cast<String, dynamic>();
+        out.add(parse(j));
+        if (await _detachPdfs(j)) await storage.write('imports/${b.id}.json', jsonEncode(j)); // 예전 버전이 저장한 교재는 처음 한 번 고쳐 둔다
       } catch (e) {
         debugPrint('imported ${b.id} broken: $e');
       }
@@ -239,6 +277,7 @@ class ContentImport {
             ...e.concepts.where((x) => !c.concepts.any((y) => y.id == x.id)),
             ...c.concepts,
           ]),
+          field: e.field.isEmpty ? c.field : e.field,
         );
       }
       for (final w in book.workbooks) {

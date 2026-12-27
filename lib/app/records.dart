@@ -1,7 +1,10 @@
 /// Learning records: attempts and per-problem state (오답노트 / 복습 일정).
 library;
 
+import 'dart:math' as math;
+
 import '../services/account_api.dart' show Account;
+import 'theme.dart' show currentServer;
 
 class Attempt {
   final String id;
@@ -18,6 +21,10 @@ class Attempt {
   final String mode; // practice | review | variant | today
   final bool hasInk;
 
+  /// 공부시간을 저절로 재고 [ProblemState.isDue] 복습 규칙을 쓰는 앱에서 풀었다.
+  /// 아니면(예전 풀이, 옛 앱을 쓰는 다른 기기) 걸린 시간을 따로 더하고 예전 복습 규칙으로 센다.
+  final bool tracked;
+
   const Attempt({
     required this.id,
     required this.problemId,
@@ -32,6 +39,7 @@ class Attempt {
     required this.at,
     required this.mode,
     required this.hasInk,
+    this.tracked = false,
   });
 
   bool get isVariant => problemId != baseId;
@@ -50,6 +58,7 @@ class Attempt {
         'at': at,
         'mode': mode,
         'ink': hasInk,
+        if (tracked) 'v': 2,
       };
 
   static Attempt fromJson(Map<String, dynamic> j) => Attempt(
@@ -66,11 +75,49 @@ class Attempt {
         at: (j['at'] as num?)?.toInt() ?? 0,
         mode: (j['mode'] as String?) ?? 'practice',
         hasInk: j['ink'] == true,
+        tracked: j['v'] == 2,
       );
 }
 
 /// Review intervals in days for 오답 복습 (stage 0 → 1 day, …).
 const List<int> kReviewIntervals = [1, 3, 7, 14];
+
+/// 손으로 정한 오답노트 상태(졸업 · 다시 넣기), 또는 예전 앱이 저장해 둔 상태. 여기서부터 그 뒤의 풀이를 이어 센다.
+class ReviewMark {
+  const ReviewMark({required this.open, required this.since, required this.at, this.stage = 0, this.next = 0});
+
+  /// 오답노트에 있다.
+  final bool open;
+
+  /// 오답노트에 들어온(틀린) 때, 또는 졸업한 때.
+  final int since;
+
+  /// 이때까지의 풀이는 이 상태에 이미 들어 있다.
+  final int at;
+  final int stage;
+  final int next;
+
+  /// 두 기기의 상태가 다르면 나중 일이 이긴다 (server/record-sync.js 의 later 와 같다).
+  static ReviewMark later(ReviewMark a, ReviewMark b) {
+    for (final (x, y) in [
+      (a.since, b.since),
+      (a.open ? 1 : 0, b.open ? 1 : 0),
+      (a.at, b.at),
+      (a.stage, b.stage),
+    ]) {
+      if (x != y) return x > y ? a : b;
+    }
+    return a;
+  }
+
+  List<int> toJson() => [open ? 1 : 0, since, at, stage, next];
+
+  static ReviewMark? fromJson(Object? j) {
+    if (j is! List || j.length < 5 || j.any((x) => x is! num)) return null;
+    final [o, s, a, g, n] = [for (final x in j.take(5)) (x as num).toInt()];
+    return s <= 0 ? null : ReviewMark(open: o == 1, since: s, at: a, stage: g, next: n);
+  }
+}
 
 class ProblemState {
   final String baseId;
@@ -88,6 +135,12 @@ class ProblemState {
   String? lastWrongAnswer;
   String? lastWrongAttemptId;
 
+  ReviewMark? mark;
+
+  /// 북마크 · 메모를 마지막으로 바꾼 때 (0 = 바꾼 적 없다).
+  int bookmarkedAt;
+  int noteAt;
+
   ProblemState(
     this.baseId, {
     this.attempts = 0,
@@ -103,18 +156,42 @@ class ProblemState {
     this.note = '',
     this.lastWrongAnswer,
     this.lastWrongAttemptId,
+    this.mark,
+    this.bookmarkedAt = 0,
+    this.noteAt = 0,
   });
 
-  bool isDue(int now) => inWrongNote && (nextReviewAt ?? 0) <= now;
+  /// 복습할 날이 되었나. 시각이 아니라 날짜로 본다 (어젯밤 늦게 틀린 문제도 오늘 아침부터).
+  bool isDue(int now) {
+    if (!inWrongNote) return false;
+    final d = DateTime.fromMillisecondsSinceEpoch(nextReviewAt ?? 0);
+    return DateTime(d.year, d.month, d.day).millisecondsSinceEpoch <= now;
+  }
 
   /// Apply one graded attempt (base or variant).
-  void apply({required bool ok, required int at, required String answer, required String attemptId}) {
+  void apply(Attempt a) {
+    _count(a);
+    _review(a);
+  }
+
+  void _count(Attempt a) {
     attempts++;
-    lastAt = at;
-    lastCorrect = ok;
-    if (ok) {
+    lastAt = a.at;
+    lastCorrect = a.correct;
+    if (a.correct) {
       correct++;
-      if (inWrongNote) {
+    } else {
+      wrong++;
+      lastWrongAnswer = a.answer;
+      lastWrongAttemptId = a.id;
+    }
+  }
+
+  /// 복습할 날이 되어 맞혔을 때만 한 단계 오른다. 그 전에 맞히면 단계도 날짜도 그대로 둔다.
+  void _review(Attempt a) {
+    final at = a.at;
+    if (a.correct) {
+      if (a.tracked ? isDue(at) : inWrongNote) {
         reviewStage++;
         if (reviewStage >= kReviewIntervals.length - 1) {
           inWrongNote = false;
@@ -125,15 +202,55 @@ class ProblemState {
         }
       }
     } else {
-      wrong++;
       inWrongNote = true;
       reviewStage = 0;
       resolvedAt = null;
-      // allow an immediate retry today, then schedule tomorrow
+      // 틀린 날 바로 다시 맞힌 것은 복습으로 세지 않는다. 첫 복습은 내일
       nextReviewAt = at + kReviewIntervals[0] * Duration.millisecondsPerDay;
-      lastWrongAnswer = answer;
-      lastWrongAttemptId = attemptId;
     }
+  }
+
+  /// 손으로 정한 상태로 바꾼다.
+  void setMark(ReviewMark m) {
+    mark = m;
+    inWrongNote = m.open;
+    reviewStage = m.stage;
+    nextReviewAt = m.open ? m.next : null;
+    resolvedAt = m.open ? null : m.since;
+  }
+
+  /// 풀이 기록 전체에서 문제별 상태를 다시 셈한다. 손으로 정한 상태 · 북마크 · 메모는 [old] 에서 이어받는다.
+  /// [attempts] 는 오래된 것부터.
+  static Map<String, ProblemState> rebuild(List<Attempt> attempts, Map<String, ProblemState> old) {
+    final out = <String, ProblemState>{};
+    final live = <String>{}; // 손으로 정한 상태보다 나중 풀이가 나온 문제
+    for (final o in old.values) {
+      if (o.mark == null && !o.bookmarked && o.bookmarkedAt == 0 && o.note.isEmpty && o.noteAt == 0) continue;
+      final s = out[o.baseId] = ProblemState(o.baseId,
+          bookmarked: o.bookmarked, bookmarkedAt: o.bookmarkedAt, note: o.note, noteAt: o.noteAt);
+      if (o.mark case final m?) s.setMark(m);
+    }
+    for (final a in attempts) {
+      final s = out[a.baseId] ??= ProblemState(a.baseId);
+      s._count(a);
+      final m = s.mark;
+      if (m == null || live.contains(a.baseId) || a.at > m.at || (!a.correct && a.at > m.since)) {
+        live.add(a.baseId);
+        s._review(a);
+      }
+    }
+    return out;
+  }
+
+  /// 예전 앱이 저장한 상태를 그대로 굳힌다 — 새 규칙으로 다시 셈해도 졸업한 문제가 되돌아오지 않는다.
+  /// [wrongAt] 은 마지막으로 틀린 때.
+  void freeze(int? wrongAt) {
+    if (bookmarked) bookmarkedAt = 1;
+    if (note.isNotEmpty) noteAt = 1;
+    if (mark != null || (!inWrongNote && resolvedAt == null)) return;
+    final since = math.max(1, inWrongNote ? wrongAt ?? lastAt : resolvedAt!);
+    mark = ReviewMark(
+        open: inWrongNote, since: since, at: math.max(lastAt, since), stage: reviewStage, next: nextReviewAt ?? 0);
   }
 
   Map<String, dynamic> toJson() => {
@@ -151,6 +268,9 @@ class ProblemState {
         'note': note,
         'lwa': lastWrongAnswer,
         'lwid': lastWrongAttemptId,
+        if (mark != null) 'mark': mark!.toJson(),
+        if (bookmarkedAt > 0) 'bmAt': bookmarkedAt,
+        if (noteAt > 0) 'noteAt': noteAt,
       };
 
   static ProblemState fromJson(Map<String, dynamic> j) => ProblemState(
@@ -168,6 +288,9 @@ class ProblemState {
         note: (j['note'] as String?) ?? '',
         lastWrongAnswer: j['lwa'] as String?,
         lastWrongAttemptId: j['lwid'] as String?,
+        mark: ReviewMark.fromJson(j['mark']),
+        bookmarkedAt: (j['bmAt'] as num?)?.toInt() ?? 0,
+        noteAt: (j['noteAt'] as num?)?.toInt() ?? 0,
       );
 }
 
@@ -211,6 +334,9 @@ class AppSettings {
   bool showTimer;
   bool handwritingAnswer;
   bool autoAdvance;
+
+  /// 객관식은 선지를 고르는 순간 채점한다 (연습에서만). 손글씨 답은 잘못 읽을 수 있어 해당 없음.
+  bool gradeOnPick;
   bool shuffleChoicesInVariants;
 
   /// Solve screen opens in full screen (only the paper and the pen tools).
@@ -229,6 +355,7 @@ class AppSettings {
     this.showTimer = true,
     this.handwritingAnswer = true,
     this.autoAdvance = false,
+    this.gradeOnPick = false,
     this.shuffleChoicesInVariants = true,
     this.fullscreenSolve = true,
     this.examFont = true,
@@ -242,6 +369,7 @@ class AppSettings {
         'showTimer': showTimer,
         'handwritingAnswer': handwritingAnswer,
         'autoAdvance': autoAdvance,
+        'gradeOnPick': gradeOnPick,
         'fullscreenSolve': fullscreenSolve,
         'examFont': examFont,
         'showOrigin': showOrigin,
@@ -249,11 +377,12 @@ class AppSettings {
 
   static AppSettings fromJson(Map<String, dynamic> j) => AppSettings(
         dailyGoal: (j['dailyGoal'] as num?)?.toInt() ?? 10,
-        serverUrl: (j['serverUrl'] as String?) ?? '',
+        serverUrl: currentServer((j['serverUrl'] as String?) ?? ''),
         liveEnabled: j['liveEnabled'] == true,
         showTimer: j['showTimer'] != false,
         handwritingAnswer: j['handwritingAnswer'] != false,
         autoAdvance: j['autoAdvance'] == true,
+        gradeOnPick: j['gradeOnPick'] == true,
         fullscreenSolve: j['fullscreenSolve'] != false,
         examFont: j['examFont'] != false,
         showOrigin: j['showOrigin'] == true,

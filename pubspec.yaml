@@ -18,6 +18,8 @@ dependencies:
   web_socket_channel: ^3.0.3
   flutter_svg: ^2.0.10
   webview_flutter: ^4.9.0 # 3D 수업(three.js)을 앱 안에서 재생
+  in_app_purchase: ^3.3.2 # 구독 결제 (공식 패키지, Play Billing 9 — 안드로이드 minSdk 23 이상이면 된다)
+  in_app_purchase_android: ^0.5.5 # 구글 기본 요금제(base plan) 고르기·바꾸기
 
 # patched copy: Korean glyph fallback inside math + spacing kept at line breaks (third_party/flutter_math_fork/README.md)
 dependency_overrides:

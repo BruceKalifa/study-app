@@ -396,18 +396,27 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  test('wrong answers schedule spaced review and graduate after 3 correct reviews', () async {
+  test('wrong answers schedule spaced review: 복습할 날에 세 번 맞혀야 졸업하고, 그 전에 맞힌 것은 세지 않는다', () async {
     final app = AppState(storage: MemoryStorage(), baseBank: ProblemBank(const <Subject>[]), enableLive: false);
     await app.init();
     const p = Problem(id: 'x1', subjectId: 'math', subjectName: '수학', stem: '1+1?', answer: '2');
     await app.record(p, answer: '3', expected: '2', correct: false, timeMs: 1000, mode: 'practice');
     expect(app.stateOf('x1').inWrongNote, isTrue);
+    final next = app.stateOf('x1').nextReviewAt;
     for (var i = 0; i < 3; i++) {
+      await app.record(p, answer: '2', expected: '2', correct: true, timeMs: 1000, mode: 'review');
+    }
+    expect(app.stateOf('x1').inWrongNote, isTrue, reason: '틀린 날 바로 다시 맞힌 것');
+    expect(app.stateOf('x1').reviewStage, 0);
+    expect(app.stateOf('x1').nextReviewAt, next);
+    for (var i = 0; i < 3; i++) {
+      expect(app.stateOf('x1').inWrongNote, isTrue);
+      app.stateOf('x1').nextReviewAt = DateTime.now().millisecondsSinceEpoch; // 복습할 날이 왔다
       await app.record(p, answer: '2', expected: '2', correct: true, timeMs: 1000, mode: 'review');
     }
     expect(app.stateOf('x1').inWrongNote, isFalse);
     expect(app.resolvedWrong.length, 1);
-    expect(app.totalSolved, 4);
+    expect(app.totalSolved, 7);
     expect(app.streak, 1);
   });
 
@@ -977,6 +986,8 @@ void main() {
       expect(out.contains(r'<\/script>'), isTrue, reason: '런타임 안의 </script 는 이스케이프');
       expect(out.contains("connect-src 'none'"), isTrue);
       expect(out.contains("default-src 'none'"), isTrue);
+      expect(out.contains('user-select:none!important'), isTrue, reason: '글자를 골라 복사할 수 없다');
+      expect(out.contains('"copy"'), isTrue);
       expect(out.indexOf('Content-Security-Policy') < out.indexOf('Solvit3D.lesson'), isTrue, reason: 'CSP 가 먼저');
       // <head> 없는 조각도 감싼다
       final bare = composeLessonHtml('<div id="a"></div><script>Solvit3D.lesson({})</script>', 'var R=2;');
@@ -1421,6 +1432,10 @@ void main() {
       expect((await tApp.api!.books()).single.bookIds, ['sample-type-01']);
 
       expect(st.importedBooks, isEmpty);
+      // 공개한 교재도 이용권이 있어야 받는다: 가입 쿠폰을 쓴다 (docs/billing-api.md)
+      final use = await HttpClient().postUrl(Uri.parse('${st.api!.base}/api/coupon/use'));
+      use.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${st.api!.token}');
+      expect((await use.close()).statusCode, 200);
       expect(await st.syncBooks(), '교재 1권을 받았어요');
       expect(st.importedBooks.single.id, 'sample-type-01');
       expect(st.bank.workbook('sample-type-01'), isNotNull, reason: '학생 내 교재에 담긴다');

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
+import '../app/book_shelf.dart';
 import '../app/goals.dart';
 import '../app/theme.dart';
 import '../core/problem.dart';
+import '../core/subject_book.dart';
 import '../widgets/track_picker.dart';
 import 'workbook_store_screen.dart' show WorkbookCatalog;
 
@@ -84,7 +86,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       '학교별 수업 교재와 인적성 교재가 있어요. 고른 교재가 "내 교재"에 담기고, 내 교재의 문제로 오늘의 세트가 만들어져요. 나중에 언제든 더 담을 수 있어요.',
     ];
     final last = _step == 2;
-    final n = _workbooks.length;
+    // 과목 책은 문제집 여러 개가 들어 있어도 한 권으로 센다
+    final picked = groupBooks([for (final id in _workbooks) app.bank.workbook(id) ?? app.lockedWorkbook(id) ?? Workbook(id: id, title: id, course: '')]);
+    final n = picked.length;
     return Scaffold(
       backgroundColor: AppColors.paper,
       appBar: widget.editing ? AppBar(title: const Text('학습 설정')) : null,
@@ -149,7 +153,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     const SizedBox(width: 16),
                     Expanded(
                       child: Text(
-                        n == 0 ? '아직 고른 교재가 없어요' : '내 교재 $n권: ${[for (final id in _workbooks) app.bank.workbook(id)?.title ?? id].join(', ')}',
+                        n == 0 ? '아직 고른 교재가 없어요' : '내 교재 $n권: ${[for (final g in picked) g.title].join(', ')}',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.inkSoft),

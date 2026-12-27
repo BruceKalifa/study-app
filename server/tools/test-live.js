@@ -4,6 +4,7 @@
  * 실시간 서버 점검용 테스트 클라이언트 (선생님 + 테스트 학생 역할)
  *
  *   npm test                                  (서버가 localhost:8080 에서 켜져 있어야 함)
+ *   선생님 역할은 로그인이 필요하다: 환경변수 TEACHER_TOKEN(로그인 토큰)이나, 서버와 같은 TEACHER_SIGNUP_CODE(시험용 선생님을 새로 만든다)
  *   node tools/test-live.js ws://localhost:8080/ws [--records path/to/records.json] [--expect-sim]
  *
  * 확인하는 것: snapshot 수신, 실시간 획 중계, 서버 상태 누적, erase/restore/clear 중계,
@@ -13,6 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
+const crypto = require('crypto');
 const { WebSocket } = require('ws');
 
 const argv = process.argv.slice(2);
@@ -22,6 +24,33 @@ const RECORDS = ri >= 0 ? path.resolve(argv[ri + 1])
   : path.join(process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(__dirname, '..', 'data'), 'records.json');
 const EXPECT_SIM = argv.includes('--expect-sim');
 const HTTP_BASE = WS_URL.replace(/^ws/, 'http').replace(/\/ws.*$/, '');
+
+let teacherToken = process.env.TEACHER_TOKEN || '';
+let studentToken = '';
+async function loginTeacher() {
+  if (teacherToken) return;
+  const res = await fetch(`${HTTP_BASE}/api/auth/signup`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role: 'teacher', loginId: `live${Date.now().toString(36)}`, password: crypto.randomBytes(12).toString('hex'), name: '점검 선생님', teacherCode: process.env.TEACHER_SIGNUP_CODE || '' }),
+  });
+  teacherToken = (await res.json()).token || '';
+  if (!teacherToken) throw new Error('선생님으로 로그인하지 못했습니다. TEACHER_TOKEN 이나 TEACHER_SIGNUP_CODE 를 정해 주세요.');
+}
+
+/** 시험용 학생 계정을 만든다. 실시간에서 쓰는 id 는 서버가 계정으로 정한다 */
+async function loginStudent() {
+  const code = (process.env.STUDENT_SIGNUP_CODES || '').split(',')[0].split(':')[0];
+  const res = await fetch(`${HTTP_BASE}/api/auth/signup`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role: 'student', studentCode: code, loginId: `bot${Date.now().toString(36)}`, password: crypto.randomBytes(12).toString('hex'), name: '테스트봇', grade: '인하대' }),
+  });
+  const j = await res.json();
+  if (!j.token) throw new Error(`시험용 학생을 만들지 못했습니다. 서버와 같은 STUDENT_SIGNUP_CODES 를 정해 주세요. (${j.error || res.status})`);
+  studentToken = j.token;
+  return `a_${j.user.id}`;
+}
 
 let passed = 0;
 let failed = 0;
@@ -41,9 +70,12 @@ function open(role) {
       ws.inbox.push(m);
       for (const w of ws.waiters.slice()) if (w.pred(m)) { w.done(m); ws.waiters.splice(ws.waiters.indexOf(w), 1); }
     });
-    ws.on('open', () => resolve(ws));
-    ws.on('error', reject);
     ws.sendJ = (o) => ws.send(JSON.stringify(o));
+    ws.on('open', () => {
+      if (role === 'teacher') ws.sendJ({ type: 'auth', token: teacherToken });
+      resolve(ws);
+    });
+    ws.on('error', reject);
   });
 }
 function waitFor(ws, pred, ms = 2000, label = '') {
@@ -74,8 +106,9 @@ function get(p) {
 }
 
 async function main() {
-  const SID = 'test-bot';
   console.log(`테스트 대상: ${WS_URL}\n`);
+  await loginTeacher();
+  const SID = await loginStudent();
 
   console.log('1) 선생님 접속 → snapshot');
   const teacher = await open('teacher');
@@ -96,7 +129,13 @@ async function main() {
   student.sendJ({ type: 'page', problemId: 'x' }); // hello 전
   const early = await waitFor(student, (m) => m.type === 'error');
   ok(early && early.reason === 'hello_required', 'hello 전 메시지는 error(hello_required)');
-  student.sendJ({ type: 'hello', studentId: SID, name: '테스트봇', device: 'node' });
+  const fake = await open('student');
+  const fakeClosed = closed(fake);
+  fake.sendJ({ type: 'hello', studentId: 'fake', name: '가짜 학생' });
+  const fc = await Promise.race([fakeClosed, sleep(2500).then(() => null)]);
+  ok(fc && fc.code === 4401, '로그인하지 않은 학생은 끊는다(4401)', fc ? `code ${fc.code}` : '안 닫힘');
+  ok(!(await waitFor(teacher, (m) => m.type === 'student_online', 300)), '가짜 학생은 선생님 화면에 안 보인다');
+  student.sendJ({ type: 'hello', token: studentToken, studentId: 'someone-else', name: '남의 이름', device: 'node' });
   const on = await waitFor(teacher, (m) => m.type === 'student_online' && m.studentId === SID);
   ok(on && on.name === '테스트봇', 'student_online 수신 (name 포함)');
 
@@ -183,7 +222,7 @@ async function main() {
   console.log('9) 같은 학생 재접속 → 예전 소켓 대체');
   const student2 = await open('student');
   const oldClosed = closed(student);
-  student2.sendJ({ type: 'hello', studentId: SID, name: '테스트봇', device: 'node-2' });
+  student2.sendJ({ type: 'hello', token: studentToken, device: 'node-2' });
   const oc = await Promise.race([oldClosed, sleep(2500).then(() => null)]);
   ok(oc && oc.code === 4000, '예전 소켓이 4000(replaced) 로 닫힘', oc ? `code ${oc.code}` : '안 닫힘');
   await sleep(200);

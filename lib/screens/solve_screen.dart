@@ -19,6 +19,7 @@ import '../widgets/answer_panel.dart';
 import '../widgets/math_text.dart';
 import '../widgets/problem_card.dart';
 import '../widgets/snapshot.dart';
+import '../widgets/study_tracked.dart';
 import 'community_screen.dart' show WritePostScreen;
 import 'questions_screen.dart' show AskTeacherScreen;
 import 'result_screen.dart';
@@ -257,6 +258,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _pauseTimer();
     _saveDraftNow();
+    _app.watchDraft(_p.id);
     _draftTimer?.cancel();
     _recogTimer?.cancel();
     _msgSub?.cancel();
@@ -298,6 +300,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
     if (_ink != null) {
       _pauseTimer();
       _saveDraftNow();
+      _app.watchDraft(_p.id);
       final old = _ink!;
       old.sink = null;
       old.committed.removeListener(_onInkChanged);
@@ -321,8 +324,9 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
     final p = _problems[i];
     final draft = await _app.loadDraft(p.id);
     if (!mounted || _ink != ink) return;
-    if (draft != null && ink.isEmpty) {
-      ink.load(draft); // never wipe strokes written while loading
+    if (draft != null) {
+      // 읽는 사이에 쓴 획이 있으면 저장된 필기와 함께 둔다
+      ink.isEmpty ? ink.load(draft) : ink.mergeRemote(draft.strokes, const {}, pageHeight: draft.pageHeight);
       if (!draft.isEmpty && draft.sheet < kSheetVersion) {
         setState(() {
           _oldSheet = true;
@@ -333,6 +337,11 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
       }
     }
     _draftInk = ink; // 이제부터는 빈 종이도 "정말 비었다" 로 저장해도 된다
+    _app.watchDraft(p.id, before: _saveDraftNow, onRemote: (put, drop, height) {
+      if (!mounted || _ink != ink || _graded.containsKey(_index)) return false;
+      ink.mergeRemote(put, drop, pageHeight: height);
+      return true;
+    });
     final want = _pageHeightFor(context);
     if (ink.pageHeight < want) ink.pageHeight = want;
     final live = _app.live;
@@ -583,6 +592,8 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
             _answers[_index] = '$n';
           }
         });
+        // 설정에서 켰을 때만, 객관식만. 시험은 끝에 한꺼번에 채점한다 (_grade 가 거른다)
+        if (_app.settings.gradeOnPick) _grade();
       }
       return true;
     }
@@ -597,11 +608,13 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
   Future<void> _editAnswer() async {
     final i = _index;
     final p = _p;
+    var gradeNow = false;
     final res = await showAnswerKeypad(
       context,
       problem: p,
       initial: _answers[i] ?? '',
       candidates: _cands[i] ?? const [],
+      onGrade: _exam ? null : () => gradeNow = true,
     );
     if (res == null || !mounted || i != _index) return;
     setState(() {
@@ -613,6 +626,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
         _typed.add(i);
       }
     });
+    if (gradeNow) await _grade();
   }
 
   // ------------------------------------------------------------ grading
@@ -933,7 +947,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
       Positioned(left: 16, right: 16, bottom: 56, child: Center(child: PlacingHint(controller: ink, flat: true))),
     ]);
 
-    return Scaffold(
+    return StudyTracked(subjectId: _p.subjectId, solving: true, child: Scaffold(
       backgroundColor: AppColors.surface,
       body: SafeArea(
         child: Column(children: [
@@ -955,7 +969,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
           ),
         ]),
       ),
-    );
+    ));
   }
 
   // ---------- 둘레

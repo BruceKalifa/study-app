@@ -844,11 +844,13 @@ class _SheetButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = action;
+    // 답이 정해지면 "채점" 이 또렷해진다: 굵은 글자와 밑줄 (자리는 그대로)
+    final ready = a.id == 'submit' && a.onTap != null;
     final style = TextStyle(
         fontFamily: AppTheme.font,
         fontSize: fontSize,
         height: 1.4,
-        fontWeight: FontWeight.w600,
+        fontWeight: ready ? FontWeight.w800 : FontWeight.w600,
         color: a.onTap == null ? AppColors.lineStrong : a.color);
     return KeyedSubtree(
       key: keys._action(a.id),
@@ -857,9 +859,13 @@ class _SheetButton extends StatelessWidget {
         button: true,
         enabled: a.onTap != null,
         onTap: a.onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: a.math ? MathText(answerMath(a.label), style: style) : Text(a.label, softWrap: false, style: style),
+        child: DecoratedBox(
+          key: ready ? const Key('submit-ready') : null,
+          decoration: BoxDecoration(border: ready ? Border(bottom: BorderSide(color: a.color, width: 3)) : null),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: a.math ? MathText(answerMath(a.label), style: style) : Text(a.label, softWrap: false, style: style),
+          ),
         ),
       ),
     );

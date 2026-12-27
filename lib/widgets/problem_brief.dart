@@ -17,6 +17,7 @@ class ProblemBrief extends StatelessWidget {
     this.showAnswer = true,
     this.showSolution = false,
     this.compact = false,
+    this.bare = false,
   });
 
   final Problem problem;
@@ -27,6 +28,9 @@ class ProblemBrief extends StatelessWidget {
   final bool showSolution;
   final bool compact;
 
+  /// 과목·단원·난이도 표시 없이 문제만, 길어도 자르지 않고 (교재 해설 화면).
+  final bool bare;
+
   @override
   Widget build(BuildContext context) {
     final p = problem;
@@ -35,7 +39,7 @@ class ProblemBrief extends StatelessWidget {
     final given = int.tryParse(studentAnswer ?? '');
     final right = int.tryParse(p.answer);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      if (!bare) Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
         Pill(p.subjectName, color: AppColors.ink, dense: true),
         if (p.unit.isNotEmpty) Pill(p.unit, color: AppColors.inkSoft, dense: true),
         if (p.topic.isNotEmpty) Pill(p.topic, color: AppColors.inkSoft, dense: true),
@@ -44,8 +48,8 @@ class ProblemBrief extends StatelessWidget {
         DifficultyDots(p.difficulty, size: 6),
       ]),
       if (origin && p.label != null) ...[const SizedBox(height: 10), TexLabel(p, fontSize: fs - 3.5)],
-      const SizedBox(height: 12),
-      ProblemStem(p, style: TextStyle(fontSize: fs, color: AppColors.ink, height: 1.7, fontFamily: _face(p))),
+      if (!bare) const SizedBox(height: 12),
+      ProblemStem(p, maxHeight: bare ? double.infinity : 420, style: TextStyle(fontSize: fs, color: AppColors.ink, height: 1.7, fontFamily: _face(p))),
       if (p.boxItems.isNotEmpty) ...[
         const SizedBox(height: 10),
         Container(

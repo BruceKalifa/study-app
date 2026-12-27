@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -13,6 +12,8 @@ import '../ink/ink_model.dart';
 import '../ink/ink_toolbar.dart';
 import '../ink/shape_hint.dart';
 import '../pdf/pdf_view.dart';
+import '../services/note_sync.dart';
+import '../widgets/study_tracked.dart';
 import 'solve_screen.dart';
 
 /// 개념책 — 원본 PDF 쪽을 책처럼 넘겨 읽고, 그 위에 필기·형광펜.
@@ -30,7 +31,7 @@ class ConceptBookScreen extends StatefulWidget {
   static Future<void> open(BuildContext context,
       {required List<Concept> concepts, int index = 0, String? workbookId, Color? color}) {
     return Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => ConceptBookScreen(concepts: concepts, index: index, workbookId: workbookId, color: color),
+      builder: (_) => StudyTracked(workbookId: workbookId, child: ConceptBookScreen(concepts: concepts, index: index, workbookId: workbookId, color: color)),
     ));
   }
 
@@ -75,6 +76,8 @@ class _ConceptBookScreenState extends State<ConceptBookScreen> with WidgetsBindi
   bool _spread = false; // 두 쪽 펼침
   InkController? _ink;
   List<BookPage> _shown = const [];
+  List<NoteSession> _notes = const []; // _shown 과 같은 순서
+  bool _inkSpread = false; // _ink 가 두 쪽 펼침 자리에 놓여 있나
   Timer? _save;
   bool _dirty = false;
   int _seq = 0;
@@ -108,6 +111,9 @@ class _ConceptBookScreenState extends State<ConceptBookScreen> with WidgetsBindi
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _flush();
+    for (final n in _notes) {
+      n.close();
+    }
     final c = _ink;
     if (c != null) {
       c.committed.removeListener(_changed);
@@ -117,14 +123,17 @@ class _ConceptBookScreenState extends State<ConceptBookScreen> with WidgetsBindi
   }
 
   // ── 쪽 배치 (종이 좌표: 너비 1000) ──
-  double get _slotWidth => _spread ? (1000 - _gap) / 2 : 1000;
+  double get _slotWidth => 1000 * _place(_inkSpread, 0).$1; // 지금 보이는 쪽의 너비
 
   Offset _origin(int slot) => Offset(slot * (_slotWidth + _gap), 0);
 
   double _scaleOf(BookPage p) => _slotWidth / p.width; // 종이 단위 / 포인트
 
-  /// 저장할 때 쓰는 쪽 좌표: 쪽 너비를 1000 으로.
-  double _noteScale(BookPage p) => _slotWidth / 1000;
+  /// 저장할 때 쓰는 쪽 좌표(쪽 너비 1000) → 화면의 종이 좌표: (배율, 옮길 자리).
+  static (double, Offset) _place(bool spread, int slot) {
+    final w = spread ? (1000 - _gap) / 2 : 1000.0;
+    return (w / 1000, Offset(slot * (w + _gap), 0));
+  }
 
   List<BookPage> _visible(int cursor) {
     if (_pages.isEmpty) return const [];
@@ -139,22 +148,30 @@ class _ConceptBookScreenState extends State<ConceptBookScreen> with WidgetsBindi
     _loading = true;
     final seq = ++_seq;
     final shown = _visible(_cursor);
+    final spread = _spread;
+    final notes = <NoteSession>[];
     final strokes = <InkStroke>[];
     var height = 0.0;
     for (var slot = 0; slot < shown.length; slot++) {
       final p = shown[slot];
-      height = math.max(height, p.height * _scaleOf(p));
-      final raw = await _app.readProfileFile(_app.conceptPageNotePath(p.concept.id, p.page));
-      if (raw == null) continue;
-      try {
-        final doc = InkDocument.fromJson(jsonDecode(raw) as Map<String, dynamic>);
-        final k = _noteScale(p);
-        final o = _origin(slot);
-        strokes.addAll([for (final s in doc.strokes) _map(s, k, o)]);
-      } catch (_) {}
+      height = math.max(height, p.height / p.width * 1000 * _place(spread, slot).$1);
+      notes.add(await _app.notes.open(_app.conceptPageNotePath(p.concept.id, p.page)));
     }
-    if (!mounted || seq != _seq) return;
+    if (!mounted || seq != _seq) {
+      for (final n in notes) {
+        n.close();
+      }
+      return;
+    }
     _loading = false;
+    _flush(); // 여는 사이에 앞 쪽에 더 쓴 획
+    for (final n in _notes) {
+      n.close();
+    }
+    for (var slot = 0; slot < shown.length; slot++) {
+      final (k, o) = _place(spread, slot);
+      strokes.addAll([for (final s in notes[slot].load().strokes) _map(s, k, o)]);
+    }
     final old = _ink;
     if (old != null) {
       old.committed.removeListener(_changed);
@@ -164,9 +181,20 @@ class _ConceptBookScreenState extends State<ConceptBookScreen> with WidgetsBindi
         document: InkDocument(strokes: strokes, pageHeight: height + 40), settings: _app.ink, autoExtend: false);
     if (old != null) c.tool = old.tool;
     c.committed.addListener(_changed);
+    for (var slot = 0; slot < shown.length; slot++) {
+      final (k, o) = _place(spread, slot);
+      notes[slot]
+        ..beforeRemote = _flush
+        ..onRemote = (put, drop, _) {
+          c.mergeRemote([for (final s in put) _map(s, k, o)], drop);
+          return true;
+        };
+    }
     setState(() {
       _ink = c;
       _shown = shown;
+      _notes = notes;
+      _inkSpread = spread;
     });
   }
 
@@ -196,15 +224,14 @@ class _ConceptBookScreenState extends State<ConceptBookScreen> with WidgetsBindi
     for (final s in c.strokes) {
       if (s.points.isEmpty) continue;
       final cx = s.points.map((p) => p.x).reduce((a, b) => a + b) / s.points.length;
-      final slot = shown.length > 1 && cx > _slotWidth + _gap / 2 ? 1 : 0;
-      final k = _noteScale(shown[slot]);
-      final o = _origin(slot);
+      final slot = shown.length > 1 && cx > 500 ? 1 : 0;
+      final (k, o) = _place(_inkSpread, slot);
       per[slot].add(_map(_map(s, 1, -o), 1 / k, Offset.zero));
     }
     for (var slot = 0; slot < shown.length; slot++) {
       final p = shown[slot];
       final doc = InkDocument(strokes: per[slot], pageHeight: 1000 * p.height / p.width);
-      _app.writeProfileFile(_app.conceptPageNotePath(p.concept.id, p.page), jsonEncode(doc.toJson()));
+      _notes[slot].save(doc);
     }
   }
 

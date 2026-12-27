@@ -369,7 +369,7 @@ async function main() {
   await startServer({ CONTENT_DIR, DATA_DIR: path.join(tmp, 'data2'), SEED_DIR });
   const keyFile = path.join(tmp, 'data2', 'admin-key.txt');
   const genKey = fs.existsSync(keyFile) ? fs.readFileSync(keyFile, 'utf8').trim() : '';
-  ok(/^\d{6}$/.test(genKey) && logBuf.includes(genKey), `ADMIN_KEY 없으면 6자리 키 생성·출력 (${genKey})`);
+  ok(/^[A-Za-z0-9_-]{32}$/.test(genKey) && logBuf.includes(genKey), 'ADMIN_KEY 없으면 긴 무작위 키 생성·출력');
   r = await get('/api/admin/check', { key: genKey });
   ok(r.status === 200, '생성된 키로 접속');
   await stopServer();

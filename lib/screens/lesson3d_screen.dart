@@ -5,6 +5,11 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../app/theme.dart';
 
+/// 길게 눌러 글자·그림을 골라 복사하거나 끌어내지 못하게.
+const String _noCopy = '<style>*{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important}</style>'
+    '<script>for(const t of ["copy","cut","contextmenu","dragstart","selectstart"])'
+    'document.addEventListener(t,function(e){e.preventDefault()},true);</script>';
+
 /// 3D 수업 HTML(`Solvit3D.lesson(…)`)에 솔빗 런타임(three.js)을 끼우고, 바깥으로 나가는 통로를 막는다.
 ///
 /// - 선생님이 외부에서 만든 HTML 에 들어 있는 `<script src="solvit3d-runtime.js">`(미리보기용)는 빼고, 앱의 런타임을 인라인으로 넣는다.
@@ -20,7 +25,7 @@ String composeLessonHtml(String lesson, String runtime) {
       'style-src \'unsafe-inline\'; img-src data: blob:; font-src data:; connect-src \'none\'; media-src \'none\'; '
       'frame-src \'none\'; form-action \'none\'; base-uri \'none\'">';
   final head = '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">'
-      '$csp<script>$inline</script>';
+      '$csp$_noCopy<script>$inline</script>';
   final m = RegExp(r'<head[^>]*>', caseSensitive: false).firstMatch(html);
   if (m != null) {
     return html.replaceRange(m.end, m.end, head);

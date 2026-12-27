@@ -25,10 +25,57 @@ cat > android/app/src/main/res/xml/pulinote_update_paths.xml <<'XML'
 </paths>
 XML
 
+# ── 교재 유출 막기 ──
+# 1) 백업·기기 옮기기: 앱 자료(교재, 필기, 로그인 정보)를 구글 백업에도 새 기기로 옮기기에도 싣지 않는다.
+#    안드로이드 12+ 는 allowBackup=false 여도 기기 옮기기를 할 수 있어 dataExtractionRules 로 따로 막는다.
+X=android/app/src/main/res/xml
+backup_excludes() {
+  for d in root file database sharedpref external device_root device_file device_database device_sharedpref; do
+    echo "        <exclude domain=\"$d\" path=\".\" />"
+  done
+}
+{
+  echo '<?xml version="1.0" encoding="utf-8"?>'
+  echo '<data-extraction-rules>'
+  for part in cloud-backup device-transfer; do echo "    <$part>"; backup_excludes; echo "    </$part>"; done
+  echo '</data-extraction-rules>'
+} > "$X/solvit_no_transfer.xml"
+{
+  echo '<?xml version="1.0" encoding="utf-8"?>'
+  echo '<full-backup-content>'; backup_excludes; echo '</full-backup-content>'
+} > "$X/solvit_no_backup.xml"
+sed -i -E 's# android:(allowBackup|fullBackupContent|dataExtractionRules)="[^"]*"##g' "$M"
+sed -i 's#<application#<application android:allowBackup="false" android:fullBackupContent="@xml/solvit_no_backup" android:dataExtractionRules="@xml/solvit_no_transfer"#' "$M"
+# 2) open_filex(커뮤니티 PDF 첨부 열기)의 FileProvider 는 원래 기기 전체 경로를 내줄 수 있다.
+#    같은 이름의 앱 리소스가 플러그인 것보다 먼저라서, 첨부를 내려받는 cache/community/ 만 남긴다.
+cat > "$X/filepaths.xml" <<'XML'
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path name="community" path="community/" />
+</paths>
+XML
+# 검사: 하나라도 빠지면 빌드를 멈춘다
+[ "$(grep -o 'android:allowBackup="false"' "$M" | wc -l)" = 1 ] || { echo "ERROR: backup is not disabled"; exit 1; }
+grep -q 'android:fullBackupContent="@xml/solvit_no_backup"' "$M" || { echo "ERROR: fullBackupContent missing"; exit 1; }
+grep -q 'android:dataExtractionRules="@xml/solvit_no_transfer"' "$M" || { echo "ERROR: dataExtractionRules missing"; exit 1; }
+[ "$(grep -c '<exclude ' "$X/solvit_no_transfer.xml")" = 18 ] || { echo "ERROR: transfer rules incomplete"; exit 1; }
+[ "$(grep -c '<exclude ' "$X/solvit_no_backup.xml")" = 9 ] || { echo "ERROR: backup rules incomplete"; exit 1; }
+! grep -hE '<(root|files|external|external-files|external-cache)-path|path="\.?"' "$X/filepaths.xml" "$X/pulinote_update_paths.xml" || { echo "ERROR: FileProvider path too wide"; exit 1; }
+[ "$(grep -o '<provider' "$M" | wc -l)" = "$(grep '<provider' "$M" | grep -c 'android:exported="false"')" ] || { echo "ERROR: exported provider in manifest"; exit 1; }
+
 # 교재 파일(.pulinote): 다른 앱에서 "Solvit으로 열기" (content:// 파일, 확장자를 모르는 파일은 octet-stream)
 grep -q 'application/x-gzip' "$M" || \
   sed -i '0,/<\/intent-filter>/s##</intent-filter>\n            <intent-filter>\n                <action android:name="android.intent.action.VIEW"/>\n                <category android:name="android.intent.category.DEFAULT"/>\n                <data android:scheme="content"/>\n                <data android:mimeType="application/octet-stream"/>\n                <data android:mimeType="application/gzip"/>\n                <data android:mimeType="application/x-gzip"/>\n            </intent-filter>#' "$M"
 grep -q 'application/x-gzip' "$M" || { echo "ERROR: could not add the VIEW intent-filter"; exit 1; }
+
+# 친구 초대 링크 solvit://invite/<코드> 로 앱 열기 + 카카오톡이 깔려 있는지 볼 수 있게 (Android 11+ package visibility).
+# Flutter 가 이 주소를 화면 이름으로 착각하지 않게 자체 딥링크는 끈다 (코드는 MainActivity 가 takeLink 로 넘긴다).
+grep -q 'android:scheme="solvit"' "$M" || \
+  sed -i '0,/<\/intent-filter>/s##</intent-filter>\n            <intent-filter>\n                <action android:name="android.intent.action.VIEW"/>\n                <category android:name="android.intent.category.DEFAULT"/>\n                <category android:name="android.intent.category.BROWSABLE"/>\n                <data android:scheme="solvit" android:host="invite"/>\n            </intent-filter>\n            <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>#' "$M"
+grep -q 'com.kakao.talk' "$M" || \
+  { grep -q '<queries>' "$M" || sed -i 's#</manifest>#    <queries>\n    </queries>\n</manifest>#' "$M"; \
+    sed -i '0,/<queries>/s##<queries>\n        <package android:name="com.kakao.talk"/>#' "$M"; }
+grep -q 'android:scheme="solvit"' "$M" && grep -q 'com.kakao.talk' "$M" || { echo "ERROR: could not add the invite link"; exit 1; }
 
 # App name
 sed -i 's#android:label="[^"]*"#android:label="Solvit"#' "$M"
@@ -118,6 +165,9 @@ class MainActivity : FlutterActivity() {
     private val pickRequest = 7301
     private var pickResult: MethodChannel.Result? = null
     private var opened: ByteArray? = null
+
+    // 친구 초대 (lib/services/text_share.dart)
+    private var link: String? = null
 
     // In-app updates: install through a PackageInstaller session so the result (and the reason
     // when it fails) comes back to the app instead of a bare "앱이 설치되지 않음" screen.
@@ -212,6 +262,11 @@ class MainActivity : FlutterActivity() {
     private fun takeViewIntent(i: Intent?) {
         if (i?.action != Intent.ACTION_VIEW) return
         val uri = i.data ?: return
+        if (uri.scheme == "solvit") {
+            // 최근 앱 목록에서 다시 열 때 옛 링크가 또 오는 것은 버린다
+            if ((i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) link = uri.toString().take(200)
+            return
+        }
         try {
             opened = readUri(uri)
         } catch (e: Exception) {
@@ -231,6 +286,19 @@ class MainActivity : FlutterActivity() {
             out.write(buf, 0, n)
         }
         out.toByteArray()
+    }
+
+    // 글자만 보낸다. 파일(EXTRA_STREAM)을 붙이는 길은 만들지 않는다 — 교재가 앱 밖으로 나가면 안 된다.
+    private fun shareText(text: String, app: String?): Boolean {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text.take(2000))
+        return launch(if (app != null) send.setPackage(app) else Intent.createChooser(send, null))
+    }
+
+    private fun launch(i: Intent): Boolean = try {
+        startActivity(i)
+        true
+    } catch (e: Exception) {
+        false
     }
 
     @Deprecated("Deprecated in Java")
@@ -275,6 +343,23 @@ class MainActivity : FlutterActivity() {
                     val b = opened
                     opened = null
                     result.success(b)
+                }
+                else -> result.notImplemented()
+            }
+        }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "solvit/share").setMethodCallHandler { call, result ->
+            val arg = call.arguments as? String ?: ""
+            when (call.method) {
+                "text" -> result.success(shareText(arg, null))
+                "kakao" -> result.success(shareText(arg, "com.kakao.talk"))
+                "subscriptions" -> {
+                    val b = Uri.parse("https://play.google.com/store/account/subscriptions").buildUpon()
+                    if (arg.isNotEmpty()) b.appendQueryParameter("sku", arg).appendQueryParameter("package", packageName)
+                    result.success(launch(Intent(Intent.ACTION_VIEW, b.build())))
+                }
+                "takeLink" -> {
+                    result.success(link)
+                    link = null
                 }
                 else -> result.notImplemented()
             }

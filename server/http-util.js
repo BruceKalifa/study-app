@@ -1,17 +1,22 @@
 'use strict';
 /** 커뮤니티·순위 API 가 함께 쓰는 HTTP 도우미 (JSON 응답, 본문 읽기, CORS, 글자 수) */
 
+const net = require('net');
+
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, X-Admin-Key, Authorization',
   'Access-Control-Max-Age': '600',
 };
 
 class HttpError extends Error {
-  constructor(status, message) {
+  /** code: 앱이 구분해 쓰는 영문 코드, field: 잘못된 칸 (둘 다 없어도 된다) */
+  constructor(status, message, code, field) {
     super(message);
     this.status = status;
+    if (code) this.code = code;
+    if (field) this.field = field;
   }
 }
 
@@ -27,7 +32,7 @@ function sendJson(res, status, obj) {
 
 function sendError(res, e, log) {
   if (e && typeof e.status === 'number' && e.status >= 400 && e.status < 600) {
-    sendJson(res, e.status, { error: e.message });
+    sendJson(res, e.status, Object.assign({ error: e.message }, e.code ? { code: e.code } : {}, e.field ? { field: e.field } : {}));
   } else {
     (log || console.error)(`API 오류: ${e && e.stack ? e.stack : e}`);
     sendJson(res, 500, { error: '서버 오류가 났습니다. 잠시 뒤 다시 시도하세요.' });
@@ -70,6 +75,51 @@ function pathParts(pathname) {
   return pathname.split('/').filter(Boolean).map((s) => { try { return decodeURIComponent(s); } catch (_) { return s; } });
 }
 
+function isLoopback(ip) { return ip === '::1' || /^(::ffff:)?127\./.test(ip); }
+/** 인터넷에 여는 통로마다 진짜 접속자 주소를 적어 주는 머리말. 두 통로 모두 밖에서 꾸며 보낸 값을 덮어쓴다 */
+const PROXIES = { cloudflare: 'cf-connecting-ip', tailscale: 'x-forwarded-for' };
+const proxyHeader = () => PROXIES[process.env.TRUST_PROXY] || '';
+/**
+ * 횟수 제한에 쓰는 접속자 주소. 통로(Cloudflare Tunnel, Tailscale Funnel) 뒤에서는 모든 접속이 이 컴퓨터(루프백)에서 온 것으로 보이므로,
+ * 접속이 정말 루프백일 때만 TRUST_PROXY 로 정한 통로의 머리말을 믿는다 (밖에서 직접 온 요청의 머리말은 누구나 꾸밀 수 있다).
+ */
+function clientIp(req) {
+  const direct = (req.socket && req.socket.remoteAddress) || '';
+  const name = proxyHeader();
+  if (name && isLoopback(direct)) {
+    const given = String(req.headers[name] || '').split(',').pop().trim(); // 여럿이면 통로가 마지막에 붙인 것
+    if (net.isIP(given)) return groupIp(given);
+  }
+  return groupIp(direct);
+}
+
+/** 한 사람이 통째로 받는 IPv6 /64 는 한 주소로 센다. IPv4 를 IPv6 로 적은 것은 IPv4 로 되돌린다 */
+function groupIp(ip) {
+  if (net.isIP(ip) !== 6) return ip;
+  let host;
+  try { host = new URL(`http://[${ip.split('%')[0]}]/`).hostname.slice(1, -1); } catch (_) { return ip; } // 줄인 모양으로 통일
+  const v4 = /^::ffff:([0-9a-f]+):([0-9a-f]+)$/.exec(host);
+  if (v4) return [v4[1], v4[2]].flatMap((h) => { const n = parseInt(h, 16); return [n >> 8, n & 255]; }).join('.');
+  if (host === '::1') return host;
+  const [head, tail = ''] = host.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const all = host.includes('::') ? [...left, ...Array(8 - left.length - right.length).fill('0'), ...right] : left;
+  return `${all.slice(0, 4).join(':')}::/64`;
+}
+
+let unread = false;
+/** 통로를 거쳐 온 요청인가 */
+const viaProxy = (req) => Object.values(PROXIES).some((h) => req.headers[h]);
+/** 통로를 거쳐 왔는데 TRUST_PROXY 가 그 통로가 아니면 모두 한 사람으로 세게 된다. 처음 한 번 알린다 */
+function noteProxy(req, log) {
+  if (unread || !viaProxy(req) || req.headers[proxyHeader()]) return;
+  unread = true;
+  log(`★ ${PROXY_WARNING}`);
+}
+const PROXY_WARNING = '인터넷 통로를 거쳐 접속이 들어오는데 TRUST_PROXY 설정(cloudflare 또는 tailscale)이 그 통로와 다릅니다. 모든 접속자를 한 사람으로 세어 횟수 제한에 함께 걸립니다. 환경변수를 넣고 서버를 다시 켜세요.';
+const proxyWarning = () => (unread ? PROXY_WARNING : null);
+
 /** 글자 수 (코드 포인트 기준 — 한글 한 글자 = 1) */
 function charLen(s) {
   return Array.from(s).length;
@@ -107,4 +157,4 @@ const GRADES = ['고1', '고2', '고3', 'N수', '취준', UNIV_GENERIC, ...UNIVE
 /** 커뮤니티 글·댓글 옆에 보이는 신분 (가입할 때 고른 과정에서 만든다): 인하대생, 취준생, 편입생 … 여러 개면 " · " 로 잇는다. */
 const IDENTITIES = ['고1', '고2', '고3', 'N수생', '취준생', UNIV_GENERIC, ...UNIVERSITIES.map((u) => `${u}생`), '편입생', '선생님'];
 
-module.exports = { CORS, HttpError, sendJson, sendError, readJson, pathParts, charLen, charSlice, firstGrapheme, GRADES, IDENTITIES, UNIVERSITIES, UNIV_GENERIC };
+module.exports = { CORS, HttpError, sendJson, sendError, readJson, pathParts, clientIp, viaProxy, noteProxy, proxyWarning, charLen, charSlice, firstGrapheme, GRADES, IDENTITIES, UNIVERSITIES, UNIV_GENERIC };

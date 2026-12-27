@@ -15,7 +15,7 @@
  *  학생:
  *    POST   /api/student/teachers    { code }          선생님 초대 코드로 연결
  *    DELETE /api/student/teachers/:teacherId           연결 끊기
- *    POST   /api/student/sync        { attempts?, learner?, wrongNote? }
+ *    POST   /api/student/sync        { attempts?, learner?, wrongNote?, since?, era?, reset?, marks?, study? }
  *    GET    /api/student/records                       (새 기기에서 기록 되살리기)
  *
  *  선생님:
@@ -37,7 +37,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { JsonStore } = require('./json-store');
-const { CORS, HttpError, sendJson, sendError, readJson, pathParts, charLen, GRADES, UNIVERSITIES, UNIV_GENERIC } = require('./http-util');
+const { CORS, HttpError, sendJson, sendError, readJson, pathParts, clientIp, charLen, GRADES, UNIVERSITIES, UNIV_GENERIC } = require('./http-util');
+const { openSync, changesOf, plain } = require('./record-sync');
 
 const ROLES = ['student', 'teacher'];
 const LOGIN_RE = /^[a-z0-9][a-z0-9._-]{3,19}$/;
@@ -65,6 +66,7 @@ for (const [k, v] of Object.entries(COHORTS)) v.closed = CLOSED.has(k);
 const CLOSED_MSG = '지금은 고등학생·N수생 가입을 받지 않아요 (대학생·취준생·편입생만 가입할 수 있어요)';
 const DEFAULT_COHORTS = ['univ', 'hyu', 'job', 'transfer']; // 처음 켤 때(또는 그 부류 코드가 하나도 없을 때) 코드를 만들어 두는 부류
 const CODE_RE = /^[A-Z0-9][A-Z0-9-]{3,23}$/;
+const MAX_INVITE_SIGNUPS = 3; // 친구 초대장 하나로 가입할 수 있는 계정 수
 const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 헷갈리는 0/O, 1/I 제외
 const CTRL = /[\u0000-\u001F\u007F\u200B\u2028\u2029]/g; // eslint-disable-line no-control-regex
 
@@ -142,6 +144,7 @@ function cleanAttempt(a) {
     ms: Math.max(0, Math.min(6 * 3600000, Math.round(n(a.ms ?? a.timeMs)))),
     at,
     mode: s(a.mode, 20) || 'practice',
+    ...(a.v === 2 ? { v: 2 } : {}), // 공부시간을 저절로 재고 새 복습 규칙을 쓰는 앱에서 푼 것
   };
 }
 
@@ -268,14 +271,24 @@ function createAccountsApi({ dataDir, log, seedFile }) {
     signups.set(ip, list);
   }
 
+  // 요금제(billing.js)가 설정한다. 친구 초대 코드도 가입 추천코드로 쓸 수 있고(가입만으로는 소모되지 않는다), 가입하면 쿠폰을 준다.
+  let hooks = { inviteFor: () => null, onStudentSignup: async () => {} };
+  // 초대장 하나로 계정을 끝없이 만들어 쿠폰을 받지 못하게 한다
+  if (!accounts.data.inviteSignups) accounts.data.inviteSignups = {}; // 초대장 → 가입한 수
+  function needInviteRoom(id) {
+    if ((accounts.data.inviteSignups[id] || 0) >= MAX_INVITE_SIGNUPS) throw new HttpError(403, '이미 여러 번 쓰인 초대장이에요', 'invite_full');
+  }
+
   const codeFails = new Map(); // ip → [times] (틀린 추천코드 — 대입 공격 방지)
   function needSignupCode(given, req) {
-    const ip = req.socket.remoteAddress || '';
+    const ip = clientIp(req);
     const now = Date.now();
     const fails = (codeFails.get(ip) || []).filter((t) => now - t < 600000);
     if (fails.length >= 10) throw new HttpError(429, '추천코드를 여러 번 틀렸어요. 잠시 뒤에 다시 시도하세요.');
     const code = normCode(given);
-    const row = code ? codes().find((x) => x.code === code) : null;
+    let row = code ? codes().find((x) => x.code === code) : null;
+    const invite = !row && code ? hooks.inviteFor(code) : null;
+    if (invite) { needInviteRoom(invite.id); row = { code: invite.code, invite: invite.id, cohort: 'univ', active: true }; }
     if (!row || !row.active) {
       fails.push(now);
       codeFails.set(ip, fails);
@@ -361,7 +374,7 @@ function createAccountsApi({ dataDir, log, seedFile }) {
     const a = crypto.createHash('sha256').update(String(typeof given === 'string' ? given.trim() : '')).digest();
     const c = crypto.createHash('sha256').update(want).digest();
     if (!crypto.timingSafeEqual(a, c)) {
-      checkSignupRate(req.socket.remoteAddress || ''); // 코드 대입 공격 방지: 틀릴 때도 횟수를 센다
+      checkSignupRate(clientIp(req)); // 코드 대입 공격 방지: 틀릴 때도 횟수를 센다
       throw new HttpError(403, '승인 코드가 맞지 않아요');
     }
   }
@@ -389,7 +402,7 @@ function createAccountsApi({ dataDir, log, seedFile }) {
     }
     const grade = grades[0] || '';
     const school = charLen(lineText(b.school)) <= LIMITS.school ? lineText(b.school) : '';
-    checkSignupRate(req.socket.remoteAddress || '');
+    checkSignupRate(clientIp(req));
     if (byLogin.has(loginId)) throw new HttpError(409, '이미 쓰고 있는 아이디입니다');
     const salt = crypto.randomBytes(16).toString('hex');
     const u = {
@@ -406,10 +419,15 @@ function createAccountsApi({ dataDir, log, seedFile }) {
     if (role === 'student') { u.grade = grade; u.grades = grades; u.teachers = []; u.signupCode = sc.code; u.cohort = sc.cohort; sc.uses = (sc.uses || 0) + 1; }
     if (role === 'teacher') u.inviteCode = uniqueInvite();
     if (byLogin.has(loginId)) throw new HttpError(409, '이미 쓰고 있는 아이디입니다'); // scrypt 기다리는 사이 같은 아이디
+    if (sc && sc.invite) { // 기다리는 사이 같은 초대장으로 가입한 사람까지 센다
+      needInviteRoom(sc.invite);
+      accounts.data.inviteSignups[sc.invite] = (accounts.data.inviteSignups[sc.invite] || 0) + 1;
+    }
     users().push(u);
     reindex();
     const token = newSession(u);
     await persist();
+    if (role === 'student') await hooks.onStudentSignup(u).catch((e) => log(`가입 뒤 처리: ${e.message}`)); // 가입은 이미 끝났다
     return Object.assign({ token }, meView(u));
   }
 
@@ -515,6 +533,7 @@ function createAccountsApi({ dataDir, log, seedFile }) {
     need(u, 'student');
     const b = await readJson(req, MAX_BODY_BYTES);
     const r = recordOf(u.id);
+    const merge = openSync(r, b);
     let stored = 0;
     if (b.attempts !== undefined) {
       if (!Array.isArray(b.attempts)) throw new HttpError(400, 'attempts 는 배열이어야 합니다');
@@ -522,7 +541,7 @@ function createAccountsApi({ dataDir, log, seedFile }) {
       const have = new Set(r.attempts.map((a) => a.id));
       for (const raw of b.attempts) {
         const a = cleanAttempt(raw);
-        if (!a || have.has(a.id)) continue;
+        if (!a || have.has(a.id) || !merge.take(a)) continue;
         have.add(a.id);
         r.attempts.push(a);
         stored++;
@@ -546,15 +565,17 @@ function createAccountsApi({ dataDir, log, seedFile }) {
       if (!Array.isArray(b.wrongNote)) throw new HttpError(400, 'wrongNote 는 배열이어야 합니다');
       r.wrongNote = b.wrongNote.slice(0, 20000).map((x) => s(x, 160)).filter(Boolean);
     }
+    const { changed, changes } = merge.close();
     r.syncedAt = Date.now();
-    await persist(study, accounts);
-    return { ok: true, stored, total: r.attempts.length, syncedAt: r.syncedAt };
+    // 받아 가기만 한 요청에는 파일을 다시 쓰지 않는다
+    if (changed || changes === undefined || b.learner !== undefined || b.wrongNote !== undefined) await persist(study, accounts);
+    return { ok: true, stored, total: r.attempts.length, syncedAt: r.syncedAt, ...(changes ? { changes } : {}) };
   }
 
   function records(u) {
     need(u, 'student');
     const r = recordOf(u.id);
-    return { attempts: r.attempts, learner: r.learner, wrongNote: r.wrongNote, syncedAt: r.syncedAt };
+    return { ...changesOf(r), learner: r.learner, wrongNote: r.wrongNote, syncedAt: r.syncedAt };
   }
 
   // ── 선생님 ──
@@ -673,7 +694,7 @@ function createAccountsApi({ dataDir, log, seedFile }) {
       wrong: wrongList(r),
       bySubject: [...bySub.values()].sort((a, b) => b.solved - a.solved),
       byDay: days,
-      recent: r.attempts.slice(-150).reverse(),
+      recent: r.attempts.slice(-150).reverse().map(plain),
     };
   }
 
@@ -800,6 +821,10 @@ function createAccountsApi({ dataDir, log, seedFile }) {
     userById: (id) => byId.get(id) || null,
     brief,
     setCounts: (fn) => { countsFor = fn; },
+    setBillingHooks: (h) => { hooks = h; },
+    /** 선생님으로 로그인한 요청이면 그 id, 아니면 null */
+    teacherOf: (req) => { try { const u = auth(req); return u.role === 'teacher' ? u.id : null; } catch (_) { return null; } },
+    allStudents: () => users().filter((u) => u.role === 'student'),
     saveSync: () => { accounts.saveSync(); study.saveSync(); },
   };
 }

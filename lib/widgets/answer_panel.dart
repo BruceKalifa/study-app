@@ -8,6 +8,7 @@ import '../screens/concept_screen.dart';
 import 'answer_math.dart';
 import 'math_text.dart';
 import 'problem_stem.dart';
+import 'study_tracked.dart';
 
 /// Result shown after grading.
 class GradedAnswer {
@@ -43,12 +44,14 @@ GradedAnswer gradeAnswer(Problem p, String input) {
 
 /// Bottom sheet to type / fix a short answer (other recognition candidates + keypad).
 /// Returns the new answer, '' to clear it, or null when cancelled.
+/// [onGrade] 가 있으면 "바로 채점" 단추가 생긴다: 누르면 [onGrade] 를 부르고 답을 돌려주며 닫는다.
 Future<String?> showAnswerKeypad(
   BuildContext context, {
   required Problem problem,
   String initial = '',
   List<String> candidates = const [],
   Color color = AppColors.blue,
+  VoidCallback? onGrade,
 }) {
   return showModalBottomSheet<String>(
     context: context,
@@ -57,16 +60,19 @@ Future<String?> showAnswerKeypad(
     elevation: 0,
     barrierColor: AppColors.ink.withValues(alpha: 0.18),
     shape: const RoundedRectangleBorder(),
-    builder: (ctx) => _KeypadSheet(problem: problem, initial: initial, candidates: candidates, color: color),
+    builder: (ctx) =>
+        _KeypadSheet(problem: problem, initial: initial, candidates: candidates, color: color, onGrade: onGrade),
   );
 }
 
 class _KeypadSheet extends StatefulWidget {
-  const _KeypadSheet({required this.problem, required this.initial, required this.candidates, required this.color});
+  const _KeypadSheet(
+      {required this.problem, required this.initial, required this.candidates, required this.color, this.onGrade});
   final Problem problem;
   final String initial;
   final List<String> candidates;
   final Color color;
+  final VoidCallback? onGrade;
 
   @override
   State<_KeypadSheet> createState() => _KeypadSheetState();
@@ -172,10 +178,35 @@ class _KeypadSheetState extends State<_KeypadSheet> {
                     onPressed: () => Navigator.pop(context, _t.trim()),
                     style: TextButton.styleFrom(
                         minimumSize: const Size.fromHeight(54),
-                        foregroundColor: widget.color),
-                    child: const Text('이 답으로 할게요', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                        foregroundColor: widget.onGrade == null ? widget.color : AppColors.ink),
+                    child: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('이 답으로 할게요', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
                   ),
                 ),
+                if (widget.onGrade != null) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: FilledButton(
+                      key: const Key('keypad-grade'),
+                      onPressed: _t.trim().isEmpty
+                          ? null
+                          : () {
+                              widget.onGrade!();
+                              Navigator.pop(context, _t.trim());
+                            },
+                      style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(54),
+                          backgroundColor: widget.color,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))),
+                      child: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('바로 채점', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+                    ),
+                  ),
+                ],
               ]),
             ]),
           ),
@@ -333,7 +364,8 @@ List<Widget> _relatedConcepts(BuildContext context, Problem p) {
           onPressed: () {
             final nav = Navigator.of(context);
             nav.pop();
-            nav.push(MaterialPageRoute<void>(builder: (_) => ConceptScreen(concepts: cs, index: i, color: color)));
+            nav.push(MaterialPageRoute<void>(
+                builder: (_) => StudyTracked(subjectId: p.subjectId, child: ConceptScreen(concepts: cs, index: i, color: color))));
           },
         ),
     ]),

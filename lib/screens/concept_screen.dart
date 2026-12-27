@@ -5,16 +5,18 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
+import '../app/book_shelf.dart';
 import '../app/theme.dart';
 import '../core/problem.dart';
 import '../ink/ink_canvas.dart';
 import '../ink/ink_controller.dart';
-import '../ink/ink_model.dart';
 import '../ink/ink_toolbar.dart';
 import '../ink/shape_hint.dart';
+import '../services/note_sync.dart';
 import '../widgets/common.dart';
 import '../widgets/math_text.dart';
 import '../widgets/problem_card.dart' show showsOrigin;
+import '../widgets/study_tracked.dart';
 import 'lesson3d_screen.dart';
 import 'solve_screen.dart';
 
@@ -34,7 +36,7 @@ class ConceptScreen extends StatefulWidget {
   static Future<void> open(BuildContext context,
       {required List<Concept> concepts, int index = 0, String? workbookId, Color? color}) {
     return Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => ConceptScreen(concepts: concepts, index: index, workbookId: workbookId, color: color),
+      builder: (_) => StudyTracked(workbookId: workbookId, child: ConceptScreen(concepts: concepts, index: index, workbookId: workbookId, color: color)),
     ));
   }
 
@@ -47,6 +49,7 @@ class _ConceptScreenState extends State<ConceptScreen> with WidgetsBindingObserv
   bool _init = false;
   late int _index = widget.index.clamp(0, widget.concepts.length - 1);
   InkController? _ink;
+  NoteSession? _note;
   Timer? _save;
   final GlobalKey<InkCanvasState> _canvas = GlobalKey<InkCanvasState>();
   final GlobalKey _sheetKey = GlobalKey();
@@ -69,24 +72,30 @@ class _ConceptScreenState extends State<ConceptScreen> with WidgetsBindingObserv
   Future<void> _open(int i) async {
     _flush();
     final seq = ++_loadSeq;
+    final concept = widget.concepts[i];
+    final c = InkController(settings: _app.ink);
+    final note = await _app.notes.open(_app.conceptNotePath(concept.id));
+    if (!mounted || seq != _loadSeq) {
+      note.close();
+      c.dispose();
+      return;
+    }
+    _flush(); // 여는 사이에 앞 종이에 더 쓴 획
     final old = _ink;
     if (old != null) {
       old.committed.removeListener(_changed);
       WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
     }
-    final concept = widget.concepts[i];
-    final c = InkController(settings: _app.ink);
-    final raw = await _app.readProfileFile(_app.conceptNotePath(concept.id));
-    if (raw != null) {
-      try {
-        c.load(InkDocument.fromJson(jsonDecode(raw) as Map<String, dynamic>));
-      } catch (_) {}
-    }
+    final doc = note.load();
+    if (!doc.isEmpty) c.load(doc);
     c.committed.addListener(_changed);
-    if (!mounted || seq != _loadSeq) {
-      c.dispose();
-      return;
-    }
+    _note?.close();
+    _note = note
+      ..beforeRemote = _flush
+      ..onRemote = (put, drop, height) {
+        c.mergeRemote(put, drop, pageHeight: height);
+        return true;
+      };
     setState(() {
       _index = i;
       _ink = c;
@@ -119,8 +128,7 @@ class _ConceptScreenState extends State<ConceptScreen> with WidgetsBindingObserv
     final c = _ink;
     if (c == null || !_dirty) return;
     _dirty = false;
-    final id = widget.concepts[_index].id;
-    _app.writeProfileFile(_app.conceptNotePath(id), jsonEncode(c.toDocument().toJson()));
+    _note?.save(c.toDocument());
   }
 
   @override
@@ -133,6 +141,7 @@ class _ConceptScreenState extends State<ConceptScreen> with WidgetsBindingObserv
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _flush();
+    _note?.close();
     final c = _ink;
     if (c != null) {
       c.committed.removeListener(_changed);
@@ -144,7 +153,7 @@ class _ConceptScreenState extends State<ConceptScreen> with WidgetsBindingObserv
   List<Problem> _problems() {
     final bank = _app.bank;
     final w = widget.workbookId == null ? null : bank.workbook(widget.workbookId!);
-    return bank.problemsExplainedBy(_c, within: w == null ? null : bank.problemsOf(w));
+    return bank.problemsExplainedBy(_c, within: w == null ? null : [for (final x in _app.bookOf(w).workbooks) ...bank.problemsOf(x)]);
   }
 
   @override

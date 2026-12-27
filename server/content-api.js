@@ -22,8 +22,13 @@
 
 const crypto = require('crypto');
 const Schema = require('./public/admin/schema.js');
+const { clientIp } = require('./http-util');
 
 const MAX_BODY = 10 * 1024 * 1024;
+// 관리자 키를 틀릴 수 있는 횟수
+const MINUTE = 60000;
+const HOUR = 60 * MINUTE;
+const KEY_LIMITS = { one: [10, MINUTE], teacher: [30, HOUR], all: [50, HOUR] };
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS',
@@ -175,22 +180,36 @@ function wbIssues(store, courses, workbooks) {
 function createContentApi({ store, adminKey, log }) {
   log = log || ((m) => console.log(m));
   const keyBuf = Buffer.from(String(adminKey));
-  const failures = new Map(); // ip → { n, until }
+  const fails = new Map(); // 'ip:…' · 'teacher:…' · 'all' → [틀린 때]
+  const trusted = new Set(); // 맞는 키를 쓴 적이 있는 주소
+  let teacherOf = () => null;
 
+  function overLimit(key, [max, span]) {
+    const list = (fails.get(key) || []).filter((t) => Date.now() - t < HOUR);
+    if (list.length) fails.set(key, list); else fails.delete(key);
+    return list.filter((t) => Date.now() - t < span).length >= max;
+  }
+  /**
+   * 주소를 바꿔 가며 찍어 맞히지 못하게 모두 합쳐서도 센다. 그 합계로 진짜 관리자가 잠기지 않도록,
+   * 선생님으로 로그인한 요청은 그 계정으로 따로 세고, 맞는 키를 쓴 적이 있는 주소는 합계에 걸리지 않는다.
+   */
   function checkKey(req, url) {
-    const ip = req.socket.remoteAddress || '';
-    const f = failures.get(ip);
-    if (f && f.n >= 10 && Date.now() < f.until) throw new HttpError(429, '관리자 키를 너무 많이 틀렸습니다. 1분 뒤에 다시 시도하세요.');
     const given = String(req.headers['x-admin-key'] || url.searchParams.get('key') || '');
-    if (!given) throw new HttpError(401, '관리자 키가 필요합니다 (서버 화면에 표시된 6자리 키)');
+    if (!given) throw new HttpError(401, '관리자 키가 필요합니다 (서버 화면에 표시된 키)');
+    const ip = `ip:${clientIp(req)}`;
+    const teacher = teacherOf(req);
+    const one = teacher ? `teacher:${teacher}` : ip;
+    if (overLimit(one, KEY_LIMITS.one) || (teacher ? overLimit(one, KEY_LIMITS.teacher) : !trusted.has(ip) && overLimit('all', KEY_LIMITS.all))) {
+      throw new HttpError(429, '관리자 키를 너무 많이 틀렸습니다. 잠시 뒤에 다시 시도하세요.');
+    }
     const g = Buffer.from(given);
-    const ok = g.length === keyBuf.length && crypto.timingSafeEqual(g, keyBuf);
-    if (!ok) {
-      const n = f && Date.now() < f.until ? f.n + 1 : 1;
-      failures.set(ip, { n, until: Date.now() + 60000 });
+    if (g.length !== keyBuf.length || !crypto.timingSafeEqual(g, keyBuf)) {
+      for (const k of teacher ? [one] : [one, 'all']) fails.set(k, [...(fails.get(k) || []), Date.now()]);
+      if (fails.size > 5000) for (const k of [...fails.keys()]) overLimit(k, KEY_LIMITS.all);
       throw new HttpError(401, '관리자 키가 맞지 않습니다');
     }
-    failures.delete(ip);
+    fails.delete(one);
+    trusted.add(ip);
   }
 
   function readBody(req) {
@@ -647,7 +666,7 @@ function createContentApi({ store, adminKey, log }) {
   }
 
   // checkKey: 커뮤니티 관리 API 도 같은 키·같은 실패 횟수 제한을 쓴다
-  return { handle, index, checkKey };
+  return { handle, index, checkKey, setTeacherOf: (fn) => { teacherOf = fn; } };
 }
 
 module.exports = { createContentApi, normalizeProblem, normalizeCourse };

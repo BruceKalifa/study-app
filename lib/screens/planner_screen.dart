@@ -225,7 +225,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
   Widget _timerCard(AppState app) {
     final on = app.studying;
     final today = app.todayStudyMs;
-    final solve = app.solveMsOn(dayKey(DateTime.now()));
+    final inApp = app.appStudyMsOn(dayKey(DateTime.now()));
     final running = on ? DateTime.now().millisecondsSinceEpoch - (app.studyStartedAt ?? 0) : 0;
     return Card(
       child: Padding(
@@ -284,7 +284,8 @@ class _PlannerScreenState extends State<PlannerScreen> {
           const SizedBox(height: 14),
           Wrap(spacing: 18, runSpacing: 4, children: [
             Text('타이머 ${fmtDuration(today)}', style: _meta.copyWith(fontFeatures: AppColors.tabular)),
-            Text('앱에서 문제 푼 시간 ${fmtDuration(solve)}', style: _meta.copyWith(fontFeatures: AppColors.tabular)),
+            Text('앱에서 공부한 시간 ${fmtDuration(inApp)}', style: _meta.copyWith(fontFeatures: AppColors.tabular)),
+            Text('오늘 모두 ${fmtDuration(today + inApp)}', style: _meta.copyWith(fontFeatures: AppColors.tabular)),
           ]),
         ]),
       ),
@@ -398,7 +399,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
     final now = DateTime.now();
     final days = [for (var i = 6; i >= 0; i--) DateTime(now.year, now.month, now.day).subtract(Duration(days: i))];
     final study = [for (final d in days) app.studyMsOn(dayKey(d))];
-    final solve = [for (final d in days) app.solveMsOn(dayKey(d))];
+    final solve = [for (final d in days) app.appStudyMsOn(dayKey(d))];
     final solved = [for (final d in days) app.daily[dayKey(d)]?.solved ?? 0];
     final totalStudy = study.fold<int>(0, (a, b) => a + b);
     final totalSolved = solved.fold<int>(0, (a, b) => a + b);
@@ -409,9 +410,9 @@ class _PlannerScreenState extends State<PlannerScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('이번 주', style: _sectionTitle),
           const SizedBox(height: 12),
-          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            _WeekFigure(value: fmtDuration(totalStudy), label: '순공 시간'),
-            const SizedBox(width: 28),
+          Wrap(spacing: 28, runSpacing: 8, children: [
+            _WeekFigure(value: fmtDuration(totalStudy + solve.fold<int>(0, (a, b) => a + b)), label: '공부 시간'),
+            _WeekFigure(value: fmtDuration(totalStudy), label: '순공 타이머'),
             _WeekFigure(value: '$totalSolved', label: '푼 문제'),
           ]),
           const SizedBox(height: 18),
@@ -426,7 +427,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
           const Row(children: [
             _Legend(color: AppColors.ink, label: '순공 타이머'),
             SizedBox(width: 16),
-            _Legend(color: AppColors.accent, label: '문제 풀이'),
+            _Legend(color: AppColors.accent, label: '앱에서 공부'),
           ]),
         ]),
       ),
@@ -459,7 +460,7 @@ class _Legend extends StatelessWidget {
       ]);
 }
 
-/// 7일 막대: 흑연 = 순공 타이머, 파랑 = 문제 풀이. 오늘 요일은 형광펜 띠.
+/// 7일 막대: 흑연 = 순공 타이머, 파랑 = 앱에서 공부한 시간(타이머와 겹치지 않은 만큼). 오늘 요일은 형광펜 띠.
 class _WeekBars extends CustomPainter {
   _WeekBars({required this.study, required this.solve, required this.labels});
   final List<int> study, solve;

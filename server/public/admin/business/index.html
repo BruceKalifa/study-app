@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- 관리자 키를 다루는 화면이라 다른 곳의 스크립트·글꼴은 아예 부르지 않는다 -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; form-action 'none'; base-uri 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <title>Solvit · 운영</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231C2126'/%3E%3Cpath d='M9 21l5-6 4 3 6-8' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="business.css">
+</head>
+<body>
+  <!-- 들어가기 -->
+  <main class="login" id="loginPane" hidden>
+    <form id="loginForm" autocomplete="on" novalidate>
+      <p class="wordmark">Solvit</p>
+      <h1>운영</h1>
+      <p class="soft">선생님 아이디와 관리자 키가 모두 있어야 들어갈 수 있습니다.</p>
+      <label>아이디
+        <input id="loginId" name="username" autocomplete="username" autocapitalize="off" spellcheck="false">
+      </label>
+      <label>비밀번호
+        <input id="password" name="password" type="password" autocomplete="current-password">
+      </label>
+      <label>관리자 키
+        <input id="adminKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </label>
+      <p class="error" id="loginError" role="alert" hidden></p>
+      <button class="primary" type="submit" id="loginBtn">들어가기</button>
+      <p class="fine">이 창을 닫으면 로그인과 키가 지워집니다.</p>
+    </form>
+  </main>
+
+  <div id="appPane" hidden>
+    <header class="top">
+      <div class="top-in">
+        <span class="wordmark">Solvit <b>운영</b></span>
+        <nav class="nav" aria-label="화면">
+          <button type="button" data-view="numbers">숫자</button>
+          <button type="button" data-view="settings">설정</button>
+          <button type="button" data-view="status">준비 상태</button>
+        </nav>
+        <span class="who">
+          <span id="whoName"></span>
+          <a href="../">출제실</a>
+          <button class="link" type="button" id="logout">로그아웃</button>
+        </span>
+      </div>
+    </header>
+
+    <main class="page">
+      <section id="view-numbers" hidden>
+        <div class="head">
+          <h1>구독 현황</h1>
+          <div class="month">
+            <button class="step" type="button" id="monthPrev" aria-label="앞 달">‹</button>
+            <select id="monthPick" aria-label="달 고르기"></select>
+            <button class="step" type="button" id="monthNext" aria-label="다음 달">›</button>
+          </div>
+        </div>
+        <p class="soft" id="monthNote"></p>
+        <p class="error" id="numbersError" role="alert" hidden></p>
+        <div id="numbersBody"></div>
+      </section>
+
+      <section id="view-settings" hidden>
+        <div class="head"><h1>설정</h1></div>
+        <p class="soft">저장하면 앱을 업데이트하지 않아도 바로 적용됩니다. 이미 준 초대권, 무료 이용권, 보상은 바뀌지 않습니다.</p>
+        <p class="soft" id="updatedAt"></p>
+        <p class="done" id="settingsDone" role="status" hidden></p>
+        <p class="error" id="settingsError" role="alert" hidden></p>
+        <form id="settingsForm" novalidate></form>
+      </section>
+
+      <section id="view-status" hidden>
+        <div class="head">
+          <h1>준비 상태</h1>
+          <button class="link" type="button" id="statusReload">다시 확인</button>
+        </div>
+        <p class="soft">결제와 문자 인증이 서버에 연결됐는지 봅니다. 비밀 키는 이 화면에서 넣지 않고, 화면에 보이지도 않습니다.</p>
+        <p class="error" id="statusError" role="alert" hidden></p>
+        <div id="statusBody"></div>
+      </section>
+    </main>
+
+    <div class="savebar" id="savebar" hidden>
+      <div class="savebar-in">
+        <span id="saveCount"></span>
+        <button class="link" type="button" id="revert">되돌리기</button>
+        <button class="primary" type="button" id="review">바뀐 내용 확인</button>
+      </div>
+    </div>
+  </div>
+
+  <dialog id="confirm" aria-labelledby="confirmTitle">
+    <h2 id="confirmTitle">이렇게 바꿉니다</h2>
+    <div id="confirmBody"></div>
+    <p class="error" id="confirmError" role="alert" hidden></p>
+    <div class="dialog-foot">
+      <button class="link" type="button" id="confirmCancel">취소</button>
+      <button class="primary" type="button" id="confirmSave">저장</button>
+    </div>
+  </dialog>
+
+  <script src="business.js"></script>
+</body>
+</html>

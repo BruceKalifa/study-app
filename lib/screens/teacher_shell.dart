@@ -978,12 +978,19 @@ class AccountCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   app.unsyncedCount == 0
-                      ? '풀이 기록이 서버에 저장돼 있어요${app.lastRecordsSync.isEmpty ? '' : ' (${app.lastRecordsSync})'}'
+                      ? app.notes.waiting > 0
+                          ? '아직 서버에 안 올라간 필기 ${app.notes.waiting}장'
+                          : '풀이 기록과 필기가 서버에 저장돼 있어요${app.lastRecordsSync.isEmpty ? '' : ' (${app.lastRecordsSync})'}'
                       : '아직 서버에 안 올라간 풀이 ${app.unsyncedCount}개${app.lastRecordsSync.isEmpty ? '' : ' · ${app.lastRecordsSync}'}',
                   style: const TextStyle(color: AppColors.inkSoft, fontWeight: FontWeight.w600),
                 ),
               ),
-              TextButton(onPressed: app.syncRecords, child: const Text('지금 저장')),
+              TextButton(
+                  onPressed: () {
+                    app.notes.sync();
+                    app.syncRecords();
+                  },
+                  child: const Text('지금 저장')),
             ]),
             const SizedBox(height: 8),
             const Text('내 선생님', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.inkSoft)),

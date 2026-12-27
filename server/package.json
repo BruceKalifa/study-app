@@ -12,10 +12,14 @@
     "sim": "node tools/sim-student.js ws://localhost:8080/ws",
     "test": "node tools/test-live.js ws://localhost:8080/ws",
     "test:live": "node tools/test-live.js ws://localhost:8080/ws",
+    "test:billing": "node tools/test-billing.js",
+    "test:store": "node tools/test-store.js",
     "test:content": "node tools/test-content.js",
     "test:community": "node tools/test-community.js",
     "test:accounts": "node tools/test-accounts.js",
-    "test:books": "node tools/test-books.js"
+    "test:books": "node tools/test-books.js",
+    "test:notes": "node tools/test-notes.js",
+    "test:records": "node tools/test-records.js"
   },
   "dependencies": {
     "ws": "^8.18.0"

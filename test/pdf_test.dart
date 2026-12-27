@@ -193,4 +193,44 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
     });
   });
+
+  group('교재 JSON 에는 PDF 이름만 둔다', () {
+    Map<String, dynamic> book(String pdf) => {
+          'format': 'pulinote-bundle',
+          'version': 1,
+          'id': 'lite-book',
+          'title': '시험용',
+          'pdfs': {'lite-q': base64Encode(utf8.encode(pdf))},
+          'courses': [
+            {'id': 'c', 'name': '과목', 'problems': [{'id': 'p1', 'stem': '문제', 'answer': '1'}]}
+          ],
+        };
+
+    test('받은 교재: PDF 는 따로, 다시 묶으면 그대로 돌아온다', () async {
+      final s = MemoryStorage();
+      PdfStore.instance = PdfStore(s);
+      final imp = ContentImport(s);
+      final b = book('%PDF-1.4 one');
+      await imp.add(utf8.encode(jsonEncode(b)));
+      final saved = jsonDecode(s.data['imports/lite-book.json']!) as Map;
+      expect(saved.containsKey('pdfs'), isFalse);
+      expect(saved['pdfRefs'], ['lite-q']);
+      expect(ContentImport.decode((await imp.fileFor(['lite-book']))!), b);
+      // PDF 가 사라졌으면 그림이 빠진 교재를 묶지 않는다
+      await s.delete('pdfs/lite-q.b64');
+      expect(await imp.fileFor(['lite-book']), isNull);
+    });
+
+    test('예전 버전이 PDF 째 저장한 교재는 처음 읽을 때 고쳐 둔다', () async {
+      final s = MemoryStorage();
+      PdfStore.instance = PdfStore(s);
+      s.data['imports/_index.json'] = jsonEncode({'books': [{'id': 'lite-book', 'title': '시험용', 'problems': 1}]});
+      s.data['imports/lite-book.json'] = jsonEncode(book('%PDF-1.4 old'));
+      final imp = ContentImport(s);
+      expect((await imp.loadAll()).single.problemCount, 1);
+      expect(s.data['imports/lite-book.json']!.contains('"pdfs"'), isFalse);
+      expect((await imp.loadAll()).single.problemCount, 1);
+      expect(utf8.decode((await PdfStore.instance!.bytes('lite-q'))!), '%PDF-1.4 old');
+    });
+  });
 }

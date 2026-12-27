@@ -1127,19 +1127,30 @@
     sock.onopen = () => {
       attempt = 0;
       lastRecvAt = Date.now();
-      setConn('open', '연결됨');
+      // 선생님만 볼 수 있다: 교재 창고(/books/)에서 로그인한 토큰을 보낸다
+      const token = sessionStorage.getItem('pulinote.books.token') || localStorage.getItem('pulinote.books.token') || '';
+      sock.send(JSON.stringify({ type: 'auth', token }));
     };
     sock.onmessage = (ev) => {
       lastRecvAt = Date.now();
       let msg;
       try { msg = JSON.parse(ev.data); } catch (_) { return; }
       if (msg && typeof msg.type === 'string') {
+        if (msg.type === 'snapshot') setConn('open', '연결됨');
         try { onMessage(msg); } catch (e) { console.error('메시지 처리 오류', e, msg); }
       }
     };
-    sock.onclose = () => {
+    sock.onclose = (ev) => {
       if (ws !== sock) return;
       ws = null;
+      if (ev.code === 4401) {
+        setConn('login', '선생님 로그인이 필요해요 ');
+        const a = document.createElement('a');
+        a.href = '/books/';
+        a.textContent = '로그인하러 가기';
+        $('.conn-text', conn).append(a);
+        return;
+      }
       scheduleReconnect();
     };
     sock.onerror = () => { /* onclose 에서 처리 */ };

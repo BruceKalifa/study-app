@@ -3,16 +3,20 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
+import '../app/book_shelf.dart';
 import '../app/theme.dart';
 import '../core/problem.dart';
+import '../widgets/billing_parts.dart' show LockedBookList;
+import '../core/subject_book.dart';
+import '../widgets/book_rows.dart';
 import '../widgets/common.dart';
 import '../widgets/math_text.dart';
 import 'dashboard_screen.dart' show subjectIcon, courseIcon;
 import '../widgets/workbook_card.dart';
 import 'exam_setup.dart';
+import 'open_book.dart';
 import 'series_screen.dart';
 import 'solve_screen.dart';
-import 'workbook_screen.dart';
 import 'workbook_store_screen.dart';
 
 enum _Filter { all, unsolved, wrong, bookmarked }
@@ -212,7 +216,7 @@ class _CourseBrowserState extends State<CourseBrowser> {
     bool inSubject(Workbook w) => _subject == null || app.bank.coursesOf(w).contains(_subject);
     final books = [
       for (final w in app.bank.workbooks)
-        if (inSubject(w) && app.canSeeWorkbook(w) && app.bank.problemsOf(w).any((p) => _match(app, p))) w,
+        if (inSubject(w) && app.bank.problemsOf(w).any((p) => _match(app, p))) w,
     ];
     final mine = [for (final w in books) if (app.hasWorkbook(w.id)) w];
     final rest = [for (final w in books) if (!app.hasWorkbook(w.id)) w];
@@ -227,13 +231,23 @@ class _CourseBrowserState extends State<CourseBrowser> {
           child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
             Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -0.4)),
             const SizedBox(width: 8),
-            Text('${list.length}권',
+            Text('${groupBooks(list).length}권',
                 style: const TextStyle(color: AppColors.inkMuted, fontWeight: FontWeight.w600, fontFeatures: AppColors.tabular)),
           ]),
         ),
       ));
       String? series;
-      for (final w in list) {
+      // 과목 책은 한 줄로 (개념 · N제 · 모의고사를 따로 늘어놓지 않는다)
+      for (final g in groupBooks(list)) {
+        final w = g.first;
+        if (g.isBook) {
+          series = null;
+          out.add(SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 32),
+            sliver: SliverToBoxAdapter(child: BookRow(group: app.bookOf(w), canToggle: !app.isTeacher)),
+          ));
+          continue;
+        }
         if (w.series.isNotEmpty && w.series != series) {
           series = w.series;
           out.add(SliverPadding(
@@ -366,7 +380,7 @@ class _BookRow extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       margin: EdgeInsets.zero,
       child: InkWell(
-        onTap: () => WorkbookScreen.open(context, w.id),
+        onTap: () => openWorkbook(context, w),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 13, 12, 13),
           child: Row(children: [
@@ -484,17 +498,29 @@ class LibraryScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final books = app.myWorkbooks;
+    final books = app.myBooks;
+    // 과목 책은 과목마다 한 권이라 한자리에 과목 순서로, 나머지 교재는 예전처럼 과목별로
+    final subjectBooks = orderBooks([for (final g in books) if (g.isBook) g], app.bank, app.learner.grades);
+    final locked = app.myLockedBooks;
     final byCourse = <String, List<Workbook>>{};
-    for (final w in books) {
-      byCourse.putIfAbsent(w.course, () => []).add(w);
+    for (final g in books) {
+      if (!g.isBook) byCourse.putIfAbsent(g.course, () => []).add(g.first);
     }
-    final solved = books.fold<int>(0, (n, w) => n + app.workbookProgress(w).$1);
-    final total = books.fold<int>(0, (n, w) => n + app.workbookProgress(w).$2);
+    final solved = books.fold<int>(0, (n, w) => n + app.bookProgress(w).$1);
+    final total = books.fold<int>(0, (n, w) => n + app.bookProgress(w).$2);
 
     return LayoutBuilder(builder: (context, box) {
       final narrow = box.maxWidth < 620;
       final cols = box.maxWidth >= 1200 ? 4 : (box.maxWidth >= 860 ? 3 : (box.maxWidth >= 560 ? 2 : 1));
+      Widget grid(List<Widget> cards) => GridView.count(
+            crossAxisCount: cols,
+            crossAxisSpacing: 16,
+            mainAxisSpacing: 16,
+            childAspectRatio: 1.7,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            children: cards,
+          );
       return ListView(
         padding: EdgeInsets.fromLTRB(narrow ? 16 : 32, narrow ? 18 : 28, narrow ? 16 : 32, 40),
         children: [
@@ -505,7 +531,9 @@ class LibraryScreen extends StatelessWidget {
                   style: TextStyle(fontSize: narrow ? 24 : 28, fontWeight: FontWeight.w800, letterSpacing: -1.0)),
               const SizedBox(height: 4),
               Text(
-                books.isEmpty ? '풀 교재를 담으면 여기에서 바로 풀 수 있어요' : '${books.length}권을 담았고, $solved / $total 문항을 풀었어요',
+                books.isEmpty
+                    ? (locked.isEmpty ? '풀 교재를 담으면 여기에서 바로 풀 수 있어요' : '담아 둔 교재 ${locked.length}권이 잠겨 있어요')
+                    : '${books.length}권을 담았고, $solved / $total 문항을 풀었어요',
                 style: TextStyle(
                     fontSize: narrow ? 14 : 15,
                     color: AppColors.inkSoft,
@@ -542,7 +570,7 @@ class LibraryScreen extends StatelessWidget {
             ]);
           }),
           const SizedBox(height: 28),
-          if (books.isEmpty)
+          if (books.isEmpty && locked.isEmpty)
             Card(
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 30),
@@ -559,24 +587,22 @@ class LibraryScreen extends StatelessWidget {
                 ),
               ),
             )
-          else
-            for (final e in byCourse.entries) ...[
-              _CourseHeader(courseId: e.key),
-              GridView.count(
-                crossAxisCount: cols,
-                crossAxisSpacing: 16,
-                mainAxisSpacing: 16,
-                childAspectRatio: 1.7,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                // 같은 시리즈(FLOW TYPE…)는 한 칸으로 묶고, 누르면 회차를 고른다
-                children: [
-                  for (final g in groupBySeries(e.value))
-                    g.length == 1 ? WorkbookCard(workbook: g.first) : _SeriesCard(books: g),
-                ],
-              ),
+          else ...[
+            if (subjectBooks.isNotEmpty) ...[
+              grid([for (final g in subjectBooks) BookCard(group: g)]),
               const SizedBox(height: 32),
             ],
+            for (final e in byCourse.entries) ...[
+              _CourseHeader(courseId: e.key),
+              // 같은 시리즈(FLOW TYPE…)는 한 칸으로 묶고, 누르면 회차를 고른다
+              grid([
+                for (final g in groupBySeries(e.value))
+                  g.length == 1 ? WorkbookCard(workbook: g.first) : _SeriesCard(books: g),
+              ]),
+              const SizedBox(height: 32),
+            ],
+          ],
+          LockedBookList(books: locked),
         ],
       );
     });

@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../app/app_state.dart';
 import '../app/theme.dart';
 import '../core/problem.dart';
-import '../screens/workbook_screen.dart';
+import '../screens/open_book.dart';
 
 Color workbookLevelColor(String level) => switch (level) {
       '기본' => AppColors.correct,
@@ -174,7 +174,7 @@ class WorkbookCard extends StatelessWidget {
         subtitle: workbook.desc,
         done: done,
         total: total,
-        onTap: () => WorkbookScreen.open(context, workbook.id),
+        onTap: () => openWorkbook(context, workbook),
       ),
     );
   }

@@ -260,6 +260,9 @@ class Problem {
   /// 배점 (null → 난이도로 2·3·4점, 0 → 표시하지 않음).
   final int? points;
 
+  /// 교재에 찍힌 문항 번호 (예: 12, N01-4). 비면 앱이 차례대로 매긴다.
+  final String no;
+
   /// 원본 PDF 의 문항 영역 — 있으면 본문 대신 PDF 를 그대로 그린다 ([stem] 은 검색·목록용 글).
   final PdfRegion? pdf;
 
@@ -296,6 +299,7 @@ class Problem {
     this.labelColor,
     this.texStyle = false,
     this.points,
+    this.no = '',
     this.pdf,
     this.solutionPdf,
     this.rubric = const <RubricItem>[],
@@ -392,6 +396,7 @@ class Problem {
       labelColor: j['labelColor'] == null ? null : parseColor(j['labelColor'], 0xFF000000),
       texStyle: j['texStyle'] == true,
       points: _int(j['points']),
+      no: _str(j['no']).trim(),
       pdf: PdfRegion.fromJson(j['pdf']),
       solutionPdf: PdfRegion.fromJson(j['solutionPdf']),
       rubric: [
@@ -435,6 +440,7 @@ class Problem {
     if (labelColor != null) m['labelColor'] = colorToHex(labelColor!);
     if (texStyle) m['texStyle'] = true;
     if (points != null) m['points'] = points;
+    if (no.isNotEmpty) m['no'] = no;
     if (pdf != null) m['pdf'] = pdf!.toJson();
     if (solutionPdf != null) m['solutionPdf'] = solutionPdf!.toJson();
     if (rubric.isNotEmpty) m['rubric'] = [for (final r in rubric) r.toJson()];
@@ -499,6 +505,7 @@ class Problem {
       labelColor: labelColor,
       texStyle: texStyle,
       points: points,
+      no: no,
       pdf: pdf,
       solutionPdf: solutionPdf,
       rubric: rubric,
@@ -679,7 +686,7 @@ Set<String> expandGrades(Iterable<String> grades) {
 }
 
 /// 과목 대상과 학생 학년이 겹치는지. 과목 쪽 학교 값도 '대학생' 으로 넓혀서 본다
-/// (예전에 '한양대' 로만 올린 공업수학·미분적분학 과목도 모든 대학생에게 보인다 — 학교별로 나누는 것은 교재의 `schools`).
+/// (예전에 '한양대' 로만 올린 공업수학·미분적분학 과목도 모든 대학생에게 보인다 — 어느 학교 판인지는 교재의 `schools`).
 bool gradesOverlap(Iterable<String> courseGrades, Iterable<String> learnerGrades) {
   final c = courseGrades.toList();
   if (c.isEmpty) return true;
@@ -721,6 +728,9 @@ class Subject {
   final String level;
   final List<String> grades;
   final String track;
+
+  /// 교재 목록에서 묶을 분야 (예: 수학, 공학). 비면 과목 이름으로 정한다 (lib/core/subject_field.dart).
+  final String field;
   final List<String> unitOrder;
 
   const Subject({
@@ -735,6 +745,7 @@ class Subject {
     this.level = 'high',
     this.grades = const <String>[],
     this.track = '',
+    this.field = '',
     this.unitOrder = const <String>[],
   });
 
@@ -766,7 +777,7 @@ class Subject {
   }
 
   Subject copyWith(
-          {List<Problem>? problems, List<Problem>? twins, List<Passage>? passages, List<Concept>? concepts}) =>
+          {List<Problem>? problems, List<Problem>? twins, List<Passage>? passages, List<Concept>? concepts, String? field}) =>
       Subject(
         id: id,
         name: name,
@@ -779,6 +790,7 @@ class Subject {
         level: level,
         grades: grades,
         track: track,
+        field: field ?? this.field,
         unitOrder: unitOrder,
       );
 
@@ -826,6 +838,7 @@ class Subject {
       level: _str(j['level'], 'high'),
       grades: _strList(j['grades']),
       track: _str(j['track']),
+      field: _str(j['field']).trim(),
       unitOrder: _strList(j['units']),
     );
   }
@@ -838,6 +851,7 @@ class Subject {
         'level': level,
         if (grades.isNotEmpty) 'grades': grades,
         if (track.isNotEmpty) 'track': track,
+        if (field.isNotEmpty) 'field': field,
         if (unitOrder.isNotEmpty) 'units': unitOrder,
         if (passages.isNotEmpty) 'passages': [for (final p in passages) p.toJson()],
         if (concepts.isNotEmpty) 'concepts': [for (final c in concepts) c.toJson()],
@@ -881,8 +895,15 @@ class Workbook {
   /// 만든 곳 (예: LAST30 ITEM LAB).
   final String publisher;
 
-  /// 이 교재를 볼 학교 (예: ['인하대']). 비면 모든 학생에게 보인다.
+  /// 어느 학교 수업에 맞춘 판인지 (예: ['인하대']). 비면 일반판.
+  /// 교재를 숨기는 데 쓰지 않는다 — 추천 순서와 "한양대 코스" 같은 바로가기에만 쓴다 (lib/core/subject_book.dart).
   final List<String> schools;
+
+  /// 과목 책 id. 같은 값의 문제집들(개념 · N제 · 모의고사)은 1권·2권으로 된 책 한 권으로 보인다. 비면 예전처럼 따로.
+  final String book;
+
+  /// 과목 책의 이름 (비면 첫 문제집 이름).
+  final String bookTitle;
 
   const Workbook({
     required this.id,
@@ -897,6 +918,8 @@ class Workbook {
     this.scope = '',
     this.publisher = '',
     this.schools = const <String>[],
+    this.book = '',
+    this.bookTitle = '',
   });
 
   int get stageIndex {
@@ -920,10 +943,12 @@ class Workbook {
       scope: _str(j['scope']),
       publisher: _str(j['publisher']),
       schools: _strList(j['schools']),
+      book: _str(j['book']).trim(),
+      bookTitle: _str(j['bookTitle']).trim(),
     );
   }
 
-  Workbook withSchools(List<String> s) => Workbook(
+  Workbook copyWith({List<String>? schools, String? book, String? bookTitle}) => Workbook(
         id: id,
         title: title,
         course: course,
@@ -935,7 +960,9 @@ class Workbook {
         stage: stage,
         scope: scope,
         publisher: publisher,
-        schools: s,
+        schools: schools ?? this.schools,
+        book: book ?? this.book,
+        bookTitle: bookTitle ?? this.bookTitle,
       );
 
   static List<Workbook> listFromJson(Object? decoded) {

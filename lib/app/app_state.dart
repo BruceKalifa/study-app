@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import '../core/problem.dart';
 import '../core/problem_bank.dart';
+import '../core/subject_book.dart';
 import '../core/variants.dart';
 import '../ink/ink_controller.dart';
 import '../ink/ink_model.dart';
@@ -15,11 +16,17 @@ import '../services/community_api.dart';
 import '../services/content_import.dart';
 import '../services/content_sync.dart';
 import '../services/live_sync.dart';
+import '../services/note_sync.dart';
+import 'analysis.dart';
+import 'billing.dart';
+import 'book_shelf.dart';
 import 'goals.dart';
 import 'learner.dart';
+import 'record_sync.dart';
 import 'records.dart';
 import '../pdf/pdf_store.dart';
 import 'storage.dart';
+import 'study_clock.dart';
 import 'theme.dart';
 
 class Tally {
@@ -30,18 +37,29 @@ class Tally {
 }
 
 class AppState extends ChangeNotifier {
-  AppState({required this.storage, required ProblemBank baseBank, this.enableLive = true, this.autoSyncBooks = true})
+  AppState({required this.storage, required ProblemBank baseBank, this.enableLive = true, this.autoSyncBooks = true, this.noteApi = HttpNoteApi.new, this.accountApi = AccountApi.of, Billing? billing})
       : _baseBank = baseBank,
         _contentBank = baseBank,
-        bank = baseBank {
+        bank = baseBank,
+        billing = billing ?? Billing(storage: storage) {
+    this.billing.onChanged = _billingChanged;
     // 교재 파일의 원본 PDF 를 그릴 때 꺼내는 곳
     PdfStore.instance = PdfStore(storage);
   }
 
   final Storage storage;
 
+  /// 구독 권한과 교재 잠금 (lib/app/billing.dart).
+  final Billing billing;
+
   /// 로그인한 뒤·앱을 켤 때 교재를 저절로 주고받는다 (테스트에서는 끈다).
   final bool autoSyncBooks;
+
+  /// 필기를 주고받는 서버 (시험에서 바꿔 끼운다).
+  final NoteApi Function(Account a) noteApi;
+
+  /// 기록을 주고받는 서버 (시험에서 바꿔 끼운다).
+  final AccountApi Function(Account a) accountApi;
   final ProblemBank _baseBank;
 
   /// Bundled content + packs downloaded from the content server + imported 교재 files.
@@ -69,6 +87,9 @@ class AppState extends ChangeNotifier {
   DailySet? _daily;
   List<StudySession> sessions = [];
   int? studyStartedAt;
+
+  /// 저절로 잰 공부시간.
+  late final StudyClock studyClock = StudyClock(now: () => _now, onClosed: _studyClosed);
   List<TodoItem> todos = [];
   List<ExamScore> scores = [];
   String syncMessage = '';
@@ -84,9 +105,8 @@ class AppState extends ChangeNotifier {
   /// Latest /api/me (counts for badges, linked teachers, invite code).
   MeInfo? me;
 
-  /// Attempts already sent to the server (attempts only grow; reset → 0).
-  int _syncedUpTo = 0;
-  bool _recordsSyncing = false;
+  /// 여러 기기의 기록 합치기 (record_sync.dart). 프로필마다 하나.
+  RecordSync recordSync = RecordSync();
   Timer? _recordsTimer;
   Timer? _meTimer;
   String lastRecordsSync = '';
@@ -108,7 +128,7 @@ class AppState extends ChangeNotifier {
         profiles = [for (final p in (j['list'] as List? ?? const [])) Profile.fromJson((p as Map).cast<String, dynamic>())];
         currentId = j['current'] as String?;
         offlineMode = j['offline'] == true;
-        lastServer = (j['server'] as String?) ?? '';
+        lastServer = currentServer((j['server'] as String?) ?? '');
       } catch (e) {
         debugPrint('profiles.json broken: $e');
       }
@@ -126,7 +146,7 @@ class AppState extends ChangeNotifier {
     final imports = ContentImport(storage);
     importedBooks = await imports.list();
     _books = await imports.loadAll();
-    _composeContent();
+    await billing.loadInvite();
     await _loadProfileData();
     ready = true;
     notifyListeners();
@@ -140,7 +160,7 @@ class AppState extends ChangeNotifier {
   String _pp(String f) => 'profiles/${profile.id}/$f';
 
   Future<void> _loadProfileData() async {
-    _drafts.clear();
+    _closeDrafts();
     settings = AppSettings();
     ink = InkSettings();
     attempts = [];
@@ -150,11 +170,12 @@ class AppState extends ChangeNotifier {
     _daily = null;
     sessions = [];
     studyStartedAt = null;
+    studyClock.load(null);
     todos = [];
     scores = [];
     readConcepts = <String>{};
     reviewConcepts = <String>{};
-    _syncedUpTo = 0;
+    recordSync = RecordSync();
     me = null;
     final raw = await storage.read(_pp('state.json'));
     if (raw != null) {
@@ -179,36 +200,66 @@ class AppState extends ChangeNotifier {
         if (j['daily'] is Map) _daily = DailySet.fromJson(m(j['daily']));
         sessions = [for (final x in (j['sessions'] as List? ?? const [])) StudySession.fromJson(m(x))];
         studyStartedAt = (j['studyStart'] as num?)?.toInt();
+        studyClock.load(j['clock']);
         todos = [for (final x in (j['todos'] as List? ?? const [])) TodoItem.fromJson(m(x))];
         scores = [for (final x in (j['scores'] as List? ?? const [])) ExamScore.fromJson(m(x))];
         readConcepts = {for (final x in (j['readConcepts'] as List? ?? const [])) '$x'};
         reviewConcepts = {for (final x in (j['reviewConcepts'] as List? ?? const [])) '$x'};
-        _syncedUpTo = (j['synced'] as num?)?.toInt() ?? 0;
+        recordSync =
+            RecordSync.load(j['rec'], attempts: attempts, states: states, synced: (j['synced'] as num?)?.toInt() ?? 0);
+        if (!_shared) recordSync.forgetUnsent();
       } catch (e) {
         debugPrint('state.json broken: $e');
       }
     }
+    await billing.load(account, 'profiles/${profile.id}'); // 잠긴 교재를 거르려면 교재를 짜기 전에
+    _composeContent();
     _rebuildBank();
     _configureLive();
     _revision++;
   }
 
   void _composeContent() {
-    _contentBank = ContentImport.merge(_baseBank.withPacks(_packs, workbooks: _packWorkbooks), _books);
+    _contentBank = billing.openBank(_baseBank.withPacks(_packs, workbooks: _packWorkbooks), _books);
   }
 
+  /// 권한이 바뀌었다. [lock]: 열리거나 잠긴 교재가 달라졌다 → 교재를 다시 짜고, 새로 열린 교재를 받는다.
+  void _billingChanged(bool lock) {
+    if (lock) {
+      _composeContent();
+      _rebuildBank();
+      _refreshDailyIfUntouched();
+      if (!bookSyncing) syncBooksSoon();
+    }
+    _changed(save: false);
+  }
+
+  /// 잠긴 교재의 문제인지 (기록은 남아 있지만 지금은 열 수 없다).
+  bool isLockedProblem(String id) => billing.hasLocks && bank.byId(id) == null;
+
+  /// 내 교재에 담아 둔 것 가운데 지금 잠긴 교재.
+  List<LockedBook> get myLockedBooks => [
+        for (final g in groupBooks([
+          for (final b in billing.lockedBooks)
+            if (b.workbook != null && hasWorkbook(b.workbook!.id)) b.workbook!
+        ]))
+          LockedBook(workbook: g.first, title: g.title, subjectId: g.course, subjectName: bank.subject(g.course)?.name ?? '')
+      ];
+
   /// Adds a `.pulinote` 교재 file (one book or a collection); a student also gets the book on the shelf.
+  /// (서버에서 받은 과목 책은 목록에만 올리고 학생이 고르게 둔다 — [BookShelf.shelvesOnArrival])
   /// Throws [FormatException].
   Future<List<BookBundle>> importBooks(List<int> bytes, {String sha = ''}) async {
     final imports = ContentImport(storage);
     final added = await imports.add(bytes, sha: sha);
     importedBooks = await imports.list();
-    _books = await imports.loadAll();
+    final ids = {for (final b in added) b.id};
+    _books = [..._books.where((b) => !ids.contains(b.id)), ...added]; // 받은 것만 바꾼다. 매번 모두 다시 읽으면 교재가 많을 때 멈춘다
     _composeContent();
     _rebuildBank();
     if (!isTeacher) {
       for (final w in added.expand((b) => b.workbooks)) {
-        if (!hasWorkbook(w.id)) addWorkbook(w.id);
+        if (!hasWorkbook(w.id) && shelvesOnArrival(w, fromServer: sha.isNotEmpty)) addWorkbook(w.id);
       }
     }
     _changed();
@@ -246,15 +297,26 @@ class AppState extends ChangeNotifier {
     _changed(save: false);
     var msg = '';
     try {
+      await billing.refresh(close: true);
       final api = AccountApi.of(a);
       var got = 0;
-      for (final r in await api.books()) {
+      final books = await api.books();
+      await billing.noteServerBooks(books, {for (final b in importedBooks) b.id});
+      for (final r in books) {
+        if (r.locked) continue; // 이용권이 없는 교재는 받지 않는다 (서버도 402 로 막는다)
         final have = {for (final b in importedBooks) b.id: b.sha};
         // 다 있고 서버 파일도 그대로면 건너뛴다 (교재를 다시 올리면 지문이 바뀌어 다시 받는다)
         final same = r.bookIds.isNotEmpty &&
             r.bookIds.every((id) => have.containsKey(id) && (r.sha.isEmpty || have[id] == r.sha));
         if (same) continue;
-        got += (await importBooks(await api.bookBytes(r.id), sha: r.sha)).length;
+        final List<int> file;
+        try {
+          file = await api.bookBytes(r.id);
+        } on ApiError catch (e) {
+          if (e.status == 402) continue; // 그사이 이용권이 끝났다 — 나머지 교재는 계속 받는다
+          rethrow;
+        }
+        got += (await importBooks(file, sha: r.sha)).length;
       }
       if (got > 0) msg = '교재 $got권을 받았어요';
     } on ApiError catch (e) {
@@ -340,19 +402,21 @@ class AppState extends ChangeNotifier {
 
   /// Called when the app comes back to the foreground.
   void onResumed() {
+    billing.onResumed();
     _live?.reconnect();
-    reportStudy();
+    // 다른 기기에서 공부한 시간을 받은 뒤에 알린다
+    syncRecords().whenComplete(reportStudy);
     if (account != null) {
       refreshMe();
-      syncRecords();
       syncBooksSoon(); // 선생님이 새 교재를 올렸을 수 있다
+      notes.start(); // 다른 기기에서 쓴 필기
     }
   }
 
   void _configureLive() {
     if (!enableLive) return;
-    final l = _live ??= LiveSync(studentId: profile.id, name: profile.name);
-    l.configure(enabled: settings.liveEnabled, url: serverAddress, name: profile.name, studentId: profile.id);
+    final l = _live ??= LiveSync();
+    l.configure(enabled: settings.liveEnabled, url: serverAddress, token: account?.token ?? '');
   }
 
   void _changed({bool save = true}) {
@@ -380,11 +444,12 @@ class AppState extends ChangeNotifier {
       if (_daily != null) 'daily': _daily!.toJson(),
       'sessions': [for (final x in sessions) x.toJson()],
       'studyStart': studyStartedAt,
+      'clock': studyClock.toJson(),
       'todos': [for (final x in todos) x.toJson()],
       'scores': [for (final x in scores) x.toJson()],
       if (readConcepts.isNotEmpty) 'readConcepts': readConcepts.toList(),
       if (reviewConcepts.isNotEmpty) 'reviewConcepts': reviewConcepts.toList(),
-      'synced': _syncedUpTo,
+      'rec': recordSync.toJson(),
     });
     await storage.write(_pp('state.json'), data);
   }
@@ -433,6 +498,7 @@ class AppState extends ChangeNotifier {
   Future<void> deleteProfile(String id) async {
     if (profiles.length <= 1) return;
     profiles = profiles.where((p) => p.id != id).toList();
+    _noteBoxes.remove(id)?.close(wipe: true);
     await storage.deleteDir('profiles/$id');
     if (profile.id == id) {
       profile = profiles.first;
@@ -531,15 +597,17 @@ class AppState extends ChangeNotifier {
       at: _now,
       mode: mode,
       hasInk: hasInk,
+      tracked: true,
     );
     attempts = [...attempts, a];
+    if (_shared) recordSync.unsent.add(id);
     final st = states[baseId] ?? ProblemState(baseId);
-    st.apply(ok: correct, at: a.at, answer: answer, attemptId: id);
+    st.apply(a);
     states[baseId] = st;
     final d = _daily;
     if (d != null && d.day == dayKey(DateTime.now()) && d.problemIds.contains(p.id)) d.done.add(p.id);
     if (hasInk) {
-      await storage.write(_pp('ink/$id.json'), jsonEncode(inkDoc!.toJson()));
+      await notes.put('ink/$id.json', inkDoc);
     }
     _changed();
     reportStudy(now: false);
@@ -552,66 +620,99 @@ class AppState extends ChangeNotifier {
         correct: totalCorrect,
         streak: streak,
         todayCount: todayCount,
-        weakTopics: weakTopics.map((e) => e.$1).toList(),
+        weakTopics: weakTopics.map((e) => e.name).toList(),
       );
     }
     return a;
   }
 
-  Future<InkDocument?> loadAttemptInk(String attemptId) async {
-    final raw = await storage.read(_pp('ink/$attemptId.json'));
-    if (raw == null) return null;
-    try {
-      return InkDocument.fromJson(jsonDecode(raw) as Map<String, dynamic>);
-    } catch (_) {
-      return null;
-    }
+  // ── 필기 (lib/services/note_sync.dart) ──
+  final Map<String, NoteSync> _noteBoxes = {}; // 프로필마다 하나 — 계정을 바꿔도 섞이지 않는다
+
+  /// 지금 프로필의 필기 (기기에 저장하고, 로그인했으면 다른 기기와 맞춘다).
+  NoteSync get notes {
+    final p = profile;
+    return _noteBoxes[p.id] ??= NoteSync(
+      storage: storage,
+      dir: 'profiles/${p.id}',
+      account: () => profile.id == p.id ? p.account : null,
+      tracked: () => p.isAccountProfile || p.account != null,
+      auto: autoSyncBooks,
+      api: noteApi,
+      onListed: _markServerInk,
+      onUnauthorized: refreshMe,
+    );
   }
 
-  String _draftKey(String problemId) => _pp('drafts/${problemId.replaceAll(RegExp(r'[^A-Za-z0-9_\-~]'), '_')}.json');
+  /// 새 기기에서 되살린 기록에는 필기가 있는지가 안 적혀 있다 — 서버에 필기가 있는 풀이를 표시한다.
+  void _markServerInk() {
+    bool there(Attempt a) => !a.hasInk && notes.onServer('a/${a.id}');
+    if (!attempts.any(there)) return;
+    attempts = [for (final a in attempts) there(a) ? Attempt.fromJson({...a.toJson(), 'ink': true}) : a];
+    _changed();
+  }
 
-  // drafts are cached in memory so moving back and forth never reads a stale file
-  final Map<String, InkDocument?> _drafts = {};
+  Future<InkDocument?> loadAttemptInk(String attemptId) => notes.readOrFetch('ink/$attemptId.json');
+
+  String _draftKey(String problemId) => 'drafts/${problemId.replaceAll(RegExp(r'[^A-Za-z0-9_\-~]'), '_')}.json';
+
+  // 연 종이는 열어 둔다 — 문제를 오가도 파일을 다시 읽지 않는다
+  final Map<String, NoteSession> _drafts = {};
+
+  void _closeDrafts() {
+    for (final s in _drafts.values) {
+      s.close();
+    }
+    _drafts.clear();
+  }
+
+  Future<NoteSession> _draft(String key) async {
+    final box = notes;
+    final s = await box.open(key);
+    if (_drafts[key] case final had?) {
+      s.close();
+      return had;
+    }
+    return identical(box, notes) ? _drafts[key] = s : s;
+  }
 
   Future<InkDocument?> loadDraft(String problemId) async {
     final key = _draftKey(problemId);
-    if (_drafts.containsKey(key)) return _drafts[key];
-    final raw = await storage.read(key);
-    if (raw == null) return null;
-    try {
-      return InkDocument.fromJson(jsonDecode(raw) as Map<String, dynamic>);
-    } catch (_) {
-      return null;
-    }
+    final had = _drafts[key];
+    if (had != null) notes.refresh(key);
+    final doc = (had ?? await _draft(key)).load();
+    return doc.isEmpty ? null : doc;
   }
 
   Future<void> saveDraft(String problemId, InkDocument doc) async {
     final key = _draftKey(problemId);
-    if (doc.isEmpty) {
-      _drafts[key] = null;
-      await storage.delete(key);
-    } else {
-      _drafts[key] = doc;
-      await storage.write(key, jsonEncode(doc.toJson()));
-    }
+    final had = _drafts[key];
+    if (had != null) return had.save(doc);
+    final s = await _draft(key);
+    s.seenNothing(); // 읽어 보지 않은 필기를 지우지 않는다
+    return s.save(doc);
   }
 
-  Future<void> deleteDraft(String problemId) {
+  Future<void> deleteDraft(String problemId) async {
     final key = _draftKey(problemId);
-    _drafts[key] = null;
-    return storage.delete(key);
+    return (_drafts[key] ?? await _draft(key)).save(InkDocument());
+  }
+
+  /// 풀이 화면이 연 종이에 다른 기기의 필기가 오면 알린다 ([NoteSession.beforeRemote], [NoteSession.onRemote]).
+  void watchDraft(String problemId,
+      {void Function()? before, bool Function(List<InkStroke> put, Set<String> drop, double pageHeight)? onRemote}) {
+    _drafts[_draftKey(problemId)]
+      ?..beforeRemote = before
+      ..onRemote = onRemote;
   }
 
   /// Replace all records with [list] (oldest first) and rebuild per-problem state.
-  /// Used for demos/screenshots and data import.
+  /// 손으로 정한 상태 · 북마크 · 메모는 남는다. Used for demos/screenshots and data import.
   void seedAttempts(List<Attempt> list) {
     attempts = List<Attempt>.of(list)..sort((a, b) => a.at.compareTo(b.at));
-    states = {};
-    for (final a in attempts) {
-      final st = states[a.baseId] ?? ProblemState(a.baseId);
-      st.apply(ok: a.correct, at: a.at, answer: a.answer, attemptId: a.id);
-      states[a.baseId] = st;
-    }
+    states = ProblemState.rebuild(attempts, states);
+    recordSync.unsent.clear();
+    if (_shared) recordSync.unsent.addAll(attempts.map((a) => a.id));
     _changed();
   }
 
@@ -648,7 +749,7 @@ class AppState extends ChangeNotifier {
   // ------------------------------------------------------------ wrong note
   List<ProblemState> get wrongNote {
     final now = _now;
-    final l = states.values.where((s) => s.inWrongNote).toList();
+    final l = states.values.where((s) => s.inWrongNote && !isLockedProblem(s.baseId)).toList();
     l.sort((a, b) {
       final ad = a.isDue(now) ? 0 : 1, bd = b.isDue(now) ? 0 : 1;
       if (ad != bd) return ad - bd;
@@ -658,48 +759,60 @@ class AppState extends ChangeNotifier {
   }
 
   List<ProblemState> get resolvedWrong =>
-      states.values.where((s) => !s.inWrongNote && s.resolvedAt != null).toList()
+      states.values.where((s) => !s.inWrongNote && s.resolvedAt != null && !isLockedProblem(s.baseId)).toList()
         ..sort((a, b) => (b.resolvedAt ?? 0).compareTo(a.resolvedAt ?? 0));
 
   int get dueCount {
     final now = _now;
-    return states.values.where((s) => s.isDue(now)).length;
+    return states.values.where((s) => s.isDue(now) && !isLockedProblem(s.baseId)).length;
   }
 
   void markResolved(String baseId) {
     final s = states[baseId];
     if (s == null) return;
-    s.inWrongNote = false;
-    s.resolvedAt = _now;
-    s.nextReviewAt = null;
-    _changed();
-    _scheduleRecordsSync();
+    final now = _now;
+    s.setMark(ReviewMark(open: false, since: now, at: now));
+    _marked(baseId);
   }
 
   void addToWrongNote(String baseId) {
     final s = states[baseId] ?? ProblemState(baseId);
-    s.inWrongNote = true;
-    s.reviewStage = 0;
-    s.nextReviewAt = _now;
+    final now = _now;
+    s.setMark(ReviewMark(open: true, since: now, at: now, next: now));
     states[baseId] = s;
+    _marked(baseId);
+  }
+
+  /// 오답노트 상태 · 북마크 · 메모를 손으로 바꿨다.
+  void _marked(String baseId) {
+    if (_shared) recordSync.unsentMarks.add(baseId);
     _changed();
+    _scheduleRecordsSync();
   }
 
   void toggleBookmark(String baseId) {
     final s = states[baseId] ?? ProblemState(baseId);
-    s.bookmarked = !s.bookmarked;
+    s
+      ..bookmarked = !s.bookmarked
+      ..bookmarkedAt = _now;
     states[baseId] = s;
-    _changed();
+    _marked(baseId);
   }
 
   void setNote(String baseId, String note) {
     final s = states[baseId] ?? ProblemState(baseId);
-    s.note = note;
+    s
+      ..note = note
+      ..noteAt = _now;
     states[baseId] = s;
-    _changed();
+    _marked(baseId);
   }
 
-  List<ProblemState> get bookmarks => states.values.where((s) => s.bookmarked).toList();
+  List<ProblemState> get bookmarks => states.values.where((s) => s.bookmarked && !isLockedProblem(s.baseId)).toList();
+
+  /// 잠긴 교재에 남아 있는 오답·북마크 수.
+  int get lockedNoteCount =>
+      states.values.where((s) => (s.inWrongNote || s.bookmarked) && isLockedProblem(s.baseId)).length;
 
   // ------------------------------------------------------------ custom problems
   void saveCustom(Problem p) {
@@ -733,10 +846,6 @@ class AppState extends ChangeNotifier {
         for (final s in bank.subjects)
           if (s.id != ProblemBank.customSubjectId && gradesOverlap(s.grades, grades)) s
       ];
-
-  /// 학교별 교재: 학교가 정해진 교재는 그 학교 학생에게만 (선생님·이미 담은 교재는 늘 보인다).
-  bool canSeeWorkbook(Workbook w) =>
-      isTeacher || w.schools.isEmpty || learner.workbooks.contains(w.id) || w.schools.any(learner.grades.contains);
 
   /// 내 교재: the workbooks the student put on the shelf (in the order they were added).
   /// Problems come only from these books (plus 오답 변형 of problems the student got wrong).
@@ -795,7 +904,7 @@ class AppState extends ChangeNotifier {
 
   /// Books in the catalog for a course (a series counts for every course it covers).
   List<Workbook> workbooksForCourse(String courseId) =>
-      bank.workbooks.where((w) => bank.coursesOf(w).contains(courseId) && canSeeWorkbook(w)).toList();
+      bank.workbooks.where((w) => bank.coursesOf(w).contains(courseId)).toList();
 
   /// (solved, total) for a workbook.
   (int, int) workbookProgress(Workbook w) {
@@ -829,7 +938,7 @@ class AppState extends ChangeNotifier {
     }
     learner
       ..courses = courses
-      ..workbooks = [for (final w in workbooks) if (bank.workbook(w) != null) w]
+      ..workbooks = [for (final w in workbooks) if (bank.workbook(w) != null || billing.isLockedWorkbook(w)) w]
       ..onboarded = true;
     if (learner.examDate == 0) {
       // 고른 목표 중 처음으로 시험이 있는 것을 D-day 카드에 올린다. 날짜는 수능만 미리 채운다 (나머지는 직접 정함).
@@ -941,11 +1050,11 @@ class AppState extends ChangeNotifier {
       if (base != null) add(base, 'review');
     }
     // 3) 약점 유형 — 내 교재에서 아직 안 푼 같은 유형
-    for (final (topic, _, _) in weakTopics) {
+    for (final weak in weakTopics) {
       if (ids.length >= (target * 0.9).ceil()) break;
       final cands = [
         for (final p in myProblems)
-          if (p.topic == topic && !isSolved(p.id) && !usedFamilies.contains(p.id)) p
+          if (p.subjectId == weak.subjectId && p.topic == weak.name && !isSolved(p.id) && !usedFamilies.contains(p.id)) p
       ];
       if (cands.isNotEmpty) add(cands[_rand.nextInt(cands.length)], 'weak');
     }
@@ -986,23 +1095,26 @@ class AppState extends ChangeNotifier {
     studyStartedAt = null;
     _changed();
     reportStudy();
+    _scheduleRecordsSync();
   }
 
-  int studyMsOn(String day) {
-    var ms = 0;
-    for (final x in sessions) {
-      if (dayKey(DateTime.fromMillisecondsSinceEpoch(x.start)) == day) ms += x.ms;
-    }
-    final s = studyStartedAt;
-    if (s != null && dayKey(DateTime.fromMillisecondsSinceEpoch(s)) == day) ms += _now - s;
-    return ms;
-  }
+  /// 저절로 재던 한 구간이 끝났다. 화면을 그리는 중일 수 있어 한 박자 뒤에 알린다.
+  void _studyClosed() => scheduleMicrotask(() {
+        unawaited(saveNow());
+        _changed(save: false);
+        reportStudy(now: false);
+        _scheduleRecordsSync();
+      });
+
+  /// 그날 순공 타이머가 돈 시간.
+  int studyMsOn(String day) => studyClock.timerMs(day, sessions, studyStartedAt);
 
   int get todayStudyMs => studyMsOn(dayKey(DateTime.now()));
 
-  /// Time spent solving problems on [day] (from attempts).
-  int solveMsOn(String day) =>
-      daily[day]?.timeMs ?? 0;
+  /// 그날 앱에서 읽고 풀고 쓴 시간 가운데 타이머와 겹치지 않은 만큼 (둘을 더하면 하루 공부시간).
+  int appStudyMsOn(String day) => studyClock.appMs(day, sessions, studyStartedAt, attempts);
+
+  int totalStudyMsOn(String day) => studyMsOn(day) + appStudyMsOn(day);
 
   // ------------------------------------------------------------ 할 일
   List<TodoItem> get todayTodos {
@@ -1060,8 +1172,8 @@ class AppState extends ChangeNotifier {
   /// 글·댓글 옆에 보이는 신분 — 가입할 때 고른 과정 ("고3", "한양대생 · N수생"). 선생님은 "선생님".
   String get communityIdentity => isTeacher ? '선생님' : identityLabel(learner.grades);
 
-  /// 오늘 공부시간 = 순공 타이머 + 앱에서 문제 푼 시간.
-  int get todayTotalStudyMs => todayStudyMs + solveMsOn(dayKey(DateTime.now()));
+  /// 오늘 공부시간 = 순공 타이머 + 앱에서 공부한 시간 (겹친 시간은 한 번만).
+  int get todayTotalStudyMs => totalStudyMsOn(dayKey(DateTime.now()));
 
   Timer? _reportTimer;
 
@@ -1253,36 +1365,18 @@ class AppState extends ChangeNotifier {
     final a = account;
     _meTimer?.cancel();
     if (a == null) return;
-    _meTimer = Timer.periodic(const Duration(seconds: 90), (_) => refreshMe());
+    _meTimer = Timer.periodic(const Duration(seconds: 90), (_) {
+      refreshMe();
+      notes.start();
+      syncRecords();
+      if (autoSyncBooks) unawaited(billing.tick());
+    });
+    notes.start();
     // 서버 교재 창고에 있는 교재를 받아 온다 — 주소를 묻지 않고 저절로
     syncBooksSoon();
     syncContentSoon();
     if (a.isTeacher) return;
-    if (restore && attempts.isEmpty) {
-      try {
-        final r = await AccountApi.of(a).records();
-        if (r.attempts.isNotEmpty) {
-          seedAttempts(r.attempts);
-          final wn = r.wrongNote;
-          if (wn != null) {
-            final keep = wn.toSet();
-            for (final s in states.values) {
-              if (s.inWrongNote && !keep.contains(s.baseId)) {
-                s.inWrongNote = false;
-                s.resolvedAt ??= s.lastAt;
-              }
-            }
-          }
-        }
-        _syncedUpTo = attempts.length;
-        final l = r.learner;
-        if (l != null && l.isNotEmpty) learner = Learner.fromJson(l);
-        _daily = null;
-        _changed();
-      } catch (e) {
-        debugPrint('restore: $e');
-      }
-    }
+    if (restore && attempts.isEmpty) recordSync.restoring = true;
     await syncRecords();
   }
 
@@ -1290,6 +1384,7 @@ class AppState extends ChangeNotifier {
     final a = account;
     if (a == null) return;
     await syncRecords();
+    if (notes.waiting > 0) await notes.sync().timeout(const Duration(seconds: 15), onTimeout: () => false);
     try {
       await AccountApi.of(a).logout();
     } catch (_) {}
@@ -1297,6 +1392,7 @@ class AppState extends ChangeNotifier {
     _meTimer?.cancel();
     _recordsTimer?.cancel();
     profile.account = null;
+    await billing.load(null, '');
     me = null;
     offlineMode = false;
     await _saveProfiles();
@@ -1345,8 +1441,10 @@ class AppState extends ChangeNotifier {
       if (e.unauthorized) {
         // 비밀번호를 바꾸는 등으로 로그인이 끊김 → 다시 로그인
         profile.account = null;
+        await billing.load(null, '');
         me = null;
         await _saveProfiles();
+        _configureLive();
         notifyListeners();
       }
     } catch (_) {}
@@ -1374,52 +1472,48 @@ class AppState extends ChangeNotifier {
   }
 
   /// Send new attempts, 학습 설정 and the 오답노트 to the server (teacher view, other tablets).
-  Future<bool> syncRecords() async {
-    final a = account;
-    if (a == null || a.isTeacher || _recordsSyncing) return false;
-    _recordsSyncing = true;
+  /// 다른 기기에서 바뀐 것도 함께 받아 합친다.
+  Future<bool> syncRecords() {
     _recordsTimer?.cancel();
-    try {
-      final api = AccountApi.of(a);
-      if (_syncedUpTo > attempts.length) _syncedUpTo = 0;
-      final wrong = [for (final s in states.values) if (s.inWrongNote) s.baseId];
-      var sent = false;
-      while (_syncedUpTo < attempts.length || !sent) {
-        final end = math.min(attempts.length, _syncedUpTo + 1000);
-        await api.sync(
-          attempts: attempts.sublist(_syncedUpTo, end),
-          learner: sent ? null : learner.toJson(),
-          wrongNote: sent ? null : wrong,
-        );
-        _syncedUpTo = end;
-        sent = true;
-      }
-      lastRecordsSync = '방금 저장됨';
-      _scheduleSave();
-      return true;
-    } on ApiError catch (e) {
-      lastRecordsSync = e.message;
-      if (e.unauthorized) await refreshMe();
-      return false;
-    } catch (e) {
-      lastRecordsSync = '$e';
-      return false;
-    } finally {
-      _recordsSyncing = false;
-    }
+    return recordSync.sync(this);
   }
 
-  int get unsyncedCount => math.max(0, attempts.length - _syncedUpTo);
+  int get unsyncedCount => recordSync.unsent.length;
+
+  /// 서버와 나누는 프로필인가 (로그인 없이 쓰는 프로필은 보낼 것을 적어 두지 않는다).
+  bool get _shared => account != null || profile.isAccountProfile;
+
+  // record_sync.dart 가 부른다
+  void recordsSynced(String message) {
+    lastRecordsSync = message;
+    _scheduleSave();
+  }
+
+  void recordsMerged({bool newDevice = false}) {
+    if (newDevice) _daily = null;
+    _changed();
+    _markServerInk();
+    reportStudy(now: false);
+  }
+
+  void recordsDropped(List<Attempt> gone) {
+    _daily = null;
+    for (final a in gone) {
+      storage.delete(_pp('ink/${a.id}.json'));
+    }
+  }
 
   // ------------------------------------------------------------ reset
   Future<void> resetRecords() async {
     attempts = [];
     states = {};
     _daily = null;
-    _syncedUpTo = 0;
-    await storage.deleteDir(_pp('ink'));
-    await storage.deleteDir(_pp('drafts'));
+    final now = _now;
+    recordSync.resetAt(now);
+    studyClock.forgetSolving(now);
+    await notes.clearSolving();
     _changed();
+    _scheduleRecordsSync();
   }
 
   // ------------------------------------------------------------ stats
@@ -1436,7 +1530,6 @@ class AppState extends ChangeNotifier {
   Map<String, Tally> get daily => _stats.daily;
   Map<String, Tally> get bySubject => _stats.bySubject;
   Map<String, Tally> get byUnit => _stats.byUnit;
-  Map<String, Tally> get byTopic => _stats.byTopic;
   Map<int, Tally> get byDifficulty {
     final m = <int, Tally>{};
     for (final a in attempts) {
@@ -1451,15 +1544,11 @@ class AppState extends ChangeNotifier {
 
   int get avgTimeMs => attempts.isEmpty ? 0 : _stats.totalTime ~/ attempts.length;
 
-  /// (topic, accuracy, solved) for topics that need work.
-  List<(String, double, int)> get weakTopics {
-    final l = <(String, double, int)>[];
-    _stats.byTopic.forEach((k, v) {
-      if (v.solved >= 2 && v.accuracy < 0.75) l.add((k, v.accuracy, v.solved));
-    });
-    l.sort((a, b) => a.$2.compareTo(b.$2));
-    return l.take(6).toList();
-  }
+  /// 보완이 필요한 유형 (과목마다 따로, 정답률이 낮은 것부터).
+  List<StudyStat> get weakTopics => (topicStats.where((s) => s.oftenWrong && s.accuracy < 0.75).toList()
+        ..sort((a, b) => a.accuracy.compareTo(b.accuracy)))
+      .take(6)
+      .toList();
 
   Tally subjectTally(String subjectId) => _stats.bySubject[subjectId] ?? Tally();
 
@@ -1479,10 +1568,15 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    recordSync = RecordSync(); // 오가던 답은 버린다
     _saveTimer?.cancel();
     _reportTimer?.cancel();
     _recordsTimer?.cancel();
     _meTimer?.cancel();
+    for (final n in _noteBoxes.values) {
+      n.close();
+    }
+    billing.dispose();
     _live?.dispose();
     super.dispose();
   }
@@ -1496,7 +1590,6 @@ class _Stats {
   final Map<String, Tally> daily = {};
   final Map<String, Tally> bySubject = {};
   final Map<String, Tally> byUnit = {};
-  final Map<String, Tally> byTopic = {};
 
   static _Stats compute(List<Attempt> attempts, int now) {
     final s = _Stats();
@@ -1508,7 +1601,6 @@ class _Stats {
         s.daily.putIfAbsent(dk, Tally.new),
         s.bySubject.putIfAbsent(a.subjectId, Tally.new),
         s.byUnit.putIfAbsent('${a.subjectId}|${a.unit}', Tally.new),
-        if (a.topic.isNotEmpty) s.byTopic.putIfAbsent(a.topic, Tally.new),
       ]) {
         t.solved++;
         if (a.correct) t.correct++;

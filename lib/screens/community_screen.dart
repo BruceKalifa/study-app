@@ -607,7 +607,10 @@ class _AttachmentListState extends State<_AttachmentList> {
     setState(() => _busy = a.id);
     try {
       final bytes = await api.downloadAttachment(widget.post.id, a.id);
-      final dir = await getTemporaryDirectory();
+      // 밖으로 내줄 수 있는 폴더는 여기뿐이다 (tools/patch_android.sh 의 filepaths.xml). 지난번에 연 파일은 지운다.
+      final dir = Directory('${(await getTemporaryDirectory()).path}/community');
+      if (await dir.exists()) await dir.delete(recursive: true);
+      await dir.create(recursive: true);
       final safe = a.name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
       final f = File('${dir.path}/${a.id}_$safe');
       await f.writeAsBytes(bytes, flush: true);
@@ -1027,7 +1030,7 @@ class _RankingPanelState extends State<RankingPanel> {
           ],
           const SizedBox(height: 8),
           Text(
-            '이름은 첫 글자만 보여요 (예: 오XX) · 전체 ${r?.total ?? 0}명 · 공부시간 = 순공 타이머 + 문제 풀이',
+            '이름은 첫 글자만 보여요 (예: 오XX) · 전체 ${r?.total ?? 0}명 · 공부시간 = 순공 타이머 + 앱에서 공부한 시간',
             style: const TextStyle(fontSize: 12, color: AppColors.inkMuted),
           ),
         ]),

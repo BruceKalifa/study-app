@@ -8,6 +8,7 @@ import '../core/problem.dart';
 import '../widgets/answer_panel.dart' show gradeAnswer, expectedDisplay, answerDisplay, showAnswerKeypad;
 import '../widgets/common.dart';
 import '../widgets/math_text.dart';
+import '../widgets/study_tracked.dart';
 import 'workbook_screen.dart' show byTableOfContents, tocRowLabel, usesTableOfContents;
 
 /// 답안표 — 교재의 문항을 목차별로 한눈에 보는 표.
@@ -20,7 +21,8 @@ class AnswerKeyScreen extends StatefulWidget {
   final String workbookId;
 
   static Future<void> open(BuildContext context, String workbookId) =>
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AnswerKeyScreen(workbookId: workbookId)));
+      Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => StudyTracked(workbookId: workbookId, solving: true, child: AnswerKeyScreen(workbookId: workbookId))));
 
   @override
   State<AnswerKeyScreen> createState() => _AnswerKeyScreenState();

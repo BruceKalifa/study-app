@@ -1,13 +1,20 @@
 import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
+import '../app/billing.dart' show LockedBook;
+import '../widgets/billing_parts.dart' show LockedBookList;
+import '../app/book_shelf.dart';
 import '../app/theme.dart';
 import '../core/problem.dart';
+import '../core/subject_book.dart';
+import '../widgets/book_catalog.dart';
+import '../widgets/book_rows.dart' show QuietHead, toggleBook;
 import '../widgets/common.dart';
 import '../widgets/workbook_card.dart' show stageColor, workbookLevelColor;
 import 'dashboard_screen.dart' show courseIcon;
+import 'course_screen.dart' show CourseShortcuts;
+import 'open_book.dart';
 import 'series_screen.dart';
-import 'workbook_screen.dart';
 
 /// 교재 고르기: 과목 → 커리큘럼 단계(개념 → 유형 → 기출 → 연습문제 → 모의고사) → 내 교재에 담기.
 class WorkbookStoreScreen extends StatelessWidget {
@@ -20,7 +27,8 @@ class WorkbookStoreScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final n = app.learner.workbooks.length;
+    final n = app.myBooks.length;
+    final side = MediaQuery.sizeOf(context).width < 600 ? 16.0 : 32.0;
     return Scaffold(
       appBar: AppBar(
         title: const Text('교재 고르기'),
@@ -52,6 +60,7 @@ class WorkbookStoreScreen extends StatelessWidget {
             ));
         },
         onToggleGroup: (books, add) {
+          if (books.first.book.isNotEmpty) return toggleBook(context, BookGroup(books));
           for (final w in books) {
             if (add) {
               app.addWorkbook(w.id);
@@ -67,8 +76,8 @@ class WorkbookStoreScreen extends StatelessWidget {
               content: Text(add ? '「$name」 ${books.length}회차를 내 교재에 담았어요' : '「$name」을(를) 내 교재에서 뺐어요'),
             ));
         },
-        onOpen: (w) => WorkbookScreen.open(context, w.id),
-        padding: const EdgeInsets.fromLTRB(32, 12, 32, 40),
+        onOpen: (w) => openWorkbook(context, w),
+        padding: EdgeInsets.fromLTRB(side, 12, side, 40),
       ),
     );
   }
@@ -110,9 +119,10 @@ class _WorkbookCatalogState extends State<WorkbookCatalog> {
   String? _scope;
   bool _allGrades = false;
 
-  /// 시리즈는 한 권으로 담는다: 다 담겨 있으면 모두 빼고, 아니면 빠진 회차까지 모두 담는다.
+  /// 시리즈와 과목 책은 한 권으로 담는다: 시리즈는 다 담겨 있을 때만 빼고, 아니면 빠진 회차까지 모두 담는다.
   void _toggleGroup(List<Workbook> books) {
-    final add = !books.every((b) => widget.isSelected(b.id));
+    bool on(Workbook b) => widget.isSelected(b.id);
+    final add = !(books.first.book.isNotEmpty ? books.any(on) : books.every(on));
     final cb = widget.onToggleGroup;
     if (cb != null) {
       cb(books, add);
@@ -123,10 +133,17 @@ class _WorkbookCatalogState extends State<WorkbookCatalog> {
     }
   }
 
+  /// 이용권이 없어 잠긴 교재 (이름만 보인다).
+  static List<LockedBook> _locked(AppState app) => [
+        for (final b in app.billing.lockedBooks)
+          if (b.workbook != null && b.workbook!.book.isEmpty) b // 과목 책은 위의 목록에 자물쇠로 보인다
+      ];
+
   List<Subject> _courses(AppState app) {
     final withBooks = {
+      for (final b in _locked(app)) b.subjectId,
       for (final w in app.bank.workbooks)
-        if (app.canSeeWorkbook(w)) ...app.bank.coursesOf(w)
+        if (w.book.isEmpty) ...app.bank.coursesOf(w)
     };
     return [
       for (final s in app.bank.subjects)
@@ -144,7 +161,18 @@ class _WorkbookCatalogState extends State<WorkbookCatalog> {
       _scope = null;
     }
     final course = _course == null ? null : app.bank.subject(_course!);
-    final books = course == null ? <Workbook>[] : app.workbooksForCourse(course.id);
+    // 과목 책(1권·2권)은 위의 목록에 한 줄씩, 나머지 교재는 아래에 예전처럼 과목별로
+    final subjectBooks = catalogBooks(app, widget.grades, everyone: _allGrades);
+    final books = course == null
+        ? <Workbook>[]
+        : [
+            for (final g in orderBooks([
+              for (final w in app.workbooksForCourse(course.id))
+                if (w.book.isEmpty) BookGroup([w])
+            ], app.bank, widget.grades))
+              g.first
+          ];
+    final locked = [for (final b in _locked(app)) if (b.subjectId == course?.id) b];
     final scopes = <String>{for (final w in books) if (w.scope.isNotEmpty) w.scope}.toList();
     final shown = [for (final w in books) if (_scope == null || w.scope == _scope) w];
     final stages = <String>{for (final w in shown) w.stage}.toList()
@@ -153,6 +181,18 @@ class _WorkbookCatalogState extends State<WorkbookCatalog> {
     final mine = bookGroups.where((g) => g.any((w) => widget.isSelected(w.id))).length;
 
     final children = <Widget>[
+      if (subjectBooks.isNotEmpty) ...[
+        BookCatalog(
+          books: subjectBooks,
+          grades: widget.grades,
+          initialCourse: widget.initialCourse,
+          browsing: widget.onOpen != null,
+          isSelected: widget.isSelected,
+          onToggle: (g) => _toggleGroup(g.workbooks),
+        ),
+        if (course != null) const Padding(padding: EdgeInsets.only(bottom: 14), child: QuietHead('다른 교재')),
+      ] else if (widget.onOpen != null)
+        const CourseShortcuts(padding: EdgeInsets.only(bottom: 24)),
       // course chips
       Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
         for (final c in courses)
@@ -174,13 +214,14 @@ class _WorkbookCatalogState extends State<WorkbookCatalog> {
         ),
       ]),
       const SizedBox(height: 22),
-      if (course == null)
+      if (course == null && subjectBooks.isEmpty)
         const Padding(
           padding: EdgeInsets.only(top: 30),
           child: EmptyState(icon: Icons.menu_book_rounded, title: '아직 교재가 없어요', message: '새 교재가 올라오면 여기에서 고를 수 있어요.'),
         )
-      else ...[
+      else if (course != null) ...[
         // curriculum path
+        if (books.isNotEmpty || locked.isEmpty) ...[
         _CurriculumPath(
           color: Color(course.color),
           counts: {for (final s in kWorkbookStages) s: shown.where((w) => w.stage == s).length},
@@ -204,6 +245,7 @@ class _WorkbookCatalogState extends State<WorkbookCatalog> {
             ]),
         ]),
         const SizedBox(height: 8),
+        ],
         for (final stage in stages) ...[
           Padding(
             padding: const EdgeInsets.only(top: 14, bottom: 10),
@@ -243,6 +285,7 @@ class _WorkbookCatalogState extends State<WorkbookCatalog> {
             ]);
           }),
         ],
+        if (locked.isNotEmpty) ...[SizedBox(height: books.isEmpty ? 4 : 32), LockedBookList(books: locked)],
       ],
     ];
 

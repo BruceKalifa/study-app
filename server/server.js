@@ -16,11 +16,15 @@ const crypto = require('crypto');
 const { WebSocketServer, WebSocket } = require('ws');
 const { ContentStore } = require('./content-store');
 const { createContentApi } = require('./content-api');
+const { createBillingApi } = require('./billing');
 const { createCommunityApi } = require('./community');
 const { createRankingApi } = require('./ranking');
 const { createAccountsApi } = require('./accounts');
 const { createQuestionsApi } = require('./questions');
 const { createBooksApi } = require('./books');
+const { createNotesApi } = require('./notes');
+const { clientIp, viaProxy, sendError } = require('./http-util');
+const { readText, refuseWhileStuck } = require('./json-store');
 
 // ───────────────────────── 설정 ─────────────────────────
 const PORT = Number(process.env.PORT) || 8080;
@@ -39,6 +43,8 @@ const MAX_HISTORY = 200; // 학생별 최근 제출 200개
 const MAX_TEXT = 500; // 선생님 메시지 최대 글자 수
 const SAVE_DEBOUNCE_MS = 1000;
 const HEARTBEAT_MS = 30000;
+const LIVE_LOGIN_MS = 10000; // 실시간 연결이 열린 뒤 로그인 토큰을 보낼 때까지 기다리는 시간
+const LIVE_OPEN = process.env.LIVE_OPEN === '1'; // 이 컴퓨터 안에서 가상 학생(tools/sim-student.js)으로 연습할 때만 켠다
 const TEACHER_MAX_BUFFER = 16 * 1024 * 1024; // 느린 선생님 소켓은 끊고 재접속 시 snapshot 으로 복구
 
 // ───────────────────────── 상태 ─────────────────────────
@@ -256,11 +262,11 @@ function handleStudent(ws, msg) {
   }
 
   if (type === 'hello') {
-    const studentId = str(msg.studentId, 80).trim();
-    if (!studentId) {
-      send(ws, { type: 'error', reason: 'studentId_required' });
-      return;
-    }
+    // 누구인지는 로그인 토큰으로만 정한다. 학생이 적어 보낸 studentId 를 믿으면 가짜 학생이나 남의 이름으로 들어올 수 있다
+    const u = liveUser(msg);
+    const studentId = u ? `a_${u.id}` : LIVE_OPEN ? str(msg.studentId, 80).trim() : '';
+    if (!studentId) { ws.close(4401, 'login_required'); return; }
+    clearTimeout(ws.authTimer);
     // 이 소켓이 다른 학생으로 hello 했었다면 이전 학생은 오프라인 처리
     if (ws.studentId && ws.studentId !== studentId) detachStudent(ws);
 
@@ -275,7 +281,7 @@ function handleStudent(ws, msg) {
     s.socket = ws;
     s.online = true;
     s.lastSeen = Date.now();
-    s.name = str(msg.name, 40).trim() || s.name || studentId;
+    s.name = (u ? u.name : str(msg.name, 40).trim()) || s.name || studentId;
     s.device = str(msg.device, 80);
     ws.studentId = studentId;
     scheduleSave();
@@ -427,6 +433,20 @@ function detachStudent(ws) {
 }
 
 // ───────────────────────── 선생님 메시지 처리 ─────────────────────────
+/** 실시간 연결의 첫 메시지에 든 로그인 토큰의 주인. 로그인이 안 됐으면 null */
+function liveUser(msg) {
+  try { return accountsApi.auth({ headers: { authorization: `Bearer ${str(msg.token, 200)}` } }); } catch (_) { return null; }
+}
+/** 선생님 웹의 첫 메시지: { type: 'auth', token } (웹 로그인 토큰) */
+function loginTeacher(ws, msg, req) {
+  const u = msg.type === 'auth' ? liveUser(msg) : null;
+  if (!u || u.role !== 'teacher') { ws.close(4401, 'login_required'); return; }
+  clearTimeout(ws.authTimer);
+  teachers.add(ws);
+  console.log(`선생님 접속 (${clientIp(req)}) — 선생님 ${teachers.size}명`);
+  sendSnapshot(ws);
+}
+
 function handleTeacher(ws, msg) {
   switch (msg.type) {
     case 'ping':
@@ -467,16 +487,23 @@ function sendSnapshot(ws) {
 }
 
 // ───────────────────────── 문제 콘텐츠 + 관리자 키 ─────────────────────────
-/** ADMIN_KEY 환경변수 → data/admin-key.txt → 새로 만든 6자리 숫자(파일에 저장해 다음에도 같은 키) */
+/** 자료를 읽을 수 없으면 켜지 않는다. 빈 자료로 켜면 첫 저장이 원래 파일을 덮어 버린다 */
+function openOrStop(open) {
+  try { return open(); } catch (e) {
+    if (e.code !== 'STORE_UNREADABLE') throw e;
+    console.error(`\n★ 서버를 켜지 않았습니다. 자료를 지키기 위해서입니다.\n  ${e.message}\n`);
+    return process.exit(1);
+  }
+}
+
+/** ADMIN_KEY 환경변수 → data/admin-key.txt → 새로 만든 긴 무작위 글(파일에 저장해 다음에도 같은 키) */
 function loadAdminKey() {
   const env = (process.env.ADMIN_KEY || '').trim();
   if (env) return { key: env, source: 'env' };
   const file = path.join(DATA_DIR, 'admin-key.txt');
-  try {
-    const k = fs.readFileSync(file, 'utf8').trim();
-    if (/^\S{4,}$/.test(k)) return { key: k, source: 'file', file };
-  } catch (_) { /* 처음 */ }
-  const key = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+  const k = (readText(file) || '').trim();
+  if (/^\S{4,}$/.test(k)) return { key: k, source: 'file', file };
+  const key = crypto.randomBytes(24).toString('base64url');
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.writeFileSync(file, key + '\n', { mode: 0o600 });
@@ -485,18 +512,22 @@ function loadAdminKey() {
   }
   return { key, source: 'new', file };
 }
-const ADMIN = loadAdminKey();
+const ADMIN = openOrStop(loadAdminKey);
 const contentStore = new ContentStore({ dir: CONTENT_DIR, seedDir: SEED_DIR }).init();
 const contentApi = createContentApi({ store: contentStore, adminKey: ADMIN.key });
 // 커뮤니티 게시판 + 공부시간 순위 (docs/community-api.md) — DATA_DIR/community.json, ranking.json
-const rankingApi = createRankingApi({ dataDir: DATA_DIR });
+const rankingApi = openOrStop(() => createRankingApi({ dataDir: DATA_DIR }));
 // 학생·선생님 계정, 풀이 기록, 1:1 질문 (docs/accounts-api.md) — DATA_DIR/accounts.json, study.json, questions.json
 // 처음 켤 때 넣는 계정: server/seed/accounts.json (SEED_ACCOUNTS 로 바꿀 수 있음, 빈 값이면 넣지 않음)
 const SEED_ACCOUNTS = process.env.SEED_ACCOUNTS ?? path.join(__dirname, 'seed', 'accounts.json');
-const accountsApi = createAccountsApi({ dataDir: DATA_DIR, seedFile: SEED_ACCOUNTS || null });
-const communityApi = createCommunityApi({ dataDir: DATA_DIR, checkKey: contentApi.checkKey, accounts: accountsApi });
-const questionsApi = createQuestionsApi({ dataDir: DATA_DIR, accounts: accountsApi });
-const booksApi = createBooksApi({ dataDir: DATA_DIR, accounts: accountsApi });
+const accountsApi = openOrStop(() => createAccountsApi({ dataDir: DATA_DIR, seedFile: SEED_ACCOUNTS || null }));
+contentApi.setTeacherOf(accountsApi.teacherOf);
+// 요금제 · 가입 쿠폰 · 친구 초대권 · 관리자 설정 (docs/billing-api.md) — DATA_DIR/billing.json, 키는 DATA_DIR/billing-keys/
+const billingApi = openOrStop(() => createBillingApi({ dataDir: DATA_DIR, accounts: accountsApi, checkKey: contentApi.checkKey, subjects: () => booksApi.subjects() }));
+const communityApi = openOrStop(() => createCommunityApi({ dataDir: DATA_DIR, checkKey: contentApi.checkKey, accounts: accountsApi }));
+const questionsApi = openOrStop(() => createQuestionsApi({ dataDir: DATA_DIR, accounts: accountsApi }));
+const booksApi = openOrStop(() => createBooksApi({ dataDir: DATA_DIR, accounts: accountsApi, covers: (u, ids) => billingApi.covers(u, ids) }));
+const notesApi = createNotesApi({ dataDir: DATA_DIR, accounts: accountsApi }); // 여러 기기에서 이어 쓰는 필기 (docs/notes-api.md)
 
 // ───────────────────────── HTTP (정적 파일) ─────────────────────────
 const MIME = {
@@ -533,23 +564,27 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  const stuck = refuseWhileStuck(req);
+  if (stuck) { sendError(res, stuck); return; }
   // 커뮤니티(/api/community/…, /api/admin/community/…)·순위(/api/ranking…) — /api/admin/ 전체를 받는 콘텐츠 API 보다 먼저
+  if (billingApi.handle(req, res, reqUrl)) return; // /api/admin/billing/… 과 초대 링크 /i/<코드>
   if (communityApi.handle(req, res, reqUrl)) return;
   if (rankingApi.handle(req, res, reqUrl)) return;
   if (accountsApi.handle(req, res, reqUrl)) return;
   if (questionsApi.handle(req, res, reqUrl)) return;
   // 선생님이 올린 교재 받기 (로그인한 학생만)
   if (booksApi.handle(req, res, reqUrl)) return;
+  if (notesApi.handle(req, res, reqUrl)) return;
   // 문제 콘텐츠 API (앱 다운로드용 /api/content/…, 출제 웹용 /api/admin/…)
   if (contentApi.handle(req, res, reqUrl)) return;
-  if (urlPath === '/admin' || urlPath === '/books') {
+  if (urlPath === '/admin' || urlPath === '/admin/business' || urlPath === '/books') {
     res.writeHead(301, { Location: `${urlPath}/${reqUrl.search || ''}` }).end();
     return;
   }
 
   if (urlPath === '/api/info') {
     // 추가: 선생님 웹 빈 화면에 학생 앱이 입력할 주소를 보여주기 위함
-    const ips = lanAddresses();
+    const ips = viaProxy(req) ? [] : lanAddresses(); // 인터넷에서 온 사람에게 이 컴퓨터의 주소를 알려 주지 않는다
     const body = JSON.stringify({
       port: PORT,
       wsUrls: ips.map((ip) => `ws://${ip}:${PORT}/ws`),
@@ -620,11 +655,8 @@ wss.on('connection', (ws, req) => {
   ws.on('pong', () => { ws.isAlive = true; });
   ws.on('error', (e) => console.warn(`[${ws.role}] 소켓 오류:`, e.message));
 
-  if (ws.role === 'teacher') {
-    teachers.add(ws);
-    console.log(`선생님 접속 (${req.socket.remoteAddress}) — 선생님 ${teachers.size}명`);
-    sendSnapshot(ws);
-  }
+  // 학생 화면에는 교재 문제가 그대로 보인다. 로그인한 것을 확인하기 전에는 아무것도 주고받지 않는다
+  ws.authTimer = setTimeout(() => ws.close(4401, 'login_required'), LIVE_LOGIN_MS);
 
   ws.on('message', (data, isBinary) => {
     ws.isAlive = true;
@@ -642,7 +674,8 @@ wss.on('connection', (ws, req) => {
     }
     try {
       if (ws.role === 'student') handleStudent(ws, msg);
-      else handleTeacher(ws, msg);
+      else if (teachers.has(ws)) handleTeacher(ws, msg);
+      else loginTeacher(ws, msg, req);
     } catch (e) {
       console.error('메시지 처리 오류:', e);
       send(ws, { type: 'error', reason: 'server_error' });
@@ -650,9 +683,9 @@ wss.on('connection', (ws, req) => {
   });
 
   ws.on('close', (code) => {
+    clearTimeout(ws.authTimer);
     if (ws.role === 'teacher') {
-      teachers.delete(ws);
-      console.log(`선생님 나감 — 선생님 ${teachers.size}명`);
+      if (teachers.delete(ws)) console.log(`선생님 나감 — 선생님 ${teachers.size}명`);
     } else if (ws.studentId) {
       const s = students.get(ws.studentId);
       if (!ws.replaced) {
@@ -695,6 +728,7 @@ server.listen(PORT, HOST, () => {
   console.log(` ★ 출제 도구 관리자 키:  ${ADMIN.key}`);
   if (ADMIN.source === 'env') console.log('   (ADMIN_KEY 환경변수로 정한 키입니다)');
   else console.log(`   (처음 한 번 만들어 ${ADMIN.file} 에 저장했습니다. 바꾸려면 이 파일을 지우거나 ADMIN_KEY 환경변수를 쓰세요)`);
+  if (ADMIN.key.length < 16) console.warn('   ⚠ 관리자 키가 짧아 찍어 맞히기 쉽습니다. 위 파일을 지우고 다시 켜면 긴 키가 새로 만들어집니다. (ADMIN_KEY 로 정했다면 16자 이상으로 바꾸세요)');
   console.log('   이 키를 아는 사람은 문제를 고치거나 지울 수 있으니 학생에게 알려 주지 마세요.');
   console.log(`${line}\n 끄려면 Ctrl + C\n`);
 });
@@ -715,6 +749,7 @@ function shutdown() {
   console.log('\n서버를 끄는 중… 기록을 저장합니다.');
   clearInterval(heartbeat);
   saveSync();
+  billingApi.saveSync();
   communityApi.saveSync();
   rankingApi.saveSync();
   accountsApi.saveSync();

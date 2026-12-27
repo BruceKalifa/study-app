@@ -4,6 +4,7 @@ import '../app/app_state.dart';
 import '../app/records.dart';
 import '../app/theme.dart';
 import '../ink/ink_model.dart';
+import '../widgets/billing_parts.dart' show LockedNotice;
 import '../widgets/common.dart';
 import '../widgets/ink_preview.dart';
 import '../widgets/math_text.dart';
@@ -142,7 +143,7 @@ class _AttemptTile extends StatelessWidget {
                           fontSize: 13,
                           fontWeight: FontWeight.w800,
                           color: a.correct ? AppColors.correct : AppColors.wrong)),
-                  if (!a.correct) ...[
+                  if (!a.correct && !app.isLockedProblem(a.baseId)) ...[
                     const TextSpan(text: '     정답 ', style: meta),
                     TextSpan(
                         text: a.expected,
@@ -208,6 +209,7 @@ class AttemptDetailScreen extends StatelessWidget {
     final app = AppScope.of(context);
     final a = attempt;
     final p = app.problem(a.problemId);
+    final locked = app.isLockedProblem(a.baseId);
     return Scaffold(
       appBar: AppBar(
         title: Text(a.topic.isEmpty ? '풀이 기록' : a.topic),
@@ -271,7 +273,10 @@ class AttemptDetailScreen extends StatelessWidget {
                   ],
                   Text('내 답: ${(p?.isChoice ?? false) ? circled(int.tryParse(a.answer) ?? 0) : a.answer}',
                       style: const TextStyle(fontWeight: FontWeight.w800)),
-                  Text('정답: ${a.expected}', style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.correct)),
+                  if (locked)
+                    const LockedNotice('잠긴 교재의 문제예요.')
+                  else
+                    Text('정답: ${a.expected}', style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.correct)),
                   if (p != null) ...[
                     const Divider(height: 32),
                     const Text('해설', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),

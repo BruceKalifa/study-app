@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'app/app_state.dart';
+import 'app/billing_guide.dart';
 import 'app/storage.dart';
 import 'app/theme.dart';
 import 'core/problem_bank.dart';
@@ -34,6 +35,7 @@ class PulinoteApp extends StatefulWidget {
 class _PulinoteAppState extends State<PulinoteApp> with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _nav = GlobalKey<NavigatorState>();
   final GlobalKey<ScaffoldMessengerState> _messenger = GlobalKey<ScaffoldMessengerState>();
+  late final BillingGuide _billing = BillingGuide(widget.state, _nav, _messenger);
   DateTime? _lastUpdateCheck;
   bool _updateShown = false;
 
@@ -44,6 +46,7 @@ class _PulinoteAppState extends State<PulinoteApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkUpdate();
       _checkOpenedFile();
+      _billing.checkLink();
     });
   }
 
@@ -82,6 +85,7 @@ class _PulinoteAppState extends State<PulinoteApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _billing.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -90,10 +94,12 @@ class _PulinoteAppState extends State<PulinoteApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState s) {
     if (s == AppLifecycleState.paused || s == AppLifecycleState.hidden) {
       widget.state.saveNow();
+      widget.state.notes.pushNow();
     } else if (s == AppLifecycleState.resumed) {
       widget.state.onResumed();
       _checkUpdate();
       _checkOpenedFile();
+      _billing.checkLink();
     }
   }
 

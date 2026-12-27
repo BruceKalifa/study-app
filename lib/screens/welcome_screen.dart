@@ -35,6 +35,21 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   SignupCodeInfo? _cohort;
   String? _codeNote;
 
+  /// 초대 링크로 들어왔으면 학생 가입으로 바로 가서 추천코드 칸을 채워 둔다.
+  String? _filledInvite;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final code = AppScope.of(context).billing.pendingInvite;
+    if (code == null || code == _filledInvite) return;
+    _filledInvite = code;
+    _role = 'student';
+    _signup = true;
+    _studentCode.text = code;
+    _onCodeChanged(code);
+  }
+
   @override
   void dispose() {
     _codeTimer?.cancel();
@@ -112,6 +127,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           teacherCode: _role == 'teacher' ? _code.text : '',
           studentCode: _role == 'student' ? _studentCode.text : '',
         );
+        if (_role == 'student') unawaited(app.billing.rememberIfInvite(_studentCode.text));
       } else {
         await app.login(server: server, loginId: _id.text, password: _pw.text);
       }
@@ -312,7 +328,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             onChanged: _onCodeChanged,
             decoration: InputDecoration(
               labelText: '추천코드',
-              helperText: _codeNote ?? '선생님께 받은 코드를 입력하세요 (코드가 있어야 가입할 수 있어요)',
+              helperText: _codeNote ?? '선생님이나 친구에게 받은 코드를 입력하세요 (코드가 있어야 가입할 수 있어요)',
+              helperMaxLines: 2,
               helperStyle: TextStyle(color: _cohort != null ? AppColors.correct : null, fontWeight: FontWeight.w700),
               prefixIcon: const Icon(Icons.card_giftcard_rounded),
             ),

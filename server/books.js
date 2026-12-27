@@ -12,6 +12,8 @@
  * 교재 내용은 공개 저장소에 두지 않고 여기에만 둔다. 파일은 로그인 없이는 받을 수 없고,
  * 공개(open)한 교재는 로그인한 학생 누구나 받는다 (선생님과 연결돼 있지 않아도).
  * 공개하지 않은 교재는 선생님이 지정한(연결된) 학생만 받는다.
+ * 공개한 교재는 요금제(billing.js)로 열린 과목만 받는다. 닫힌 교재는 목록에 locked 로 보이고 파일은 402.
+ * 과목이 여러 개 섞인 교재는 그 과목이 모두 열려 있어야 한다. 과목을 알 수 없는 교재는 전 과목 이용자만 받는다.
  * 저장: DATA_DIR/books.json (목록) + DATA_DIR/books/<id>.pulinote (파일 그대로)
  */
 
@@ -33,7 +35,15 @@ const CTRL = /[\u0000-\u001F\u007F\u200B\u2028\u2029]/g; // eslint-disable-line 
 function lineText(v) { return typeof v === 'string' ? v.replace(CTRL, ' ').replace(/\s+/g, ' ').trim() : ''; }
 function newId() { return `bk_${Date.now().toString(36)}${crypto.randomBytes(5).toString('hex')}`; }
 
-/** 올린 파일(gzip 또는 그냥 JSON) → { title, bookIds, titles, problems } (잘못된 파일이면 HttpError) */
+/** 과목 이름. 옛 파일의 이름은 앱과 똑같이 바꿔 보여 준다 (lib/core/problem.dart 의 canonicalSubjectName) */
+function subjectName(id, name) {
+  if (id === 'math' && name === '수학') return '고등수학';
+  if (id === 'calc1' && name === '미적분학1') return '미분적분학1';
+  if (id === 'calc2' && name === '미적분학2') return '미분적분학2';
+  return name || id;
+}
+
+/** 올린 파일(gzip 또는 그냥 JSON) → { title, bookIds, titles, problems, subjects } (잘못된 파일이면 HttpError) */
 function readBundle(buf) {
   let raw = buf;
   if (buf.length > 2 && buf[0] === 0x1f && buf[1] === 0x8b) {
@@ -46,6 +56,7 @@ function readBundle(buf) {
   if (!Array.isArray(list) || list.length === 0) throw new HttpError(400, '교재가 없습니다');
   const bookIds = [];
   const titles = [];
+  const subjects = new Map(); // id → 이름
   let problems = 0;
   let concepts = 0;
   for (const b of list) {
@@ -57,6 +68,8 @@ function readBundle(buf) {
       if (!c || typeof c !== 'object') continue;
       problems += (Array.isArray(c.problems) ? c.problems.length : 0) + (Array.isArray(c.twins) ? c.twins.length : 0);
       concepts += Array.isArray(c.concepts) ? c.concepts.length : 0;
+      const sid = charSlice(lineText(c.subjectId) || lineText(c.id), 60); // 앱의 Subject.fromJson 과 같은 순서
+      if (sid && !subjects.has(sid)) subjects.set(sid, charSlice(subjectName(sid, lineText(c.subject) || lineText(c.name)), 60));
     }
     bookIds.push(id);
     titles.push(charSlice(lineText(b.title) || id, 80));
@@ -64,7 +77,7 @@ function readBundle(buf) {
   // 개념(3D 수업 포함)만 있는 교재도 올릴 수 있다
   if (problems === 0 && concepts === 0) throw new HttpError(400, '문항이 없습니다');
   const title = titles.length === 1 ? titles[0] : `${titles[0]} 외 ${titles.length - 1}권`;
-  return { title, bookIds, titles, problems };
+  return { title, bookIds, titles, problems, subjects: [...subjects].map(([id, name]) => ({ id, name })) };
 }
 
 /** 본문 전체를 Buffer 로 (너무 크면 413) */
@@ -89,7 +102,8 @@ function readBody(req, maxBytes) {
   });
 }
 
-function createBooksApi({ dataDir, accounts, log }) {
+/** covers(u, 과목 id 들): 이 학생에게 그 과목이 모두 열려 있는가 (billing.js) */
+function createBooksApi({ dataDir, accounts, covers, log }) {
   log = log || ((m) => console.warn(m));
   const fileDir = path.join(dataDir, 'books');
   const store = new JsonStore({
@@ -111,13 +125,33 @@ function createBooksApi({ dataDir, accounts, log }) {
 
   function filePath(id) { return path.join(fileDir, `${id}.pulinote`); }
 
-  /** 이 사람이 받을 수 있는 교재인가 */
+  // 과목 정보가 없던 때 올린 교재는 처음 켤 때 파일에서 한 번 채운다
+  {
+    let filled = 0;
+    for (const b of list().filter((x) => !Array.isArray(x.subjects))) {
+      try { b.subjects = readBundle(fs.readFileSync(filePath(b.id))).subjects; filled++; } catch (e) { log(`교재 과목을 읽지 못함 (${b.id}): ${e.message}`); }
+    }
+    if (filled) store.save().catch(() => {});
+  }
+  const subjectsOf = (b) => b.subjects || [];
+  /** 공개한 교재에 들어 있는 과목들 (요금제의 과목 목록) */
+  function subjects() {
+    const out = new Map();
+    for (const b of list()) if (b.open === true) for (const s of subjectsOf(b)) if (!out.has(s.id)) out.set(s.id, s.name);
+    return [...out].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }));
+  }
+
+  /** 이 사람에게 보이는 교재인가 (공개한 교재는 잠겨 있을 수 있다 → isLocked) */
   function canRead(u, b) {
     if (!b) return false;
     if (u.id === b.ownerId) return true;
     if (u.role !== 'student') return false;
-    if (b.open === true) return true; // 모두에게 열기: 연결 여부와 상관없이 모든 학생
-    return accounts.isLinked(u.id, b.ownerId) && Array.isArray(b.students) && b.students.includes(u.id);
+    return b.open === true || isPicked(u, b); // 모두에게 열기: 연결 여부와 상관없이 모든 학생
+  }
+  /** 선생님이 콕 집어 준 학생인가 — 요금제와 상관없이 본다 */
+  function isPicked(u, b) { return accounts.isLinked(u.id, b.ownerId) && Array.isArray(b.students) && b.students.includes(u.id); }
+  function isLocked(u, b) {
+    return u.role === 'student' && !isPicked(u, b) && !covers(u, subjectsOf(b).map((s) => s.id));
   }
   function mine(u, id) {
     const b = byId(id);
@@ -134,6 +168,8 @@ function createBooksApi({ dataDir, accounts, log }) {
       titles: b.titles || [b.title],
       bookIds: b.bookIds || [],
       problems: b.problems || 0,
+      subjects: subjectsOf(b),
+      locked: isLocked(u, b),
       bytes: b.bytes || 0,
       sha: b.sha || '',
       at: b.at || 0,
@@ -175,6 +211,7 @@ function createBooksApi({ dataDir, accounts, log }) {
       titles: info.titles,
       bookIds: info.bookIds,
       problems: info.problems,
+      subjects: info.subjects,
       bytes: buf.length,
       sha: crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16),
       at: Date.now(),
@@ -220,6 +257,7 @@ function createBooksApi({ dataDir, accounts, log }) {
   function sendFile(res, u, id) {
     const b = byId(id);
     if (!canRead(u, b)) throw new HttpError(404, '없는 교재입니다');
+    if (isLocked(u, b)) throw new HttpError(402, '이용권이 있어야 볼 수 있는 교재예요', 'subscription_needed');
     let st;
     try { st = fs.statSync(filePath(b.id)); } catch (_) { throw new HttpError(404, '교재 파일이 없습니다'); }
     res.writeHead(200, Object.assign({
@@ -262,7 +300,7 @@ function createBooksApi({ dataDir, accounts, log }) {
     return true;
   }
 
-  return { handle, count: () => list().length, saveSync: () => store.saveSync() };
+  return { handle, subjects, count: () => list().length, saveSync: () => store.saveSync() };
 }
 
 module.exports = { createBooksApi, readBundle };

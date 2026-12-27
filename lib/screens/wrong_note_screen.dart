@@ -5,6 +5,7 @@ import '../app/records.dart';
 import '../app/theme.dart';
 import '../core/problem.dart';
 import '../widgets/answer_panel.dart' show expectedDisplay;
+import '../widgets/billing_parts.dart' show LockedNotice;
 import '../widgets/common.dart';
 import '../widgets/ink_preview.dart';
 import '../widgets/math_text.dart';
@@ -45,6 +46,10 @@ class _WrongNoteScreenState extends State<WrongNoteScreen> {
       if (_subject == null) return true;
       return app.problem(s.baseId)?.subjectId == _subject;
     }).toList();
+    final shown = [
+      for (final s in list)
+        if (app.problem(s.baseId) case final Problem p) p,
+    ];
     final due = app.wrongNote.where((s) => s.isDue(now)).toList();
     // only the courses the student has actually solved problems in
     final solvedIds = {for (final a in app.attempts) a.subjectId};
@@ -140,6 +145,29 @@ class _WrongNoteScreenState extends State<WrongNoteScreen> {
                 onSelected: (_) => setState(() => _subject = s.id),
               ),
           ]),
+        ],
+        // 지금 보이는 목록을 그대로 다시 풀기 (오늘 복습을 모두 볼 때는 위의 "복습 시작" 이 같은 일을 한다)
+        if (shown.isNotEmpty && (_tab != 0 || _subject != null)) ...[
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: const Key('wn-redo-all'),
+              style: TextButton.styleFrom(
+                  foregroundColor: AppColors.accent, minimumSize: const Size(48, 48), padding: EdgeInsets.zero),
+              onPressed: () => SolveScreen.open(
+                context,
+                title: '다시 풀기',
+                mode: 'review',
+                problems: shown,
+              ),
+              child: Text('보이는 ${shown.length}문제 모두 다시 풀기', style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          ),
+        ],
+        if (app.lockedNoteCount > 0) ...[
+          const SizedBox(height: 12),
+          LockedNotice('잠긴 교재의 오답·북마크가 ${app.lockedNoteCount}개 있어요.'),
         ],
         const SizedBox(height: 24),
         if (list.isEmpty)

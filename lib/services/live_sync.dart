@@ -20,10 +20,7 @@ class LiveMessage {
 
 /// Streams the student's handwriting to the teacher server (docs/live-protocol.md).
 class LiveSync implements InkSyncSink {
-  LiveSync({required this.studentId, required this.name});
-
-  String studentId;
-  String name;
+  String _token = '';
   String _url = '';
   bool _enabled = false;
 
@@ -42,13 +39,14 @@ class LiveSync implements InkSyncSink {
   bool get isOnline => status.value == LiveStatus.online;
 
   /// (Re)configure. Call whenever settings change.
-  void configure({required bool enabled, required String url, String? name, String? studentId}) {
-    if (name != null) this.name = name;
-    if (studentId != null) this.studentId = studentId;
+  /// The server knows who this is by the login [token], so sharing needs an account.
+  void configure({required bool enabled, required String url, required String token}) {
     final normalized = normalizeUrl(url);
-    final changed = normalized != _url || enabled != _enabled;
+    final on = enabled && normalized.isNotEmpty && token.isNotEmpty;
+    final changed = normalized != _url || on != _enabled || token != _token;
     _url = normalized;
-    _enabled = enabled && normalized.isNotEmpty;
+    _token = token;
+    _enabled = on;
     if (!_enabled) {
       _close();
       status.value = LiveStatus.off;
@@ -57,8 +55,6 @@ class LiveSync implements InkSyncSink {
     if (changed || _ch == null) {
       _close();
       _connect();
-    } else {
-      _send({'type': 'hello', 'studentId': this.studentId, 'name': this.name, 'device': _device});
     }
   }
 
@@ -93,7 +89,7 @@ class LiveSync implements InkSyncSink {
         if (_ch != ch) return;
         status.value = LiveStatus.online;
         _retryDelay = 2;
-        _send({'type': 'hello', 'studentId': studentId, 'name': name, 'device': _device});
+        _send({'type': 'hello', 'token': _token, 'device': _device});
         final page = _lastPage;
         if (page != null) {
           _send(page);
@@ -111,7 +107,14 @@ class LiveSync implements InkSyncSink {
           if (_ch == ch) _scheduleRetry();
         },
         onDone: () {
-          if (_ch == ch) _scheduleRetry();
+          if (_ch != ch) return;
+          // 4000: 같은 계정이 다른 기기에서 켰다, 4401: 로그인이 끊겼다 → 다시 붙어도 또 끊기므로 앱을 다시 열거나 로그인할 때까지 쉰다
+          if (ch.closeCode == 4000 || ch.closeCode == 4401) {
+            _closeSocketOnly();
+            status.value = LiveStatus.error;
+          } else {
+            _scheduleRetry();
+          }
         },
         cancelOnError: true,
       );

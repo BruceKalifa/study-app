@@ -3,13 +3,19 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../app/analysis.dart';
 import '../app/app_state.dart';
+import '../app/book_shelf.dart';
 import '../app/theme.dart';
 import '../core/problem.dart';
+import '../widgets/billing_parts.dart' show LockedBookList, LockedNotice, lockLine;
+import '../widgets/book_catalog.dart' show RecommendedBooks;
+import '../widgets/book_rows.dart' show BookCard;
 import '../widgets/common.dart';
-import '../widgets/workbook_card.dart';
+import 'course_screen.dart' show CourseShortcuts;
 import 'exam_setup.dart';
 import 'solve_screen.dart';
+import 'subscription_screen.dart';
 import 'workbook_store_screen.dart';
 
 /// 홈: 오늘의 오답 변형 세트 · 순공 · 내 교재 · 할 일 · 약점 유형.
@@ -29,7 +35,7 @@ class DashboardScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final books = app.myWorkbooks;
+    final books = app.myBooks;
     final l = app.learner;
     final dday = app.dDay;
 
@@ -45,7 +51,9 @@ class DashboardScreen extends StatelessWidget {
             style: TextStyle(fontSize: narrow ? 23 : 28, fontWeight: FontWeight.w800, letterSpacing: -1.0, height: 1.2)),
         const SizedBox(height: 6),
         Text(
-          books.isEmpty ? '${l.gradeLabel} · 아직 담은 교재가 없어요' : '${l.gradeLabel} · 내 교재 ${books.length}권',
+          books.isEmpty
+              ? '${l.gradeLabel} · ${app.myLockedBooks.isEmpty ? '아직 담은 교재가 없어요' : '담아 둔 교재가 잠겨 있어요'}'
+              : '${l.gradeLabel} · 내 교재 ${books.length}권',
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(fontSize: narrow ? 14 : 15, color: AppColors.inkSoft, fontWeight: FontWeight.w600),
@@ -91,9 +99,14 @@ class DashboardScreen extends StatelessWidget {
           ),
           const SizedBox(height: 40),
 
+          // ---------- 학교 코스 바로가기 (내 학교 먼저)
+          const CourseShortcuts(showOthers: false, padding: EdgeInsets.only(bottom: 36)),
+
           // ---------- workbooks (내 교재)
           SectionHeader('내 교재',
-              subtitle: books.isEmpty ? '교재를 담으면 여기에서 바로 풀 수 있어요' : '순서대로 풀며 진도를 채워요',
+              subtitle: books.isEmpty
+                  ? (app.myLockedBooks.isEmpty ? '교재를 담으면 여기에서 바로 풀 수 있어요' : null)
+                  : '순서대로 풀며 진도를 채워요',
               trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                 TextButton.icon(
                   key: const Key('home-add-books'),
@@ -103,6 +116,13 @@ class DashboardScreen extends StatelessWidget {
                 ),
                 if (books.isNotEmpty) TextButton(onPressed: () => onNavigate(1), child: const Text('전체 보기')),
               ])),
+          if (books.isEmpty && app.myLockedBooks.isNotEmpty)
+            LockedBookList(books: app.myLockedBooks)
+          else ...[
+          if (app.myLockedBooks.isNotEmpty) ...[
+            LockedNotice('담아 둔 교재 ${app.myLockedBooks.length}권이 잠겨 있어요.'),
+            const SizedBox(height: 10),
+          ],
           SizedBox(
             height: 178,
             child: books.isEmpty
@@ -134,10 +154,13 @@ class DashboardScreen extends StatelessWidget {
                     scrollDirection: Axis.horizontal,
                     itemCount: books.length,
                     separatorBuilder: (_, __) => const SizedBox(width: 14),
-                    itemBuilder: (context, i) => SizedBox(width: 290, child: WorkbookCard(workbook: books[i])),
+                    itemBuilder: (context, i) => SizedBox(width: 290, child: BookCard(group: books[i])),
                   ),
           ),
+          ],
           const SizedBox(height: 40),
+
+          const RecommendedBooks(),
 
           // ---------- endless (내 교재에서만) — kEndlessEnabled 가 false 면 시험처럼 풀기만 남는다
           if (books.isNotEmpty) ...[
@@ -153,7 +176,7 @@ class DashboardScreen extends StatelessWidget {
                   onTap: () => SolveScreen.endless(context, title: '내 교재 전체'),
                 ),
               if (kEndlessEnabled)
-                for (final w in books.take(6))
+                for (final w in app.myWorkbooks.take(6))
                   _EndlessChip(
                     key: Key('endless-wb-${w.id}'),
                     label: w.title,
@@ -373,6 +396,7 @@ class _DailySetCard extends StatelessWidget {
     ];
     final hasWrong = variants + review > 0;
     final noBooks = app.myWorkbooks.isEmpty;
+    final locked = noBooks && app.myLockedBooks.isNotEmpty;
     final d = DateTime.now();
 
     Widget part(String label, int n, Color c) => Row(mainAxisSize: MainAxisSize.min, children: [
@@ -425,7 +449,9 @@ class _DailySetCard extends StatelessWidget {
               color: AppColors.ink, fontSize: narrow ? 21 : 25, fontWeight: FontWeight.w800, letterSpacing: -0.8)),
       const SizedBox(height: 8),
       Text(
-        total == 0 && noBooks
+        total == 0 && locked
+            ? lockLine(app.billing)
+            : total == 0 && noBooks
             ? '교재를 담으면, 교재 진도와 틀린 문제의 변형으로 매일 세트를 만들어 드려요.'
             : total == 0
                 ? '내 교재를 다 풀었어요. 새 교재를 담아 이어 가세요.'
@@ -448,9 +474,9 @@ class _DailySetCard extends StatelessWidget {
         FilledButton.icon(
           key: const Key('daily-pick-books'),
           style: FilledButton.styleFrom(backgroundColor: AppColors.accent, minimumSize: const Size(0, 52)),
-          onPressed: () => WorkbookStoreScreen.open(context),
-          icon: const Icon(Icons.collections_bookmark_rounded),
-          label: Text(noBooks ? '교재 고르러 가기' : '교재 더 담기'),
+          onPressed: () => locked ? SubscriptionScreen.open(context) : WorkbookStoreScreen.open(context),
+          icon: Icon(locked ? Icons.lock_open_rounded : Icons.collections_bookmark_rounded),
+          label: Text(locked ? '교재 다시 열기' : noBooks ? '교재 고르러 가기' : '교재 더 담기'),
         )
       else
         FilledButton.icon(
@@ -557,8 +583,8 @@ class _TodayPanelState extends State<_TodayPanel> {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final ms = app.todayStudyMs;
-    final solve = app.solveMsOn(dayKey(DateTime.now()));
+    final timer = app.todayStudyMs;
+    final inApp = app.appStudyMsOn(dayKey(DateTime.now()));
     final on = app.studying;
     return Material(
       color: AppColors.surface,
@@ -584,16 +610,16 @@ class _TodayPanelState extends State<_TodayPanel> {
                           decoration: const BoxDecoration(color: AppColors.wrong, shape: BoxShape.circle)),
                       const SizedBox(width: 7),
                     ],
-                    Text(on ? '공부 중' : '오늘 순공 시간',
+                    Text(on ? '공부 중' : '오늘 공부 시간',
                         style: TextStyle(
                             fontSize: 13.5, fontWeight: FontWeight.w700, color: on ? AppColors.ink : AppColors.inkSoft)),
                   ]),
                   const SizedBox(height: 6),
-                  Text(fmtStudy(ms),
+                  Text(fmtStudy(timer + inApp),
                       style: const TextStyle(
                           fontSize: 36, fontWeight: FontWeight.w800, letterSpacing: -1.2, height: 1.1, fontFeatures: AppColors.tabular)),
                   const SizedBox(height: 2),
-                  Text('+ 문제 푼 시간 ${fmtDuration(solve)}',
+                  Text('타이머 ${fmtDuration(timer)} + 앱에서 ${fmtDuration(inApp)}',
                       style: const TextStyle(fontSize: 12.5, color: AppColors.inkMuted, fontWeight: FontWeight.w600)),
                 ]),
               ),
@@ -757,7 +783,7 @@ class _WeakTopics extends StatelessWidget {
       else
         Card(
           child: Column(children: [
-            for (final (topic, acc, _) in weak.take(4))
+            for (final StudyStat(:subjectId, name: topic, accuracy: acc) in weak.take(4))
               ListTile(
                 title: Text(topic, style: const TextStyle(fontWeight: FontWeight.w700)),
                 subtitle: Padding(
@@ -766,7 +792,7 @@ class _WeakTopics extends StatelessWidget {
                 ),
                 trailing: kEndlessEnabled
                     ? TextButton.icon(
-                        onPressed: () => SolveScreen.endless(context, topic: topic, title: topic),
+                        onPressed: () => SolveScreen.endless(context, courseId: subjectId, topic: topic, title: topic),
                         icon: const Icon(Icons.all_inclusive_rounded, size: 18),
                         label: Text('${pct(acc)} · 집중 풀기'),
                       )

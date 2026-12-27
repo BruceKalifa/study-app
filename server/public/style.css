@@ -335,7 +335,7 @@ tr.detail > td { padding: 0 14px 16px; background: #F7F9FD; }
   .topbar { padding: 0 16px; gap: 10px; height: auto; min-height: 56px; flex-wrap: wrap; padding-top: 8px; padding-bottom: 8px; }
   .brand-name { font-size: 15px; }
   .topbar-right { gap: 8px; }
-  .online-count, .conn-text { display: none; }
+  .online-count, .conn:not([data-state="login"]) .conn-text { display: none; }
   #broadcastBtn span { display: none; }
   #broadcastBtn { padding: 0 10px; }
   main { padding: 16px; }

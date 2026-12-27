@@ -4,6 +4,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../app/records.dart';
+import '../app/theme.dart' show currentServer;
+import 'billing_api.dart' show SubjectRef;
 import 'content_sync.dart';
 
 /// Error with a message that can be shown as-is (Korean, from the server or the network layer).
@@ -74,7 +76,7 @@ class Account {
     final j = _m(o);
     if (_s(j['token']).isEmpty || _s(j['userId']).isEmpty) return null;
     return Account(
-      server: _s(j['server']),
+      server: currentServer(_s(j['server'])),
       token: _s(j['token']),
       userId: _s(j['userId']),
       loginId: _s(j['loginId']),
@@ -371,6 +373,10 @@ class ServerBook {
   final bool mine;
   final bool open;
 
+  /// 지금 이용권으로는 받을 수 없는 교재 (docs/billing-api.md).
+  final bool locked;
+  final List<SubjectRef> subjects;
+
   const ServerBook({
     required this.id,
     required this.title,
@@ -383,6 +389,8 @@ class ServerBook {
     this.teacherName = '',
     this.mine = false,
     this.open = true,
+    this.locked = false,
+    this.subjects = const [],
   });
 
   /// "1.2MB" — rough size for the download button.
@@ -404,6 +412,8 @@ class ServerBook {
       teacherName: _s(_m(j['teacher'])['name']),
       mine: j['mine'] == true,
       open: j['open'] != false,
+      locked: j['locked'] == true,
+      subjects: [for (final s in _lm(j['subjects'])) SubjectRef.fromJson(s)],
     );
   }
 }
@@ -413,7 +423,10 @@ class ServerRecords {
   final List<Attempt> attempts;
   final Map<String, dynamic>? learner;
   final List<String>? wrongNote;
-  const ServerRecords(this.attempts, this.learner, this.wrongNote);
+
+  /// 받은 그대로 (lib/app/record_sync.dart 가 합친다).
+  final Map<String, dynamic> changes;
+  const ServerRecords(this.attempts, this.learner, this.wrongNote, [this.changes = const {}]);
 }
 
 /// Client for docs/accounts-api.md.
@@ -524,16 +537,20 @@ class AccountApi {
   Future<void> leaveTeacher(String teacherId) =>
       _req('DELETE', '/api/student/teachers/${Uri.encodeComponent(teacherId)}');
 
-  Future<int> sync({List<Attempt>? attempts, Map<String, dynamic>? learner, List<String>? wrongNote}) async {
-    final d = await _req('POST', '/api/student/sync',
+  /// [merge]: 여러 기기에서 합치기 위한 선택 필드. 옛 서버는 무시하고, 답에 `changes` 가 없다.
+  Future<Map<String, dynamic>> sync(
+          {List<Attempt>? attempts,
+          Map<String, dynamic>? learner,
+          List<String>? wrongNote,
+          Map<String, Object?> merge = const {}}) =>
+      _req('POST', '/api/student/sync',
         body: {
           if (attempts != null) 'attempts': [for (final a in attempts) a.toJson()],
           if (learner != null) 'learner': learner,
           if (wrongNote != null) 'wrongNote': wrongNote,
+          ...merge,
         },
         timeout: const Duration(seconds: 60));
-    return _i(d['total']);
-  }
 
   Future<ServerRecords> records() async {
     final d = await _req('GET', '/api/student/records', timeout: const Duration(seconds: 60));
@@ -544,6 +561,7 @@ class AccountApi {
       ],
       d['learner'] is Map ? _m(d['learner']) : null,
       d['wrongNote'] is List ? [for (final x in d['wrongNote'] as List) '$x'] : null,
+      d,
     );
   }
 

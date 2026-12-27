@@ -60,16 +60,20 @@ jobs:
       - name: Analyze
         run: flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee ci-out/analyze.txt; exit ${PIPESTATUS[0]}
 
-      - name: Server tests (content, community, ranking, accounts, questions, books)
+      - name: Server tests (content, community, ranking, accounts, questions, books, notes, records)
         run: |
           set -o pipefail
           cd server && npm install --no-audit --no-fund --silent
           node tools/test-content.js 2>&1 | tail -3
           node tools/test-community.js 2>&1 | tail -3
           node tools/test-accounts.js 2>&1 | grep -v '  ✔' | tail -30
+          node tools/test-billing.js 2>&1 | grep -v '  ✔' | tail -30
+          node tools/test-store.js 2>&1 | grep -v '  ✔' | tail -30
           node tools/test-seed.js
           node tools/test-purge.js
           node tools/test-books.js 2>&1 | grep -v '  ✔' | tail -20
+          node tools/test-notes.js 2>&1 | grep -v '  ✔' | tail -20
+          node tools/test-records.js 2>&1 | grep -v '  ✔' | tail -20
 
       - name: Start server for app integration tests
         run: |
@@ -79,6 +83,12 @@ jobs:
 
       - name: Unit tests
         run: COMMUNITY_SERVER=127.0.0.1:8099 flutter test 2>&1 | tee ci-out/test.txt; exit ${PIPESTATUS[0]}
+
+      - name: App against the billing server
+        run: |
+          (cd server && ADMIN_KEY=ci-billing-key TEACHER_SIGNUP_CODE=ci-teacher-code STUDENT_SIGNUP_CODES=CI-UNIV:univ CLOSED_COHORTS= DATA_DIR=$(mktemp -d) CONTENT_DIR=$(mktemp -d) PORT=8098 nohup node server.js > ../ci-out/server-billing.txt 2>&1 &)
+          sleep 3
+          BILLING_SERVER=127.0.0.1:8098 BILLING_TEACHER_CODE=ci-teacher-code BILLING_STUDENT_CODE=CI-UNIV BILLING_ADMIN_KEY=ci-billing-key flutter test test/billing_server_test.dart 2>&1 | tee ci-out/test-billing.txt; exit ${PIPESTATUS[0]}
 
       - name: Screenshots (for design review)
         continue-on-error: true

@@ -179,6 +179,16 @@ async function main() {
   r = await get('/api/books', S2.token);
   ok(r.status === 200 && r.json.books.length === 2, '연결 안 된 학생도 공개한 교재는 본다 (공개 안 한 남의 교재는 안 보인다)', r.json.books.map((b) => b.title));
 
+  // ───────── 요금제 ─────────
+  section('요금제 (자세한 것은 test-billing.js)');
+  ok(r.json.books.every((b) => b.locked === true), '이용권이 없으면 공개한 교재가 잠겨 보인다', r.json.books);
+  r = await get(`/api/books/${B1}/file`, S2.token);
+  ok(r.status === 402 && r.json.code === 'subscription_needed' && isKo(r), '잠긴 교재의 파일은 402', r.json);
+  for (const u of [S, S2]) {
+    r = await post('/api/coupon/use', {}, u.token);
+    ok(r.status === 200 && r.json.access.all === true, '가입 쿠폰을 쓰면 전 과목이 열린다', r.json);
+  }
+
   // ───────── 받기 ─────────
   section('내려받기');
   r = await get(`/api/books/${B1}/file`);

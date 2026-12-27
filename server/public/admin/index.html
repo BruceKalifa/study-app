@@ -29,6 +29,7 @@
       <button class="tab" role="tab" data-tab="workbooks">문제집</button>
       <button class="tab" role="tab" data-tab="community">커뮤니티 관리</button>
     </nav>
+    <a class="top-link" href="business/">운영</a>
 
     <div class="topbar-right">
       <span class="save-state" id="saveState" data-state="clean"><span class="dot"></span><span class="txt">저장됨</span></span>
@@ -186,7 +187,7 @@
     <form method="dialog" class="dlg-body" id="keyForm">
       <h3>관리자 키 입력</h3>
       <p class="muted">서버를 켠 컴퓨터의 검은 창(터미널)에 표시된 <b>출제 도구 관리자 키</b>를 입력하세요.</p>
-      <input class="key-input" name="key" inputmode="numeric" autocomplete="off" placeholder="6자리 숫자" required>
+      <input class="key-input" name="key" autocapitalize="off" spellcheck="false" autocomplete="off" placeholder="관리자 키" required>
       <p class="err" id="keyErr"></p>
       <div class="dlg-actions"><span class="spacer"></span><button class="btn primary" type="submit">확인</button></div>
     </form>

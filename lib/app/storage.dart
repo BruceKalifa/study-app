@@ -8,6 +8,9 @@ abstract class Storage {
   Future<void> write(String path, String data);
   Future<void> delete(String path);
   Future<void> deleteDir(String dir);
+
+  /// 폴더 바로 아래의 파일 이름들 (없으면 빈 목록).
+  Future<List<String>> list(String dir);
 }
 
 class FileStorage implements Storage {
@@ -86,6 +89,20 @@ class FileStorage implements Storage {
       if (await d.exists()) await d.delete(recursive: true);
     } catch (_) {}
   }
+
+  @override
+  Future<List<String>> list(String dir) async {
+    try {
+      final d = Directory('${_root.path}/$dir');
+      if (!await d.exists()) return const [];
+      return [
+        await for (final f in d.list())
+          if (f is File && !f.path.endsWith('.tmp')) f.uri.pathSegments.last
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
 }
 
 class MemoryStorage implements Storage {
@@ -102,4 +119,10 @@ class MemoryStorage implements Storage {
 
   @override
   Future<void> deleteDir(String dir) async => data.removeWhere((k, _) => k.startsWith('$dir/'));
+
+  @override
+  Future<List<String>> list(String dir) async => [
+        for (final k in data.keys)
+          if (k.startsWith('$dir/') && !k.substring(dir.length + 1).contains('/')) k.substring(dir.length + 1)
+      ];
 }
