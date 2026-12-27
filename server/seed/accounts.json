@@ -15,7 +15,7 @@
    "role": "student",
    "loginId": "une.student",
    "name": "테스트 학생",
-   "grade": "고3",
+   "grade": "대학생",
    "salt": "a2e9171d0d6d8481f04792648dd1f101",
    "passHash": "0f5a3c12e12832089c83a20944b6fdec8b6cab4bdd75726ca50c1f163d7ebe1a",
    "teachers": [

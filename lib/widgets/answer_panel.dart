@@ -5,6 +5,7 @@ import '../app/theme.dart';
 import '../core/grader.dart';
 import '../core/problem.dart';
 import '../screens/concept_screen.dart';
+import 'answer_math.dart';
 import 'math_text.dart';
 import 'problem_stem.dart';
 
@@ -52,8 +53,10 @@ Future<String?> showAnswerKeypad(
   return showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: AppColors.paper,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+    backgroundColor: AppColors.surface,
+    elevation: 0,
+    barrierColor: AppColors.ink.withValues(alpha: 0.18),
+    shape: const RoundedRectangleBorder(),
     builder: (ctx) => _KeypadSheet(problem: problem, initial: initial, candidates: candidates, color: color),
   );
 }
@@ -96,41 +99,34 @@ class _KeypadSheetState extends State<_KeypadSheet> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Center(
-                child: Container(
-                  width: 42,
-                  height: 5,
-                  decoration: BoxDecoration(color: AppColors.lineStrong, borderRadius: BorderRadius.circular(3)),
-                ),
-              ),
-              const SizedBox(height: 14),
-              const Text('답 고치기', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 4),
-              const Text('답칸에 쓴 글씨가 다르게 인식됐을 때 여기서 고쳐요 · 복소수는 i, 여러 답은 ± 나 쉼표로',
-                  style: TextStyle(color: AppColors.inkMuted, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 14),
+              const Text('복소수는 i, 여러 답은 ± 나 쉼표로 써요',
+                  style: TextStyle(fontSize: 14, color: AppColors.inkMuted, fontWeight: FontWeight.w500)),
               Container(
-                height: 66,
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: widget.color, width: 2),
-                ),
+                height: 84,
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: widget.color, width: 2))),
                 child: Row(children: [
-                  const Text('답', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.inkMuted)),
-                  const SizedBox(width: 14),
                   // 답은 늘 한 줄 — 길면 글자를 줄인다 (좁을 때 숫자가 한 글자씩 세로로 서지 않게)
                   Expanded(
                     flex: 3,
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
-                      child: Text(_t.isEmpty ? '—' : _t,
-                          key: const Key('keypad-value'),
-                          maxLines: 1,
-                          softWrap: false,
-                          style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: 0.5)),
+                      child: Row(children: [
+                        Text(_t.isEmpty ? '답' : _t,
+                            key: const Key('keypad-value'),
+                            maxLines: 1,
+                            softWrap: false,
+                            style: TextStyle(
+                                fontSize: 28,
+                                fontWeight: FontWeight.w600,
+                                color: _t.isEmpty ? AppColors.lineStrong : AppColors.ink)),
+                        // 분수·루트는 수식 모양으로도 보여 준다
+                        if (answerMath(_t).contains(RegExp(r'\\|\^'))) ...[
+                          const SizedBox(width: 28),
+                          MathText(answerMath(_t), style: TextStyle(fontSize: 26, color: widget.color)),
+                        ],
+                      ]),
                     ),
                   ),
                   if (unit != null && unit.isNotEmpty)
@@ -147,10 +143,14 @@ class _KeypadSheetState extends State<_KeypadSheet> {
                 Wrap(spacing: 8, runSpacing: 6, children: [
                   const Padding(
                     padding: EdgeInsets.only(top: 9),
-                    child: Text('다른 후보', style: TextStyle(color: AppColors.inkMuted, fontWeight: FontWeight.w700)),
+                    child: Text('다른 후보', style: TextStyle(color: AppColors.inkMuted, fontWeight: FontWeight.w500)),
                   ),
                   for (final c in others)
-                    ActionChip(label: Text(c), onPressed: () => setState(() => _t = c)),
+                    TextButton(
+                      onPressed: () => setState(() => _t = c),
+                      style: TextButton.styleFrom(foregroundColor: AppColors.ink, minimumSize: const Size(44, 44)),
+                      child: MathText(answerMath(c), style: const TextStyle(fontSize: 18, color: AppColors.ink)),
+                    ),
                 ]),
               ],
               const SizedBox(height: 12),
@@ -158,20 +158,22 @@ class _KeypadSheetState extends State<_KeypadSheet> {
               const SizedBox(height: 12),
               Row(children: [
                 Expanded(
-                  child: OutlinedButton(
+                  child: TextButton(
                     onPressed: () => Navigator.pop(context),
-                    style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(54)),
+                    style: TextButton.styleFrom(minimumSize: const Size.fromHeight(54), foregroundColor: AppColors.inkSoft),
                     child: const Text('취소'),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   flex: 2,
-                  child: FilledButton(
+                  child: TextButton(
                     key: const Key('keypad-ok'),
                     onPressed: () => Navigator.pop(context, _t.trim()),
-                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54), backgroundColor: widget.color),
-                    child: const Text('이 답으로 할게요'),
+                    style: TextButton.styleFrom(
+                        minimumSize: const Size.fromHeight(54),
+                        foregroundColor: widget.color),
+                    child: const Text('이 답으로 할게요', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
                   ),
                 ),
               ]),
@@ -232,19 +234,18 @@ class AnswerKeypad extends StatelessWidget {
       padding: const EdgeInsets.all(3),
       child: Material(
         key: Key('key-$k'),
-        color: symbol || _isOp(k) ? AppColors.paperDeep : AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
+        color: AppColors.surface,
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
           onTap: () => onKey(k),
           onLongPress: k == '⌫' ? () => onKey('C') : null,
-          child: Container(
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.line),
-            ),
-            child: Text(k, style: TextStyle(fontSize: symbol ? 19 : 22, fontWeight: FontWeight.w700)),
+          child: Center(
+            child: k == '⌫'
+                ? const Icon(Icons.backspace_outlined, size: 22, color: AppColors.inkSoft)
+                : Text(k,
+                    style: TextStyle(
+                        fontSize: symbol ? 20 : 25,
+                        fontWeight: FontWeight.w500,
+                        color: symbol || _isOp(k) ? AppColors.inkSoft : AppColors.ink)),
           ),
         ),
       ),

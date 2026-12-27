@@ -65,10 +65,17 @@ for G in android/app/build.gradle.kts android/app/build.gradle; do
   echo "---- $G ----"; cat "$G"
 done
 
-# Launcher icons
-if [ -d tools/icons/res ]; then
-  cp -r tools/icons/res/* android/app/src/main/res/
-fi
+# Launcher icons: ready-made files in assets/icon/android (made on a PC by tools/make_icon.py, so CI needs no image tools).
+# Android 8+ uses the adaptive icon (background + foreground), Android 7 the plain ic_launcher.png.
+RES=android/app/src/main/res
+cp -r assets/icon/android/mipmap-* "$RES/"
+for D in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+  for F in ic_launcher ic_launcher_background ic_launcher_foreground; do
+    [ -s "$RES/mipmap-$D/$F.png" ] || { echo "ERROR: launcher icon $F.png is missing for $D"; exit 1; }
+  done
+done
+grep -q 'ic_launcher_foreground' "$RES/mipmap-anydpi-v26/ic_launcher.xml" || { echo "ERROR: adaptive launcher icon is missing"; exit 1; }
+grep -q 'android:icon="@mipmap/ic_launcher"' "$M" || { echo "ERROR: the manifest does not use @mipmap/ic_launcher"; exit 1; }
 
 echo "---- patched manifest ----"
 cat "$M"
@@ -78,6 +85,10 @@ grep -n "minSdk" android/app/build.gradle* || true
 MA=$(find android/app/src/main -name MainActivity.kt | head -1)
 if [ -n "$MA" ]; then
   PKG=$(grep -m1 '^package ' "$MA")
+  # 화면 캡처·녹화·화면 공유 막기 (교재 보호). 배포용은 늘 막는다.
+  # ALLOW_CAPTURE=1 은 화면을 찍어 확인하는 가상 기기 시험(smoke.yml)에서만 쓴다.
+  SECURE='window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)'
+  [ "${ALLOW_CAPTURE:-}" = 1 ] && SECURE='// 시험용 빌드: 화면 캡처를 막지 않는다'
   cat > "$MA" <<KT
 $PKG
 
@@ -93,6 +104,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.MotionEvent
+import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -131,6 +143,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        $SECURE
         super.onCreate(savedInstanceState)
         ContextCompat.registerReceiver(this, installReceiver, IntentFilter(installAction), ContextCompat.RECEIVER_NOT_EXPORTED)
         takeViewIntent(intent)
@@ -390,5 +403,8 @@ class MainActivity : FlutterActivity() {
     }
 }
 KT
+  if [ "${ALLOW_CAPTURE:-}" != 1 ]; then
+    grep -q 'window.setFlags(WindowManager.LayoutParams.FLAG_SECURE' "$MA" || { echo "ERROR: screen capture is not blocked"; exit 1; }
+  fi
   echo "---- MainActivity ----"; cat "$MA"
 fi

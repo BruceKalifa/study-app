@@ -267,16 +267,22 @@
 
   // ── 과목 정보 대화상자 ──
   let courseDlgState = null;
+  // 고르는 칸은 schema.js 목록으로 채운다 (서버 검사와 어긋나지 않게). 목록에 없는 옛 값은 그대로 덧붙여 보여 준다.
+  function fillSelect(sel, blank, items, cur) {
+    const list = cur && !items.some(([v]) => v === cur) ? items.concat([[cur, cur]]) : items;
+    sel.innerHTML = [['', blank]].concat(list).map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');
+    sel.value = cur || '';
+  }
   function openCourseDialog(isNew) {
-    const c = isNew ? { subject: '', subjectId: '', color: '#2F6BFF', grades: [], units: [] } : clone(st.course);
+    const c = isNew ? { subject: '', subjectId: '', color: '#6D4AFF', group: 'univ', level: 'univ', track: '대학', grades: ['대학생'], units: [] } : clone(st.course);
     courseDlgState = { isNew, origId: isNew ? null : st.courseId, units: Array.isArray(c.units) ? c.units.slice() : [] };
     const f = $('#courseForm');
     $('#courseDlgTitle').textContent = isNew ? '새 과목 만들기' : `과목 정보 — ${c.subject}`;
     f.subject.value = c.subject || '';
     f.subjectId.value = c.subjectId || '';
-    f.group.value = c.group || '';
-    f.level.value = c.level || '';
-    f.track.value = c.track || '';
+    fillSelect(f.group, '(선택)', S.GROUP_ORDER.map((g) => [g, S.GROUPS[g]]), c.group);
+    fillSelect(f.level, '(선택)', Object.entries(S.LEVELS), c.level);
+    fillSelect(f.track, '(없음)', S.TRACKS.map((t) => [t, t]), c.track);
     f.color.value = (c.color || '#2F6BFF').toUpperCase();
     f.colorPick.value = /^#[0-9a-fA-F]{6}$/.test(c.color || '') ? c.color : '#2F6BFF';
     // 예전 값('한양대' 처럼 학교로 정한 과목)도 체크된 채로 보인다
@@ -1321,7 +1327,7 @@
       <div class="ed-head"><h2>문제집<small>${esc(w.id)}</small></h2>
         <div class="ed-actions"><button class="btn blue" data-ed="wbsave">문제집 저장</button></div></div>
       <div class="issues" id="issues"></div>
-      ${fieldHtml('title', '제목', `<input data-wf="title" value="${esc(w.title || '')}" placeholder="예: 물리학Ⅰ 개념 완성">`)}
+      ${fieldHtml('title', '제목', `<input data-wf="title" value="${esc(w.title || '')}" placeholder="예: 공업수학1 개념 완성">`)}
       <div class="grid3">
         ${fieldHtml('id', '문제집 id', `<input data-wf="id" value="${esc(w.id || '')}" spellcheck="false">`)}
         ${fieldHtml('course', '과목', `<select data-wf="course">${st.courses.map((c) => `<option value="${esc(c.id)}" ${c.id === w.course ? 'selected' : ''}>${esc(c.subject)}</option>`).join('')}${st.courses.some((c) => c.id === w.course) ? '' : `<option selected value="${esc(w.course)}">${esc(w.course)} (없음)</option>`}</select>`)}
@@ -1329,10 +1335,10 @@
       </div>
       <div class="grid3">
         ${fieldHtml('stage', '커리큘럼 단계', `<select data-wf="stage"><option value="">(수준으로 짐작)</option>${S.WB_STAGES.map((l) => `<option ${l === w.stage ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
-        ${fieldHtml('scope', '범위 <em>선택</em>', `<input data-wf="scope" value="${esc(w.scope || '')}" placeholder="예: 수학Ⅰ, 공통수학1">`)}
+        ${fieldHtml('scope', '범위 <em>선택</em>', `<input data-wf="scope" value="${esc(w.scope || '')}" placeholder="예: 1계 미분방정식, 라플라스 변환">`)}
         ${fieldHtml('publisher', '만든 곳 <em>선택</em>', `<input data-wf="publisher" value="${esc(w.publisher || '')}" placeholder="예: LAST30 ITEM LAB">`)}
       </div>
-      ${fieldHtml('desc', '설명 <em>한 줄</em>', `<input data-wf="desc" value="${esc(w.desc || '')}" placeholder="예: 교과 개념을 유형별로 한 바퀴">`)}
+      ${fieldHtml('desc', '설명 <em>한 줄</em>', `<input data-wf="desc" value="${esc(w.desc || '')}" placeholder="예: 중간고사 범위를 유형별로 한 바퀴">`)}
       ${fieldHtml('schools', '학교 <em>선택 · 비우면 모든 학생</em>', `<input data-wfs="schools" list="univList" value="${esc((w.schools || []).join(', '))}" placeholder="예: 인하대 (여러 학교는 쉼표로)"><datalist id="univList">${S.UNIVERSITIES.map((u) => `<option value="${esc(u)}">`).join('')}</datalist>`)}
       <div class="sec">문항 순서 (${(w.problems || []).length}) <span class="fld-help" style="font-weight:500;letter-spacing:0">끌어서 순서 바꾸기</span></div>
       <div class="fld" data-fld="problems" style="margin:0">
@@ -1643,10 +1649,11 @@
   // ───────────────────────── 커뮤니티 관리 ─────────────────────────
   // API: docs/community-api.md (관리: /api/admin/community/…). 학생 userId 는 서버가 내보내지 않는다.
   const BOARD_NAMES = {
-    free: '자유', qna: '질문', request: '자료요청', proof: '공부인증', info: '입시정보', mind: '고민·멘탈', tips: '공부법·꿀팁', study: '스터디 모집',
-    naesin: '내신', suneung: '수능·모의고사', math: '수학', sci: '과학', lang: '국어·영어', soc: '사회탐구', sisi: '수시·정시',
-    nsu: 'N수·재수', apt: '인적성·NCS', job: '취업정보', hyu: '한양대 라운지', univmath: '공업수학·미분적분학', univexam: '시험·학점',
-    transfer: '편입정보', trmath: '편입수학',
+    // server/community.js BOARDS 와 순서·이름을 맞춘다
+    free: '자유', qna: '질문', univmath: '공업수학·미분적분학', univexam: '시험·학점', hyu: '한양대 라운지', request: '자료요청', proof: '공부인증',
+    tips: '공부법·꿀팁', study: '스터디 모집', mind: '고민·멘탈', apt: '인적성·NCS', job: '취업정보', transfer: '편입정보', trmath: '편입수학',
+    info: '입시정보', naesin: '내신', suneung: '수능·모의고사', math: '수학', sci: '과학', lang: '국어·영어', soc: '사회탐구', sisi: '수시·정시',
+    nsu: 'N수·재수',
   };
   const CM_PAGE = 50;
   const cm = { reports: [], posts: [], q: '', open: new Set(), more: false, loaded: false };

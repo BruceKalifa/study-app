@@ -6,7 +6,7 @@
   python3 tools/pdf_exam.py selftest
 
 교재 폴더:
-  정보.txt   머리말(- 교재명: … · - 과목: … · - 최종본: 파일.pdf …)과 [문항 목록] 표
+  정보.txt   머리말(- 교재명: … · - 과목: 공업수학1 · - 학교: 인하대 · - 최종본: 파일.pdf …)과 [문항 목록] 표
              문항번호 | PDF 쪽 | 단원 | 유형 | 객관식/단답형 | 정답 | 난이도(1~5) | 배점 | 쌍둥이 원본 번호 | 출처
   *.pdf      최종본 (정보.txt 의 '최종본', 없으면 폴더의 첫 PDF)
   영역.txt   (선택) 자동으로 못 찾은 문항의 영역을 직접: `문항번호 | 쪽 | x0,y0,x1,y1` (포인트, 쪽 왼쪽 위 원점)
@@ -347,6 +347,9 @@ def build(folder, outdir=None, preview=True):
 
     grades_meta = [g.strip() for g in re.split(r'[·,，/]', meta.get('대상 학년', '')) if g.strip()]
     courses, used, ids = {}, set(), {}
+    if tb.unsure_subject(meta.get('과목', '')):
+        issues.append(f'정보.txt: {tb.unsure_subject(meta["과목"])}')
+    fallback = tb.fallback_course(meta, [r['단원'] for r in rows])  # 과목 칸이 비었을 때
     for r in rows:
         ids[r['문항번호']] = f'{book_id}-{tb.item_slug(r["문항번호"], used)}'
     all_ids = []
@@ -356,12 +359,13 @@ def build(folder, outdir=None, preview=True):
             continue
         pg, reg = found[no]
         cid, cname, color, group = tb.course_of(r['단원'], meta.get('과목', '').split(',')[0],
-                                                generic=[meta.get('과목', '').split(',')[0]])
-        grades = grades_meta or tb.DEFAULT_GRADES.get(group, [])
+                                                generic=[meta.get('과목', '').split(',')[0]], default=fallback,
+                                                subject=[meta.get('과목', '')])
+        grades = grades_meta or tb.DEFAULT_GRADES.get(group, ['대학생'])
         course = courses.setdefault(cid, {
             'subject': cname, 'subjectId': cid, 'color': color, 'group': group,
-            'level': 'high', 'grades': grades,
-            'track': meta.get('시험', '').strip() or ('공통' if group == 'apt' else '대학' if group == 'univ' else '수능'),
+            'level': tb.level_of(group, grades), 'grades': grades,
+            'track': meta.get('시험', '').strip() or tb.track_of(group),
             'passages': [], 'problems': []})
         kind = r['객관식/단답형']
         is_choice = kind.startswith('객관')
@@ -399,7 +403,7 @@ def build(folder, outdir=None, preview=True):
     for c in courses.values():
         c['units'] = list(dict.fromkeys(p['unit'] for p in c['problems']))
     stage = meta.get('커리큘럼 단계', 'N제').strip()
-    main = max(courses.values(), key=lambda c: len(c['problems']))['subjectId'] if courses else 'apt'
+    main = max(courses.values(), key=lambda c: len(c['problems']))['subjectId'] if courses else fallback[0]
     schools = [x.strip() for x in re.split(r'[,，·/]', meta.get('학교', '')) if x.strip() in tb.UNIVERSITIES]
     wb = {
         'id': book_id, 'title': title, 'course': main,
@@ -538,6 +542,14 @@ def selftest():
         rep3, _ = build(folder, None)
         assert any('2쪽' in x and '1개' in x for x in rep3['issues']), rep3['issues']
         assert any(x.startswith('5:') for x in rep3['issues']), rep3['issues']
+        # 단원 이름이 '벡터 미분'·'수리모형' 이어도 과목이 공업수학1 이면 한 과목. 번호 없는 미적분학은 경고
+        hard = info.replace('1장 미분방정식', '벡터 미분').replace('2장 라플라스', '수리모형')
+        open(os.path.join(folder, '정보.txt'), 'w', encoding='utf-8').write(hard)
+        rep4, b4 = build(folder, None)
+        assert [c['subjectId'] for c in b4['courses']] == ['emath1'] and not rep4['issues'], (b4['courses'], rep4['issues'])
+        open(os.path.join(folder, '정보.txt'), 'w', encoding='utf-8').write(info.replace('과목: 공업수학1', '과목: 미적분학'))
+        rep5, b5 = build(folder, None)
+        assert b5['courses'][0]['subjectId'] == 'math' and any('알 수 없어' in x for x in rep5['issues']), rep5['issues']
     print('pdf_exam selftest ok')
 
 

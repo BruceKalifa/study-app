@@ -2,7 +2,7 @@
 """
 PDF → 앱 개념 교재 (.pulinote) — TeX 원문이 없는 PDF 를 고화질 쪽 이미지로 싣는다.
 
-  python3 tools/pdf_book.py <PDF> <출력.pulinote> --title "교재 이름" --course 물리학1 [옵션]
+  python3 tools/pdf_book.py <PDF> <출력.pulinote> --title "교재 이름" --course 공업수학1 [옵션]
 
 앱에서는 쪽 이미지가 PDF 그대로 펼쳐지고, 그 위에 펜으로 필기한다 (개념 페이지와 같다).
 
@@ -13,7 +13,7 @@ PDF → 앱 개념 교재 (.pulinote) — TeX 원문이 없는 PDF 를 고화질
   --width 2000        이미지 가로 픽셀 (기본 2000 — 태블릿에서 두 배 확대해도 선명)
   --quality 82        WebP 품질 (기본 82)
   --mask 쪽:x0,y0,x1,y1   가릴 영역(쪽 크기에 대한 0~1 비율). 풀이가 인쇄돼 있어 먼저 보이면 안 되는 곳. 여러 번 쓸 수 있다
-  --grades 고3,N수    대상 학년 (기본: 과목에 맞게)
+  --grades 대학생     대상 (기본: 과목에 맞게 — 대학 과목은 대학생)
   --unit 단원         개념의 단원 이름 (기본: 교재 이름)
   --kind 개념         개념 | 실전개념 | 공식 정리
   --id 아이디         교재 id (기본: 이름에서 만든다)
@@ -110,7 +110,9 @@ def render_page(pdf, page, width, quality, masks, tmp):
 
 
 def build(pdf, title, course, pages, per, toc, width, quality, masks, grades, unit, kind, book_id, publisher, log=print):
-    cid, cname, color, group = tb.course_of(course, generic=[course])
+    if tb.unsure_subject(course):
+        log(f'  ⚠ {tb.unsure_subject(course)}')
+    cid, cname, color, group = tb.course_of(course, generic=[course], subject=[course])
     book_id = book_id or tb.stable_slug(title)
     unit = unit or title
     if toc:
@@ -142,8 +144,9 @@ def build(pdf, title, course, pages, per, toc, width, quality, masks, grades, un
             log(f'  {g["title"]}: {len(imgs)}쪽')
     course_obj = {
         'subject': cname, 'subjectId': cid, 'color': color, 'group': group,
-        'level': 'mid' if grades and all(x.startswith('중') for x in grades) else 'high',
-        'grades': grades or tb.DEFAULT_GRADES.get(group, ['고2', '고3']), 'track': '수능' if group in ('sci', 'math') else '공통',
+        'level': tb.level_of(group, grades),
+        'grades': grades or tb.DEFAULT_GRADES.get(group, ['대학생']),
+        'track': '수능' if group in ('sci', 'math') else '대학' if group == 'univ' else '공통',
         'passages': [], 'problems': [], 'units': [], 'concepts': concepts,
     }
     wb = {'id': book_id, 'title': title, 'course': cid, 'stage': '개념', 'scope': '', 'level': '기본',

@@ -104,7 +104,7 @@ const UNIV_GENERIC = '대학생';
 /** 고등·N수는 예전 가입자용 (새 가입은 받지 않는다) */
 const GRADES = ['고1', '고2', '고3', 'N수', '취준', UNIV_GENERIC, ...UNIVERSITIES, '편입'];
 
-/** 커뮤니티 글·댓글 옆에 보이는 신분 (가입할 때 고른 과정에서 만든다): 고2, N수생, 인하대생 … 여러 개면 " · " 로 잇는다. */
+/** 커뮤니티 글·댓글 옆에 보이는 신분 (가입할 때 고른 과정에서 만든다): 인하대생, 취준생, 편입생 … 여러 개면 " · " 로 잇는다. */
 const IDENTITIES = ['고1', '고2', '고3', 'N수생', '취준생', UNIV_GENERIC, ...UNIVERSITIES.map((u) => `${u}생`), '편입생', '선생님'];
 
 module.exports = { CORS, HttpError, sendJson, sendError, readJson, pathParts, charLen, charSlice, firstGrapheme, GRADES, IDENTITIES, UNIVERSITIES, UNIV_GENERIC };

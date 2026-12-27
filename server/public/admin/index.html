@@ -146,22 +146,22 @@
     <form method="dialog" class="dlg-body" id="courseForm" autocomplete="off">
       <h3 id="courseDlgTitle">과목 정보</h3>
       <div class="grid2">
-        <label class="fld"><span>과목 이름</span><input name="subject" required placeholder="예: 물리학Ⅰ"></label>
-        <label class="fld"><span>과목 id <em>영문 소문자·숫자·-</em></span><input name="subjectId" required pattern="[a-z0-9][a-z0-9\-]*" placeholder="예: phy1"></label>
+        <label class="fld"><span>과목 이름</span><input name="subject" required placeholder="예: 공업수학1"></label>
+        <label class="fld"><span>과목 id <em>영문 소문자·숫자·-</em></span><input name="subjectId" required pattern="[a-z0-9][a-z0-9\-]*" placeholder="예: emath1"></label>
         <label class="fld"><span>교과군</span>
-          <select name="group"><option value="">(선택)</option><option value="kor">국어</option><option value="math">수학</option><option value="eng">영어</option><option value="soc">사회</option><option value="sci">과학</option></select>
+          <select name="group"></select>
         </label>
         <label class="fld"><span>학교급</span>
-          <select name="level"><option value="">(선택)</option><option value="mid">중등</option><option value="high">고등</option></select>
+          <select name="level"></select>
         </label>
         <label class="fld"><span>색</span>
           <span class="color-row"><input type="color" name="colorPick"><input name="color" placeholder="#3B6FE0" maxlength="7"></span>
         </label>
         <label class="fld"><span>트랙</span>
-          <select name="track"><option value="">(없음)</option><option>수능</option><option>내신</option><option>공통</option></select>
+          <select name="track"></select>
         </label>
       </div>
-      <div class="fld"><span>대상 학년</span><div class="checks" id="gradeChecks"></div></div>
+      <div class="fld"><span>대상 과정 <em>대학 과목은 대학생 (학교별 교재는 문제집의 학교 칸)</em></span><div class="checks" id="gradeChecks"></div></div>
       <div class="fld">
         <span>대단원 순서 <em>문제집·무한 풀기 목록 순서</em></span>
         <ol class="units" id="unitList"></ol>

@@ -24,7 +24,7 @@ class EditorScreen extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('내 문제', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -1.2)),
               SizedBox(height: 4),
-              Text('직접 문제를 만들면 문제집·채점·오답노트에 그대로 들어가요. 수식은 \$ 사이에 LaTeX로 써요.',
+              Text('직접 문제를 만들면 교재·채점·오답노트에 그대로 들어가요. 수식은 \$ 사이에 LaTeX로 써요.',
                   style: TextStyle(color: AppColors.inkSoft, fontSize: 15)),
             ]),
           ),
@@ -275,7 +275,7 @@ class _ProblemEditorState extends State<ProblemEditor> {
                 decoration: const InputDecoration(
                   labelText: '문제',
                   alignLabelWithHint: true,
-                  hintText: r'예) 정지 상태에서 가속도 $2\,\text{m/s}^2$ 으로 3초 동안 이동한 거리는?',
+                  hintText: r'예) $\int_0^1 x e^x\,dx$ 의 값은?',
                 ),
               ),
               const SizedBox(height: 12),

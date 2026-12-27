@@ -24,6 +24,9 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import text_book as tb  # noqa: E402
+
 # 과목 이름 → 앱 과목(course)
 COURSES = {
     # 앱의 수학은 한 과목(math: 수능 "수학 영역") — 수학Ⅰ·Ⅱ·선택과목은 단원/범위로 나눈다
@@ -571,14 +574,37 @@ class Conv:
         return '\n'.join(out_lines)
 
 
-def course_of(unit, fallback):
-    for name, c in COURSES.items():
-        if unit.startswith(name):
+HIGH_WHO = re.compile(r'고[1-3]|고등|N수')
+
+
+def course_of(unit, fallback, who=''):
+    # 교재의 과목이 분명한 대학 과목이면 단원 이름('기하 …', '미적분 …')이 고등 과목으로 끌고 가지 못한다
+    if not tb.is_univ_subject(fallback):
+        for name, c in COURSES.items():
+            if unit.startswith(name):
+                return c
+        for name, c in COURSES.items():
+            if fallback.startswith(name):
+                return c
+    # 여기부터는 이 표에 없는 과목. 고등 과목 이름이면 예전 그대로, 대학 과목이거나 알 수 없으면 대학 과목으로 만든다.
+    name = (fallback or '').strip()
+    if name:
+        c = tb.course_of(name, generic=[name], subject=[name])
+        if c[3] != 'univ':
+            return ('etc', name, '#5B6475', 'math')
+        if c in tb.COURSES.values():
             return c
-    for name, c in COURSES.items():
-        if fallback.startswith(name):
-            return c
-    return ('etc', fallback or '기타', '#5B6475', 'math')
+    if HIGH_WHO.search(who):
+        return ('etc', name or '기타', '#5B6475', 'math')
+    return ('etc', name or tb.DEFAULT_COURSE[1], '#5B6475', 'univ')
+
+
+def course_meta(group, meta):
+    """학교급·대상·시험 — 대학 과목이면 대학생, 고등 과목(또는 대상 학년이 고등)이면 예전 그대로."""
+    who = meta.get('대상 학년', '')
+    if group == 'univ' and not HIGH_WHO.search(who):
+        return {'level': 'univ', 'grades': tb.DEFAULT_GRADES['univ'], 'track': '대학'}
+    return {'level': 'high', 'grades': ['고3', 'N수'] if '고3' in who else ['고1', '고2', '고3', 'N수'], 'track': '수능'}
 
 
 def slug(s):
@@ -612,6 +638,8 @@ def build(folder, outdir, preview=False):
     cells = problem_cells(tex)
     sols = solution_blocks(tex)
     report = {'book': title, 'id': book_id, 'rows': len(rows), 'cells': len(cells), 'solutions': len(sols), 'issues': []}
+    if tb.unsure_subject(meta.get('과목', '')):
+        report['issues'].append(f'정보.txt: {tb.unsure_subject(meta["과목"])}')
     if len(cells) != len(rows):
         report['issues'].append(f'문항 칸 {len(cells)}개 ≠ 정보.txt {len(rows)}개')
     if len(sols) != len(rows):
@@ -634,13 +662,11 @@ def build(folder, outdir, preview=False):
             cell = cell[:tm.start()] + cell[j:]
         stem = conv.text(cell).strip()
         sol = conv.text(sols[k][1]).strip() if k < len(sols) else ''
-        cid, cname, color, group = course_of(r.get('단원', ''), meta.get('과목', ''))
+        cid, cname, color, group = course_of(r.get('단원', ''), meta.get('과목', ''), meta.get('대상 학년', ''))
         course = courses.setdefault(cid, {
-            'subject': cname, 'subjectId': cid, 'color': color, 'group': group, 'level': 'high',
-            'grades': ['고3', 'N수'] if '고3' in meta.get('대상 학년', '') else ['고1', '고2', '고3', 'N수'],
-            'track': '수능', 'problems': []})
+            'subject': cname, 'subjectId': cid, 'color': color, 'group': group, **course_meta(group, meta), 'problems': []})
         unit = r.get('단원', '')
-        for name in COURSES:
+        for name in COURSES if group != 'univ' else ():  # 대학 교재의 단원 이름은 자르지 않는다
             if unit.startswith(name):
                 unit = unit[len(name):].strip() or unit
         try:

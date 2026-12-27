@@ -8,7 +8,7 @@ import '../widgets/workbook_card.dart' show stageColor, workbookLevelColor;
 import 'solve_screen.dart';
 import 'workbook_screen.dart';
 
-/// 같은 시리즈끼리 묶는다 (시리즈가 없는 문제집은 혼자). 처음 나온 순서를 지킨다.
+/// 같은 시리즈끼리 묶는다 (시리즈가 없는 교재는 혼자). 처음 나온 순서를 지킨다.
 /// 교재 고르기·내 교재가 같은 기준으로 "한 권" 을 센다.
 List<List<Workbook>> groupBySeries(Iterable<Workbook> books) {
   final order = <String>[];
@@ -57,7 +57,7 @@ class SeriesScreen extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 if (books.isNotEmpty)
                   Wrap(spacing: 8, children: [
-                    Pill(books.first.stage, color: stageColor(books.first.stage)),
+                    Pill(stageLabel(books.first.stage), color: stageColor(books.first.stage)),
                     Pill(books.first.level, color: workbookLevelColor(books.first.level)),
                     if (books.first.scope.isNotEmpty) Pill(books.first.scope, color: AppColors.inkSoft),
                     if (books.first.publisher.isNotEmpty) Pill(books.first.publisher, color: AppColors.inkSoft),

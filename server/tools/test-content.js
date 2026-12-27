@@ -305,6 +305,23 @@ async function main() {
   ok(fs.existsSync(path.join(CONTENT_DIR, 'test-imp2.json')) && !fs.existsSync(path.join(CONTENT_DIR, 'test-imp.json')), '파일 이름도 바뀜');
   r = await put('/api/admin/course/test-new', { subject: '빈 과목', color: '#AA5500', group: 'sci', level: 'high', grades: ['고1'] });
   ok(r.status === 201 && r.json.created, '빈 과목 만들기');
+
+  // 과목 정보 창(admin)의 선택지는 schema.js 목록에서 나온다 — 대학이 맨 앞
+  const Schema = require('../public/admin/schema');
+  ok(Schema.GROUP_ORDER[0] === 'univ' && Object.keys(Schema.LEVELS)[0] === 'univ' && Schema.TRACKS[0] === '대학' && Schema.GRADES[0] === '대학생', '교과군·학교급·트랙·과정 모두 대학이 맨 앞');
+  ok(Schema.GROUP_ORDER.slice().sort().join() === Object.keys(Schema.GROUPS).sort().join(), '교과군 순서에 빠진 것 없음');
+  r = await put('/api/admin/course/test-univ', { subject: '공업수학 시험', color: '#6D4AFF', group: 'univ', level: 'univ', track: '대학', grades: ['대학생'] });
+  ok(r.status === 201 && !(r.json.warnings || []).length, '대학 과목 만들기 (경고 없음)', r.json);
+  idx = (await get('/api/content/index', { key: false })).json;
+  ok(idx.packs[0].id === 'test-univ' && idx.packs[0].level === 'univ' && idx.packs[0].track === '대학', '목록에서 대학 과목이 맨 앞', idx.packs.map((p) => p.id));
+  for (const old of [{ group: 'sci', level: 'high', grades: ['고2', '고3', 'N수'], track: '수능' }, { group: 'math', level: 'mid', grades: ['중2'], track: '내신' }, { group: 'univ', level: 'high', grades: ['한양대'], track: '공통' }]) {
+    r = await put('/api/admin/course/test-univ', old);
+    ok(r.status === 200, `옛 과목 값도 그대로 저장 (${old.group}·${old.level}·${old.grades.join(' ')})`, r.json);
+  }
+  r = await put('/api/admin/course/test-univ', { group: 'xyz', level: 'xyz', grades: [] });
+  ok(r.status === 400 && hasErr(r, (e) => e.field === 'group' && e.message.startsWith('교과군(대학·인적성·국어')) && hasErr(r, (e) => e.field === 'level' && e.message.startsWith('학교급(대학·고등·중등)')) && hasErr(r, (e) => e.field === 'grades' && /대상 과정/.test(e.message)), '오류 문구도 대학부터', r.json);
+  r = await del('/api/admin/course/test-univ');
+  ok(r.status === 200, '시험 과목 정리');
   r = await get('/api/admin/export/test-imp2');
   ok(r.status === 200 && r.json.subjectId === 'test-imp2' && /attachment/.test(r.headers.get('content-disposition') || ''), '과목 내보내기');
   r = await get('/api/admin/export');

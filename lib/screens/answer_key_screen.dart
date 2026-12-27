@@ -12,7 +12,7 @@ import 'workbook_screen.dart' show byTableOfContents, tocRowLabel, usesTableOfCo
 
 /// 답안표 — 교재의 문항을 목차별로 한눈에 보는 표.
 ///
-///  · 학생: 자기 답을 쭉 적고 한 번에 채점한다 (시험지 풀고 옮겨 적듯이).
+///  · 학생: 자기 답을 쭉 적고 한 번에 채점한다 (교재를 풀고 옮겨 적듯이).
 ///    이미 채점된 문항은 잠기고 O/X 와 정답이 보인다.
 ///  · 선생님: 정답을 보고 고친다. 고친 정답은 서버를 거쳐 학생 태블릿까지 반영된다.
 class AnswerKeyScreen extends StatefulWidget {
@@ -107,7 +107,7 @@ class _AnswerKeyScreenState extends State<AnswerKeyScreen> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final w = app.bank.workbook(widget.workbookId);
-    if (w == null) return Scaffold(appBar: AppBar(), body: const Center(child: Text('문제집을 찾을 수 없어요')));
+    if (w == null) return Scaffold(appBar: AppBar(), body: const Center(child: Text('교재를 찾을 수 없어요')));
     final ps = app.bank.problemsOf(w);
     final teacher = app.isTeacher;
     final bookId = teacher ? app.bookIdOfWorkbook(w.id) : null;

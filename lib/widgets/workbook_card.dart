@@ -13,7 +13,7 @@ Color workbookLevelColor(String level) => switch (level) {
       _ => AppColors.inkSoft,
     };
 
-/// 커리큘럼 단계 색 (개념 → 유형 → 기출 → N제 → 모의고사).
+/// 커리큘럼 단계 색 (개념 → 유형 → 기출 → N제 → 모의고사, 저장값 기준).
 Color stageColor(String stage) => switch (stage) {
       '개념' => AppColors.correct,
       '유형' => const Color(0xFF0EA5E9),
@@ -73,7 +73,7 @@ class BookCover extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
                   if (stage.isNotEmpty) ...[
-                    Text(stage,
+                    Text(stageLabel(stage),
                         style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: stageColor(stage))),
                     const SizedBox(width: 8),
                   ],
@@ -150,7 +150,7 @@ class _ThinProgress extends StatelessWidget {
   }
 }
 
-/// A 문제집 tile: course colour spine, stage, title, progress.
+/// 교재 한 칸: course colour spine, stage, title, progress.
 class WorkbookCard extends StatelessWidget {
   const WorkbookCard({super.key, required this.workbook});
   final Workbook workbook;

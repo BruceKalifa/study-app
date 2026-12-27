@@ -17,7 +17,7 @@ import 'workbook_store_screen.dart';
 
 enum _Filter { all, unsolved, wrong, bookmarked }
 
-/// 문제를 묶어 보여 주는 방법: 교재(문제집)별 · 단원별.
+/// 문제를 묶어 보여 주는 방법: 교재별 · 단원별.
 enum _GroupBy { book, unit }
 
 /// Problem browser for one course (units, filters, search).
@@ -100,7 +100,7 @@ class _CourseBrowserState extends State<CourseBrowser> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             LayoutBuilder(builder: (context, hb) {
               final narrow = hb.maxWidth < 600;
-              final title = Text(sel?.name ?? '문제집',
+              final title = Text(sel?.name ?? '교재',
                   style: TextStyle(fontSize: narrow ? 24 : 28, fontWeight: FontWeight.w800, letterSpacing: -1.0));
               final search = TextField(
                 decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: '유형·단원·내용 검색'),
@@ -358,7 +358,7 @@ class _BookRow extends StatelessWidget {
     final (done, total) = app.workbookProgress(w);
     final sub = [
       if (w.scope.isNotEmpty) w.scope,
-      if (w.stage.isNotEmpty) w.stage,
+      if (w.stage.isNotEmpty) stageLabel(w.stage),
       '$total문항',
     ].join(' · ');
     return Card(
@@ -474,7 +474,7 @@ class SubjectScreen extends StatelessWidget {
 }
 
 
-/// 내 교재: 학생이 담은 문제집만. 새 문제집은 "문제집 담기"(커리큘럼별 카탈로그)에서.
+/// 내 교재: 학생이 담은 교재만. 새 교재는 "교재 담기"(커리큘럼별 카탈로그)에서.
 class LibraryScreen extends StatelessWidget {
   const LibraryScreen({super.key});
 

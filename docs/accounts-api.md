@@ -10,17 +10,17 @@
 
 | 요청 | 본문 | 응답 |
 |---|---|---|
-| `POST /api/auth/signup` | `{ role: "student"\|"teacher", loginId, password, name, grade?, teacherCode? }` | `{ token, user, communityKey, counts, inviteCode? \| teachers? }` |
+| `POST /api/auth/signup` | `{ role: "student"\|"teacher", loginId, password, name, grades?, studentCode?(학생은 꼭), teacherCode?(선생님은 꼭) }` | `{ token, user, communityKey, counts, inviteCode? \| teachers? }` |
 | `POST /api/auth/login` | `{ loginId, password }` | 위와 같음 |
 | `POST /api/auth/logout` | – | `{ ok }` (이 토큰만 끊김) |
 | `GET /api/me` | – | `{ user, communityKey, counts, inviteCode?, studentCount? \| teachers? }` |
 | `POST /api/me` | `{ name?, grade? }` | `GET /api/me` 와 같음 |
 | `POST /api/me/password` | `{ current, next }` | `{ ok }` (다른 기기의 로그인은 모두 끊김) |
 
-> **선생님 가입은 승인제.** 서버 환경변수 `TEACHER_SIGNUP_CODE` 와 같은 `teacherCode` 를 내야 선생님 계정을 만들 수 있다 (틀리면 403, 환경변수를 안 정했으면 선생님 가입은 닫힘). 학생 가입은 항상 열려 있다. Render 대시보드 → Environment 에서 값을 넣는다.
+> **선생님 가입은 승인제.** 서버 환경변수 `TEACHER_SIGNUP_CODE` 와 같은 `teacherCode` 를 내야 선생님 계정을 만들 수 있다 (틀리면 403, 환경변수를 안 정했으면 선생님 가입은 닫힘). 학생은 추천코드(`studentCode`)가 있어야 가입할 수 있다 (맨 아래 [학생 가입 추천코드](#학생-가입-추천코드)). Render 대시보드 → Environment 에서 값을 넣는다.
 
 - `loginId`: 영문 소문자·숫자로 시작하는 4~20자 (영문·숫자·`.`·`_`·`-`). 대소문자는 구분하지 않는다(소문자로 저장). 이미 있으면 409.
-- `password`: 6~100자. `name`: 1~20자. `grades`(학생만): 위 값 중 여러 개를 함께 고를 수 있는 배열 (예: `["한양대","N수","편입"]`, 첫 번째가 대표). 옛 앱은 `grade` 하나만 보내도 된다. 값: `고1 고2 고3 N수 취준 한양대 편입` 또는 빈 값 (`취준` 은 인적성, `한양대` 는 대학 전공 기초, `편입` 은 편입 준비 과정). 응답의 `user.grade` 는 대표 학년, `user.grades` 는 전체다. 선생님 화면에는 `한양대 · N수` 처럼 이어서 보인다.
+- `password`: 6~100자. `name`: 1~20자. `grades`(학생만): 위 값 중 여러 개를 함께 고를 수 있는 배열 (예: `["한양대","편입"]`, 첫 번째가 대표). 옛 앱은 `grade` 하나만 보내도 된다. 값: `대학생`, 학교 이름(`한양대`, `인하대` … — `server/http-util.js` 의 `UNIVERSITIES`), `취준`(인적성), `편입`, 예전 가입자용 `고1 고2 고3 N수`, 또는 빈 값. 응답의 `user.grade` 는 대표 학년, `user.grades` 는 전체다. 선생님 화면에는 `한양대 · 편입` 처럼 이어서 보인다.
 - 로그인을 8번 틀리면 그 아이디는 10분 잠긴다(429). 가입은 IP 당 1시간 30번까지.
 - `user`: `{ id, role, loginId, name, grade?(학생), createdAt }`
 - `communityKey`: 커뮤니티·순위 API 의 `userId` 로 쓰는 본인 전용 키 (다른 사람에게는 보이지 않는다).
@@ -45,11 +45,11 @@
 
 ```json
 {
-  "attempts": [ { "id": "앱의 풀이 id", "pid": "phy1-mech-005~v12", "base": "phy1-mech-005", "sub": "phy1",
-                  "unit": "역학", "topic": "운동량", "ans": "2", "exp": "4", "ok": false, "ms": 41000,
+  "attempts": [ { "id": "앱의 풀이 id", "pid": "emath1-ode-005~v12", "base": "emath1-ode-005", "sub": "emath1",
+                  "unit": "1계 상미분방정식", "topic": "변수분리형", "ans": "2", "exp": "4", "ok": false, "ms": 41000,
                   "at": 1791100000000, "mode": "practice" } ],
-  "learner": { "grade": "고3", "goal": "수능", "workbooks": ["wb-phy1-real1"], "examName": "수능", "examDate": 0, … },
-  "wrongNote": ["phy1-mech-005"]
+  "learner": { "grade": "한양대", "goal": "학점 올리기", "workbooks": ["wb-emath1-01"], "examName": "중간고사", "examDate": 0, … },
+  "wrongNote": ["emath1-ode-005"]
 }
 ```
 
@@ -67,7 +67,7 @@
 
 ```json
 { "inviteCode": "K7Q2MX",
-  "students": [ { "id": "u_…", "name": "오예진", "grade": "고3", "joinedAt": 0, "syncedAt": 0, "lastActiveAt": 0,
+  "students": [ { "id": "u_…", "name": "오예진", "grade": "한양대", "joinedAt": 0, "syncedAt": 0, "lastActiveAt": 0,
                   "solved": 120, "correct": 88,
                   "today": { "solved": 12, "correct": 9, "timeMs": 900000 },
                   "week":  { "solved": 60, "correct": 41, "timeMs": 5400000 },
@@ -160,11 +160,12 @@
 
 ## 학생 가입 추천코드
 
-학생은 **추천코드가 있어야** 가입할 수 있다. 코드는 한 부류의 학생만 가입시킨다 — 한양대생(`한양대`), 고등학생(`고1·고2·고3`), N수생(`N수`), 취준생(`취준`), 편입생(`편입`).
-고른 학년·과정이 코드의 부류 밖이면 403. 부류가 하나뿐인 코드(한양대·N수 …)는 학년을 안 써도 자동으로 채운다.
+학생은 **추천코드가 있어야** 가입할 수 있다. 코드는 한 부류의 학생만 가입시킨다 — 대학생(`univ`: 모든 학교), 한양대생(`hyu`), 취준생(`job`), 편입생(`transfer`).
+고등학생(`high`)·N수생(`nsu`) 부류도 남아 있지만 **지금은 새 가입을 받지 않는다**(403). 이미 가입한 학생은 그대로 쓴다. 바꾸려면 환경변수 `CLOSED_COHORTS`(기본 `high,nsu`).
+고른 학년·과정이 코드의 부류 밖이면 403. 받는 과정이 하나뿐인 코드(한양대·취준·편입)는 과정을 안 써도 자동으로 채운다. 대학생 코드는 학교를 골라야 한다.
 
-- 처음 켤 때 한양대생·고등학생·N수생 코드를 무작위로 만든다 (`HYU-XXXXXX` · `HIGH-XXXXXX` · `NSU-XXXXXX`, 서버 로그에도 한 번 찍힌다). `DATA_DIR/accounts.json` 에 저장.
-- 고정하고 싶으면 환경변수 `STUDENT_SIGNUP_CODES="HYU-2026:hyu,HIGH-2026:high,NSU-2026:nsu"` (코드:부류, 콤마로 여러 개). 시작할 때 목록에 넣고 켜 둔다.
+- 처음 켤 때 대학생·한양대생·취준생·편입생 코드를 무작위로 만든다 (`UNIV-XXXXXX` · `HYU-XXXXXX` · `JOB-XXXXXX` · `TRANS-XXXXXX`, 서버 로그에도 한 번 찍힌다). `DATA_DIR/accounts.json` 에 저장.
+- 고정하고 싶으면 환경변수 `STUDENT_SIGNUP_CODES="코드1:univ,코드2:hyu,코드3:job"` (코드:부류, 콤마로 여러 개). 시작할 때 목록에 넣고 켜 둔다.
 - `POST /api/auth/signup` 에 `studentCode` 를 함께 보낸다. 대소문자·공백은 무시. 틀리면 403, 10분에 10번 넘게 틀리면 429.
 - `POST /api/auth/signup-code {code}` — 맞는 코드인지 + 받는 부류 (`{cohort,label,grades}`). 가입 화면이 학년 칸을 좁히는 데 쓴다.
 - 선생님: `GET /api/teacher/signup-codes` (목록·쓴 횟수) · `POST /api/teacher/signup-codes {cohort, code?}` (새 코드) · `POST …/:code {active}` (끄기·켜기) · `DELETE …/:code`. 웹 교재 창고(`/books/`) 맨 위에서 볼 수 있다.

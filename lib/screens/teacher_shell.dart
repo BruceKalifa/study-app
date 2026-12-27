@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../app/app_state.dart';
 import '../app/theme.dart';
+import '../core/problem.dart' show stageLabel;
 import '../services/account_api.dart';
 import '../widgets/common.dart';
 import '../widgets/math_text.dart';
@@ -806,7 +807,7 @@ class _TeacherStudentScreenState extends State<TeacherStudentScreen> {
         const SizedBox(height: 24),
         const SectionHeader('학생의 내 교재'),
         if (d.workbooks.isEmpty)
-          const Text('아직 담은 문제집이 없어요', style: TextStyle(color: AppColors.inkMuted))
+          const Text('아직 담은 교재가 없어요', style: TextStyle(color: AppColors.inkMuted))
         else
           Card(
             child: Column(children: [
@@ -815,7 +816,7 @@ class _TeacherStudentScreenState extends State<TeacherStudentScreen> {
                   leading: const Icon(Icons.menu_book_rounded),
                   title: Text(app.bank.workbook(id)?.title ?? id, style: const TextStyle(fontWeight: FontWeight.w700)),
                   subtitle: Text([
-                    if (app.bank.workbook(id) case final w?) ...[w.stage, '${w.problemIds.length}문항'],
+                    if (app.bank.workbook(id) case final w?) ...[stageLabel(w.stage), '${w.problemIds.length}문항'],
                   ].join(' · ')),
                 ),
             ]),
@@ -854,7 +855,7 @@ class TeacherSettingsScreen extends StatelessWidget {
             ListTile(
               leading: const Icon(Icons.cloud_download_outlined),
               title: const Text('문항 받기'),
-              subtitle: Text(app.syncMessage.isEmpty ? '서버에 올린 새 문항과 문제집을 받아요' : app.syncMessage),
+              subtitle: Text(app.syncMessage.isEmpty ? '서버에 올린 새 문항과 교재를 받아요' : app.syncMessage),
               trailing: app.syncing ? const CircularProgressIndicator() : null,
               onTap: app.syncing
                   ? null

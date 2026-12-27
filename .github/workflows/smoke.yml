@@ -31,7 +31,7 @@ jobs:
       - name: Generate Android platform folder
         run: |
           flutter create . --project-name study_app --org com.une.pulinote --platforms android --no-pub
-          bash tools/patch_android.sh
+          ALLOW_CAPTURE=1 bash tools/patch_android.sh # 이 빌드는 배포하지 않는다. 화면을 찍어 확인하려고 캡처 막기만 끈다
       - run: flutter pub get
       - name: Stable signing key
         run: mkdir -p ~/.android && cp tools/keys/debug.keystore ~/.android/debug.keystore

@@ -845,9 +845,11 @@ class Subject {
       };
 }
 
-/// 문제집 (assets/problems/workbooks.json).
-/// 커리큘럼 단계 — 문제집 고르기 화면이 이 순서로 보여 준다.
+/// 커리큘럼 단계 — 교재 고르기 화면이 이 순서로 보여 준다. 저장·교재 파일에 쓰는 값이고, 화면 이름은 [stageLabel].
 const List<String> kWorkbookStages = ['개념', '유형', '기출', 'N제', '모의고사'];
+
+/// 단계의 화면 이름. 저장값 'N제' 는 "연습문제" 로 보인다.
+String stageLabel(String stage) => stage == 'N제' ? '연습문제' : stage;
 
 String _stageFromLevel(String level) => switch (level) {
       '기본' => '개념',
@@ -855,6 +857,7 @@ String _stageFromLevel(String level) => switch (level) {
       _ => 'N제',
     };
 
+/// 교재 한 권 (assets/problems/workbooks.json).
 class Workbook {
   final String id;
   final String title;

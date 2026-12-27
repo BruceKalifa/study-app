@@ -13,11 +13,12 @@
   'use strict';
 
   // ───────────────────────── 상수 ─────────────────────────
-  const GROUPS = { kor: '국어', math: '수학', eng: '영어', soc: '사회', sci: '과학', apt: '인적성', univ: '대학' };
-  const GROUP_ORDER = ['kor', 'math', 'eng', 'soc', 'sci', 'apt', 'univ'];
-  const LEVELS = { mid: '중등', high: '고등', univ: '대학' };
-  // 과목의 대상 학년 (체크 칸). 대학 과목은 '대학생' — 학교별 교재는 문제집의 '학교'(schools)로 나눈다.
-  const GRADES = ['중1', '중2', '중3', '고1', '고2', '고3', 'N수', '취준', '대학생', '편입'];
+  // 순서 = 화면에 보이는 순서. 대학 교재가 먼저이고, 중등·고등 값은 예전에 만든 과목을 위해 남겨 둔다.
+  const GROUPS = { univ: '대학', apt: '인적성', kor: '국어', math: '수학', eng: '영어', soc: '사회', sci: '과학' };
+  const GROUP_ORDER = ['univ', 'apt', 'kor', 'math', 'eng', 'soc', 'sci'];
+  const LEVELS = { univ: '대학', high: '고등', mid: '중등' };
+  // 과목의 대상 과정 (체크 칸). 대학 과목은 '대학생' — 학교별 교재는 문제집의 '학교'(schools)로 나눈다.
+  const GRADES = ['대학생', '취준', '편입', '고1', '고2', '고3', 'N수', '중1', '중2', '중3'];
   // 학교 — lib/core/problem.dart kUniversities · server/http-util.js UNIVERSITIES 와 같아야 한다
   const UNIVERSITIES = [
     '한양대', '서울대', '연세대', '고려대', '서강대', '성균관대', '중앙대', '경희대', '한국외대', '서울시립대',
@@ -26,7 +27,7 @@
     '한국기술교육대', 'KAIST', 'POSTECH', 'UNIST', 'GIST', 'DGIST', '부산대', '경북대', '전남대', '충남대',
     '충북대', '전북대', '강원대', '경상국립대', '부경대', '울산대',
   ];
-  const TRACKS = ['수능', '내신', '공통', '대학'];
+  const TRACKS = ['대학', '공통', '내신', '수능'];
   const WB_LEVELS = ['기본', '실전', '심화', '모의고사'];
   const WB_STAGES = ['개념', '유형', '기출', 'N제', '모의고사'];
   const RESERVED_COURSE_IDS = ['workbooks', 'index', '_index', 'admin'];
@@ -625,7 +626,7 @@
     for (const k of ['id', 'unit', 'topic', 'type', 'stem', 'answer', 'solution']) {
       if (k in p && p[k] != null && !isStr(p[k])) rep.err(where, k, `${FIELD_KO[k]}(${k}) 는 글자여야 합니다`);
     }
-    if (isStr(p.id) && p.id && !ITEM_ID_RE.test(p.id)) rep.err(where, 'id', 'id 는 영문·숫자·- _ . 만 쓸 수 있습니다 (예: phy1-mech-001)');
+    if (isStr(p.id) && p.id && !ITEM_ID_RE.test(p.id)) rep.err(where, 'id', 'id 는 영문·숫자·- _ . 만 쓸 수 있습니다 (예: emath1-ode-001)');
     if ('difficulty' in p && !(Number.isInteger(p.difficulty) && p.difficulty >= 1 && p.difficulty <= 5)) rep.err(where, 'difficulty', '난이도는 1~5 정수여야 합니다');
     if (p.type === 'choice') {
       const ch = p.choices;
@@ -690,15 +691,15 @@
     if (!c || typeof c !== 'object' || Array.isArray(c)) { rep.err(where, '', '과목은 { } 객체여야 합니다'); return; }
     if (!nonEmpty(c.subject)) rep.err(where, 'subject', '과목 이름을 입력하세요');
     if (!nonEmpty(c.subjectId)) rep.err(where, 'subjectId', '과목 id 를 입력하세요');
-    else if (!COURSE_ID_RE.test(c.subjectId)) rep.err(where, 'subjectId', '과목 id 는 영문 소문자·숫자·- 만 쓸 수 있습니다 (예: phy1, math-mid2)');
+    else if (!COURSE_ID_RE.test(c.subjectId)) rep.err(where, 'subjectId', '과목 id 는 영문 소문자·숫자·- 만 쓸 수 있습니다 (예: emath1, calc2)');
     else if (RESERVED_COURSE_IDS.includes(c.subjectId)) rep.err(where, 'subjectId', `'${c.subjectId}' 는 과목 id 로 쓸 수 없습니다`);
     if (!COLOR_RE.test(String(c.color || ''))) rep.err(where, 'color', '색은 #RRGGBB 형식이어야 합니다 (예: #3B6FE0)');
-    if (!Object.prototype.hasOwnProperty.call(GROUPS, c.group)) rep.err(where, 'group', '교과군(국어·수학·영어·사회·과학)을 고르세요');
-    if (!Object.prototype.hasOwnProperty.call(LEVELS, c.level)) rep.err(where, 'level', '학교급(중등·고등)을 고르세요');
-    if (!Array.isArray(c.grades) || !c.grades.length) rep.err(where, 'grades', '대상 학년을 하나 이상 고르세요');
-    else if (!c.grades.every((g) => GRADES.includes(g) || UNIVERSITIES.includes(g))) rep.err(where, 'grades', `대상 학년은 ${GRADES.join(' ')} 중에서 고르세요`);
-    else if (new Set(c.grades).size !== c.grades.length) rep.err(where, 'grades', '같은 학년이 두 번 있습니다');
-    else if (c.level === 'mid' && c.grades.some((g) => !g.startsWith('중'))) rep.warn(where, 'grades', '중등 과목인데 고등 학년이 들어 있습니다');
+    if (!Object.prototype.hasOwnProperty.call(GROUPS, c.group)) rep.err(where, 'group', `교과군(${GROUP_ORDER.map((g) => GROUPS[g]).join('·')})을 고르세요`);
+    if (!Object.prototype.hasOwnProperty.call(LEVELS, c.level)) rep.err(where, 'level', `학교급(${Object.values(LEVELS).join('·')})을 고르세요`);
+    if (!Array.isArray(c.grades) || !c.grades.length) rep.err(where, 'grades', '대상 과정을 하나 이상 고르세요');
+    else if (!c.grades.every((g) => GRADES.includes(g) || UNIVERSITIES.includes(g))) rep.err(where, 'grades', `대상 과정은 ${GRADES.join(' ')} 중에서 고르세요`);
+    else if (new Set(c.grades).size !== c.grades.length) rep.err(where, 'grades', '같은 과정이 두 번 있습니다');
+    else if (c.level === 'mid' && c.grades.some((g) => !g.startsWith('중'))) rep.warn(where, 'grades', '중등 과목인데 중학교가 아닌 과정이 들어 있습니다');
     else if (c.level === 'high' && c.grades.some((g) => g.startsWith('중'))) rep.warn(where, 'grades', '고등 과목인데 중학교 학년이 들어 있습니다');
     if (c.track != null && c.track !== '' && !TRACKS.includes(c.track)) rep.err(where, 'track', `트랙은 ${TRACKS.join('·')} 중 하나여야 합니다`);
     if (c.units != null) {
@@ -771,7 +772,7 @@
       const where = (wb && isStr(wb.id) && wb.id) || `문제집 ${i + 1}`;
       if (!wb || typeof wb !== 'object' || Array.isArray(wb)) { rep.err(where, '', '문제집은 { } 객체여야 합니다'); return; }
       if (!nonEmpty(wb.id)) rep.err(where, 'id', '문제집 id 를 입력하세요');
-      else if (!COURSE_ID_RE.test(wb.id)) rep.err(where, 'id', '문제집 id 는 영문 소문자·숫자·- 만 쓸 수 있습니다 (예: wb-phy1-concept)');
+      else if (!COURSE_ID_RE.test(wb.id)) rep.err(where, 'id', '문제집 id 는 영문 소문자·숫자·- 만 쓸 수 있습니다 (예: wb-emath1-concept)');
       else if (seen.has(wb.id)) rep.err(where, 'id', `문제집 id "${wb.id}" 가 중복됩니다`);
       seen.add(wb.id);
       if (!nonEmpty(wb.title)) rep.err(where, 'title', '문제집 제목을 입력하세요');

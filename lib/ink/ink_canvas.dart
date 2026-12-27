@@ -4,9 +4,30 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import '../app/theme.dart';
 import 'ink_controller.dart';
 import 'ink_model.dart';
 import 'stroke_renderer.dart';
+
+/// 흰 지면 위의 종이: 테두리·그림자 없이, 모눈은 왼쪽으로 갈수록 옅어져 [fadeStart] 에서 사라진다
+/// (문제와 풀이 공간 사이에 선이 보이지 않게). 좌표는 종이 좌표(너비 [kPageWidth]).
+class PaperLook {
+  const PaperLook({required this.fadeStart, required this.fadeEnd, this.color = AppColors.surface, this.grid = AppColors.line});
+  final double fadeStart, fadeEnd;
+  final Color color;
+  final Color grid;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PaperLook &&
+      other.fadeStart == fadeStart &&
+      other.fadeEnd == fadeEnd &&
+      other.color == color &&
+      other.grid == grid;
+
+  @override
+  int get hashCode => Object.hash(fadeStart, fadeEnd, color, grid);
+}
 
 /// A zoomable, pannable sheet of paper you can write on.
 ///
@@ -31,6 +52,8 @@ class InkCanvas extends StatefulWidget {
     this.maxZoom = 4,
     this.initialZoom = 1,
     this.returnButton = false,
+    this.look,
+    this.buttonAt,
   });
 
   final InkController controller;
@@ -57,6 +80,16 @@ class InkCanvas extends StatefulWidget {
 
   /// 문제에서 한 화면 넘게 내려가면 "문제로" 돌아오는 버튼을 띄운다 (풀이 공간이 아래로 길어졌을 때).
   final bool returnButton;
+
+  /// 정하면 [paperColor] 대신 이 모양으로 그린다 (풀이 화면). 없으면 예전 그대로.
+  final PaperLook? look;
+
+  /// 종이 위 이 자리에 누르는 글자(채점 · 후보 …)가 있나. 있으면 조금 느리게 눌러도 [onTapPage] 로 보내고,
+  /// 지우개·올가미를 쥔 펜으로 눌러도 필기를 건드리지 않는다.
+  final bool Function(Offset pagePos)? buttonAt;
+
+  /// [ms] (epoch) 뒤로 펜이 화면에 닿은 적이 있나.
+  static bool penUsedSince(int ms) => InkCanvasState._lastStylusContact > ms;
 
   /// True while the pen is writing (or just lifted): touches elsewhere are probably the palm.
   static bool get penBusy =>
@@ -242,6 +275,19 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
     _gestureStartedAt = now;
   }
 
+  /// 종이 위 버튼을 누르고 있는 포인터 (지우개·올가미일 때는 그리지 않고 떼기를 기다린다).
+  int? _buttonPointer;
+
+  bool _onButton(Offset local) => widget.buttonAt?.call(toPage(local)) ?? false;
+
+  bool _holdButton(PointerDownEvent e) {
+    final drawsInk = c.tool == InkTool.pen || c.tool == InkTool.highlighter;
+    if (drawsInk || widget.onTapPage == null || _wantsEraser(e) || !_onButton(e.localPosition)) return false;
+    _buttonPointer = e.pointer;
+    _drawStart = e.localPosition;
+    return true;
+  }
+
   void _onDown(PointerDownEvent e) {
     _ticker.stop();
     final now = _now;
@@ -270,6 +316,7 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
       // hands already resting on the screen must not pan while the pen writes
       _ignored.addAll(_touches.keys);
       _touches.clear();
+      if (_holdButton(e)) return;
       _startDraw(e, stylus: isStylus || isMouse);
       if (isStylus) widget.onStylusDown?.call();
       return;
@@ -282,6 +329,7 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
     }
     final fingerDraw = c.settings.fingerDraws && !_stylusSeen && !widget.readOnly;
     if (fingerDraw && _drawPointer == null && _touches.isEmpty) {
+      if (_holdButton(e)) return;
       _startDraw(e, stylus: false);
       return;
     }
@@ -370,7 +418,7 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
 
   void _onMove(PointerMoveEvent e) {
     if (_ignored.contains(e.pointer)) return;
-    if (_placeMove(e)) return;
+    if (e.pointer == _buttonPointer || _placeMove(e)) return;
     if (e.pointer == _drawPointer) {
       if (_isStylus(e.kind)) _markPen(e);
       _drawTravel = math.max(_drawTravel, (e.localPosition - _drawStart).distance);
@@ -413,6 +461,13 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
   void _onUp(PointerEvent e, {bool cancelled = false}) {
     if (_ignored.remove(e.pointer)) return;
     if (_placeUp(e, cancelled: cancelled)) return;
+    if (e.pointer == _buttonPointer) {
+      _buttonPointer = null;
+      if (!cancelled && (e.localPosition - _drawStart).distance < 14) {
+        widget.onTapPage?.call(toPage(_drawStart), _isStylus(e.kind) || e.kind == PointerDeviceKind.mouse);
+      }
+      return;
+    }
     if (e.pointer == _drawPointer) {
       if (_isStylus(e.kind)) _markPen(e);
       _drawPointer = null;
@@ -421,7 +476,7 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
       } else if (!_drawIsEraser &&
           widget.onTapPage != null &&
           (c.tool == InkTool.pen || c.tool == InkTool.highlighter) &&
-          _now - _drawDownAt < 280 &&
+          _now - _drawDownAt < (_onButton(_drawStart) ? 900 : 280) &&
           _drawTravel < 9 &&
           widget.onTapPage!(toPage(_drawStart), _drawIsStylus)) {
         c.pointerCancel(); // the tap selected something: no dot
@@ -437,7 +492,13 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
       final quick = now - _gestureStartedAt < 320;
       final penDuring = _lastStylusContact >= _gestureStartedAt;
       final cleanTap = !cancelled && quick && !penDuring && !_multiTouchMoved;
-      if (cleanTap && _maxTouchesInGesture == 1 && widget.onTapPage != null) {
+      final slowPress = !cancelled &&
+          !penDuring &&
+          !_multiTouchMoved &&
+          now - _gestureStartedAt < 900 &&
+          _maxTouchesInGesture == 1 &&
+          _onButton(t.start);
+      if ((cleanTap || slowPress) && _maxTouchesInGesture == 1 && widget.onTapPage != null) {
         widget.onTapPage!(toPage(t.start), false);
       } else if (cleanTap &&
           _tapEligible &&
@@ -502,6 +563,7 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
   OverlayEntry? _toastEntry;
   void _toast(String msg) {
     _toastEntry?.remove();
+    final flat = widget.look != null;
     final overlay = Overlay.maybeOf(context);
     if (overlay == null) return;
     final entry = OverlayEntry(
@@ -513,11 +575,15 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
           child: Center(
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: BoxDecoration(
-                color: const Color(0xE61C2126),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(msg, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
+              decoration: flat
+                  ? const BoxDecoration(color: AppColors.surface)
+                  : BoxDecoration(
+                      color: const Color(0xE61C2126),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+              child: Text(msg,
+                  style: TextStyle(
+                      color: flat ? AppColors.accent : Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
             ),
           ),
         ),
@@ -536,6 +602,7 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
   @override
   Widget build(BuildContext context) {
     final paper = widget.paper ?? c.settings.paper;
+    final look = widget.look;
     return LayoutBuilder(builder: (context, box) {
       final newViewport = Size(box.maxWidth, box.maxHeight);
       if (newViewport != _viewport) {
@@ -560,7 +627,7 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
         child: ClipRect(
           child: Stack(
             children: [
-              Positioned.fill(child: ColoredBox(color: const Color(0xFFE3E7E2))),
+              Positioned.fill(child: ColoredBox(color: look?.color ?? const Color(0xFFE3E7E2))),
               Positioned(
                 left: 0,
                 top: 0,
@@ -577,6 +644,7 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
                               painter: PaperPainter(
                                 style: paper,
                                 color: widget.paperColor ?? const Color(0xFFFFFDF8),
+                                look: look,
                               ),
                             ),
                           ),
@@ -605,27 +673,31 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
       return Stack(children: [
         Positioned.fill(child: canvas),
         Positioned(
-          right: 20,
-          bottom: 122,
+          right: look == null ? 20 : 8,
+          bottom: look == null ? 122 : 8,
           child: IgnorePointer(
             ignoring: !away,
             child: AnimatedOpacity(
               opacity: away ? 1 : 0,
               duration: const Duration(milliseconds: 180),
               child: Material(
-                color: const Color(0xFF1E2A4A),
-                elevation: 4,
-                borderRadius: BorderRadius.circular(26),
+                color: look?.color ?? const Color(0xFF1E2A4A),
+                elevation: look == null ? 4 : 0,
+                borderRadius: look == null ? BorderRadius.circular(26) : null,
                 child: InkWell(
                   key: const Key('return-to-problem'),
-                  borderRadius: BorderRadius.circular(26),
+                  borderRadius: look == null ? BorderRadius.circular(26) : null,
                   onTap: resetView,
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(Icons.north_rounded, color: Colors.white, size: 20),
-                      SizedBox(width: 8),
-                      Text('문제로', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
+                      Icon(Icons.north_rounded, color: look == null ? Colors.white : AppColors.accent, size: 20),
+                      const SizedBox(width: 8),
+                      Text('문제로',
+                          style: TextStyle(
+                              color: look == null ? Colors.white : AppColors.accent,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 15)),
                     ]),
                   ),
                 ),
@@ -639,12 +711,60 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
 }
 
 class PaperPainter extends CustomPainter {
-  PaperPainter({required this.style, required this.color});
+  PaperPainter({required this.style, required this.color, this.look});
   final PaperStyle style;
   final Color color;
+  final PaperLook? look;
+
+  /// [PaperLook] 으로 그리기: 가로줄은 왼쪽으로 옅어지고, 세로줄·점은 자리마다 옅기를 맞춘다.
+  void _paintLook(Canvas canvas, Size size, PaperLook k) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = k.color);
+    if (style == PaperStyle.blank) return;
+    double strength(double x) {
+      final t = ((x - k.fadeStart) / math.max(1, k.fadeEnd - k.fadeStart)).clamp(0.0, 1.0);
+      return t * t * (3 - 2 * t);
+    }
+
+    const steps = 8;
+    final across = Paint()
+      ..strokeWidth = 0.9
+      ..shader = LinearGradient(
+        colors: [for (var i = 0; i <= steps; i++) k.grid.withValues(alpha: strength(k.fadeStart + (k.fadeEnd - k.fadeStart) * i / steps))],
+        stops: [for (var i = 0; i <= steps; i++) i / steps],
+      ).createShader(Rect.fromLTRB(k.fadeStart, 0, k.fadeEnd, 1));
+    const gap = 36.0;
+    if (style == PaperStyle.dots) {
+      for (var x = gap; x < size.width; x += gap) {
+        final a = strength(x);
+        if (a <= 0) continue;
+        final dot = Paint()..color = Color.lerp(k.color, AppColors.lineStrong, a)!;
+        for (var y = gap; y < size.height; y += gap) {
+          canvas.drawCircle(Offset(x, y), 1.4, dot);
+        }
+      }
+      return;
+    }
+    final step = style == PaperStyle.grid ? gap / 1.5 : gap;
+    for (var y = step; y < size.height; y += step) {
+      canvas.drawLine(Offset(k.fadeStart, y), Offset(size.width, y), across);
+    }
+    if (style != PaperStyle.grid) return;
+    for (var x = 0.0; x <= size.width; x += step) {
+      final a = strength(x);
+      if (a <= 0) continue;
+      canvas.drawLine(
+          Offset(x, 0),
+          Offset(x, size.height),
+          Paint()
+            ..strokeWidth = 0.9
+            ..color = k.grid.withValues(alpha: a));
+    }
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
+    final k = look;
+    if (k != null) return _paintLook(canvas, size, k);
     final bg = Paint()..color = color;
     canvas.drawRect(Offset.zero & size, bg);
     // soft page shadow edges
@@ -694,7 +814,7 @@ class PaperPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant PaperPainter old) =>
-      old.style != style || old.color != color;
+      old.style != style || old.color != color || old.look != look;
 }
 
 class CommittedInkPainter extends CustomPainter {

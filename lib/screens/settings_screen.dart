@@ -207,7 +207,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _switch('정답이면 자동으로 다음 문제', null, s.autoAdvance, (v) => app.updateSettings((x) => x.autoAdvance = v)),
           _switch('전체화면으로 풀기', '문제와 필기 공간만 남겨요. 풀이 화면에서도 바로 켜고 끌 수 있어요', s.fullscreenSolve,
               (v) => app.updateSettings((x) => x.fullscreenSolve = v)),
-          _switch('시험지 글꼴 (명조)', '문제를 시험지처럼 명조체로 보여줘요', s.examFont,
+          _switch('교재 글꼴 (명조)', '문제를 인쇄된 교재처럼 명조체로 보여줘요', s.examFont,
               (v) => app.updateSettings((x) => x.examFont = v)),
           if (app.isTeacher)
             _switch('출처·머리표 보기 (선생님)', '문항 옆의 출처·변형(원: …)·기출 표시를 앱에서도 봐요. 학생에게는 항상 안 보여요', s.showOrigin,
@@ -368,6 +368,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const Center(
           child: Text('Solvit 0.1 · 오픈소스 · 글꼴 Pretendard (SIL OFL)',
               style: TextStyle(fontSize: 12, color: AppColors.inkMuted)),
+        ),
+        const SizedBox(height: 6),
+        // 학습 자료의 이용 조건(ODbL · CC BY)이 요구하는 표시 — assets/answer_model/README.md
+        const Center(
+          child: Text(
+              '답 필기 인식에 쓴 공개 자료 (골라서 변형함)\n'
+              'HWRT database, Martin Thoma (ODbL 1.0) · Pen-Based Digits, Alpaydin·Alimoglu (CC BY 4.0)\n'
+              'UJI Pen Characters v2, Prat 외 (CC BY 4.0)',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, height: 1.5, color: AppColors.inkMuted)),
         ),
       ],
     );

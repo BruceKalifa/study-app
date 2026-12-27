@@ -1,4 +1,4 @@
-/// 학년·과정별 학습 목표 목록 — 온보딩의 "목표가 무엇인가요?" 가 고른 과정에 따라 다르게 나온다.
+/// 과정별 학습 목표 목록 — 온보딩의 "목표가 무엇인가요?" 가 고른 과정에 따라 다르게 나온다.
 library;
 
 import 'package:flutter/material.dart';
@@ -27,8 +27,14 @@ const _mock = GoalOption('모의고사·학평', Icons.assignment_rounded, '학�
 const _concept = GoalOption('개념 다지기', Icons.foundation_rounded, '빠진 개념을 메우고 기본 문제부터 차근차근 풀어요');
 const _weak = GoalOption('약점 유형 보완', Icons.build_circle_rounded, '자주 틀리는 유형을 찾아 변형 문제로 집중해서 풀어요');
 
-/// 과정(학년) 하나에 맞는 목표들 — 위에 있을수록 먼저 권한다.
+/// 과정 하나에 맞는 목표들 — 위에 있을수록 먼저 권한다. 대학생이 먼저, 고등·N수는 예전 가입자용.
 const Map<String, List<GoalOption>> goalsByGrade = {
+  '대학생': [
+    GoalOption('중간고사 대비', Icons.edit_calendar_rounded, '중간고사 범위를 단원별로 정리하고 기출 유형을 풀어요', exam: '중간고사'),
+    GoalOption('기말고사 대비', Icons.edit_calendar_rounded, '기말고사 파이널 자료로 시험 직전까지 정리해요', exam: '기말고사'),
+    GoalOption('전공 기초 다지기', Icons.functions_rounded, '공업수학·미분적분학 기본 개념과 계산력을 쌓아요'),
+    GoalOption('학점 올리기', Icons.trending_up_rounded, '재수강·학점 관리를 위해 약한 단원을 보완해요'),
+  ],
   '고1': [
     _naesin,
     GoalOption('선행 학습', Icons.trending_up_rounded, '다음 학기·학년 과정을 미리 개념부터 쌓아요'),
@@ -64,12 +70,6 @@ const Map<String, List<GoalOption>> goalsByGrade = {
     GoalOption('NCS 대비', Icons.business_center_rounded, '공기업 직업기초능력평가 유형을 익혀요', exam: 'NCS'),
     GoalOption('영역별 약점 보완', Icons.build_circle_rounded, '언어·수리·추리·자료해석 중 약한 영역을 집중해서 풀어요'),
     GoalOption('시간 단축 연습', Icons.timer_rounded, '문항당 풀이 시간을 줄여 시험 시간 안에 끝내요'),
-  ],
-  '대학생': [
-    GoalOption('중간고사 대비', Icons.edit_calendar_rounded, '중간고사 범위를 단원별로 정리하고 기출 유형을 풀어요', exam: '중간고사'),
-    GoalOption('기말고사 대비', Icons.edit_calendar_rounded, '기말고사 파이널 자료로 시험 직전까지 정리해요', exam: '기말고사'),
-    GoalOption('전공 기초 다지기', Icons.functions_rounded, '공업수학·미분적분학 기본 개념과 계산력을 쌓아요'),
-    GoalOption('학점 올리기', Icons.trending_up_rounded, '재수강·학점 관리를 위해 약한 단원을 보완해요'),
   ],
   '편입': [
     GoalOption('편입시험 대비', Icons.flag_rounded, '지원 대학 시험일에 맞춰 실전 감각과 약점을 관리해요', exam: '편입시험'),

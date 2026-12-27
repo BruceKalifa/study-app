@@ -12,7 +12,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_app/widgets/track_picker.dart';
 import 'package:study_app/app/app_state.dart';
 import 'package:study_app/app/records.dart';
 import 'package:study_app/app/storage.dart';
@@ -38,6 +37,57 @@ import 'fixtures/sample_book.dart';
 
 final bool _enabled = Platform.environment['SHOTS'] == '1';
 final GlobalKey _boundary = GlobalKey();
+
+/// 화면 견본용 문제 은행: 시험용 문제는 그대로 두고 과목·교재 이름과 대상만 대학생 수업 교재로 바꿔 읽는다.
+class _UnivBundle extends FixtureBundle {
+  static const _courses = {
+    'phy1': '일반물리학1',
+    'phy2': '일반물리학2',
+    'earth1': '지구과학개론',
+    'math': '미분적분학1',
+    'integ': '자연과학의 이해',
+    'kor-read': '대학 글 읽기',
+    'eng': '대학영어',
+    'soc-int': '사회과학개론',
+  };
+  static const _books = {
+    'wb-phy1-concept': ('일반물리학1 개념 정리', '기본 개념을 유형별로 한 바퀴'),
+    'wb-phy1-real1': ('일반물리학1 연습문제 1', '중간고사 전에 풀어 보는 계산 문항'),
+    'wb-phy2-deep': ('일반물리학2 연습문제', '원운동·전자기·파동 심화 문항'),
+    'wb-earth1-concept': ('지구과학개론 핵심 유형', '고체 지구부터 우주까지 개념 확인'),
+    'wb-earth1-mock1': ('지구과학개론 모의고사 1회', '실제 시험처럼 시간을 재고 풀어 보세요'),
+    'wb-math-common': ('대학수학 기초', '다항식·방정식·부등식 복습'),
+    'wb-math1-concept': ('미분적분학1 1장 기초 함수', '지수·로그, 삼각함수, 수열'),
+    'wb-math1-type': ('미분적분학1 1장 유형 정리', '자주 나오는 유형을 한 번씩'),
+    'wb-math2-concept': ('미분적분학1 2장 극한과 미분', '함수의 극한 · 미분 · 적분 기본 문항'),
+    'wb-math-real1': ('미분적분학1 연습문제', '1장·2장 연습문제 모음'),
+    'wb-integ-concept': ('자연과학의 이해 개념 정리', '핵심 개념 확인 문제'),
+    'wb-kor-read': ('대학 글 읽기 지문 연습', '인문·사회·과학기술 지문 3개'),
+    'wb-eng-focus': ('대학영어 독해 연습', '주제 찾기와 빈칸 채우기'),
+    'wb-soc-data': ('사회과학개론 자료 해석', '표 자료를 읽고 계산·해석하는 문항'),
+  };
+  static const _scopes = {'공통수학': '기초', '수학Ⅰ': '1장', '수학Ⅱ': '2장', '수학Ⅰ·수학Ⅱ': '1장·2장'};
+
+  @override
+  Future<ByteData> load(String key) async {
+    final raw = await super.load(key);
+    final j = jsonDecode(utf8.decode(raw.buffer.asUint8List(raw.offsetInBytes, raw.lengthInBytes))) as Map<String, dynamic>;
+    if (_courses[j['subjectId']] case final name?) {
+      j['subject'] = name;
+      j['grades'] = ['대학생'];
+    }
+    for (final w in (j['workbooks'] as List? ?? const []).cast<Map<String, dynamic>>()) {
+      if (_books[w['id']] case (final title, final desc)) {
+        w['title'] = title;
+        w['desc'] = desc;
+      }
+      if (_scopes[w['scope']] case final scope?) w['scope'] = scope;
+    }
+    return ByteData.sublistView(utf8.encode(jsonEncode(j)));
+  }
+}
+
+final _univBundle = _UnivBundle();
 
 Future<void> _loadFonts() async {
   final manifest = json.decode(await rootBundle.loadString('FontManifest.json')) as List;
@@ -72,7 +122,7 @@ Widget _wrap(AppState s, Widget home) => RepaintBoundary(
     );
 
 Future<AppState> _seeded() async {
-  final bank = await ProblemBank.load(fixtureBundle);
+  final bank = await ProblemBank.load(_univBundle);
   final s = AppState(storage: MemoryStorage(), baseBank: bank, enableLive: false);
   await s.init();
   await s.renameProfile('선주');
@@ -116,7 +166,7 @@ Future<AppState> _seeded() async {
     l.examDate = DateTime.now().add(const Duration(days: 12)).millisecondsSinceEpoch;
   });
   s.addTodo('공업수학 2장 연습문제 10문제');
-  s.addTodo('미적분학 퀴즈 범위 복습');
+  s.addTodo('미분적분학1 퀴즈 범위 복습');
   s.toggleTodo(s.todos.first.id);
   return s;
 }
@@ -167,19 +217,18 @@ Future<void> _teacherShots(WidgetTester tester, String server) async {
   HttpOverrides.global = _RealHttp();
   final stamp = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
   final png = (await tester.runAsync(_samplePagePng))!;
-  final bank = (await tester.runAsync(() => ProblemBank.load(fixtureBundle)))!;
+  final bank = (await tester.runAsync(() => ProblemBank.load(_univBundle)))!;
   final setup = await tester.runAsync(() async {
     final (tToken, tMe) = await AccountApi(server).signup(role: 'teacher', loginId: 'shot$stamp', password: 'teach-pass', name: '우네', teacherCode: 'ci-teacher-code');
     final students = <(String, String)>[];
     final rnd = math.Random(7);
-    for (final (i, (name, grade)) in [('오예진', '고3'), ('김선주', '고2'), ('박민수', '고3'), ('이서연', 'N수')].indexed) {
+    for (final (i, (name, grade)) in [('오예진', '한양대'), ('김선주', '인하대'), ('박민수', '서울대'), ('이서연', '한양대')].indexed) {
       final (sToken, _) = await AccountApi(server)
           .signup(role: 'student', loginId: 'st$i$stamp', password: 'stud-pass', name: name, grade: grade, studentCode: switch (grade) {
             '한양대' => 'CI-HYU',
-            'N수' => 'CI-NSU',
             '취준' => 'CI-JOB',
             '편입' => 'CI-TRANS',
-            _ => 'CI-HIGH',
+            _ => 'CI-UNIV',
           });
       final api = AccountApi(server, sToken);
       await api.joinTeacher(tMe.inviteCode!);
@@ -207,15 +256,15 @@ Future<void> _teacherShots(WidgetTester tester, String server) async {
       }
       await api.sync(
         attempts: atts,
-        learner: {'onboarded': true, 'grade': grade, 'goal': '수능', 'workbooks': ['wb-phy1-concept', 'wb-math1-concept'], 'examName': '수능', 'examDate': now + 45 * Duration.millisecondsPerDay},
+        learner: {'onboarded': true, 'grade': grade, 'goal': '기말고사 대비', 'workbooks': ['wb-phy1-concept', 'wb-math1-concept'], 'examName': '기말고사', 'examDate': now + 45 * Duration.millisecondsPerDay},
         wrongNote: [for (final a in atts) if (!a.correct) a.baseId],
       );
       if (i < 3) {
         final wrong = atts.firstWhere((a) => !a.correct);
         await api.ask(
           teacherId: tMe.userId,
-          title: ['운동량 보존 질문', '수열 귀납적 정의', '등가속도 그래프'][i],
-          body: [r'충돌 후 속도를 $m_1v_1 = m_2v_2$ 로 구하면 왜 틀려요?', '점화식을 어떻게 세우는지 모르겠어요', '기울기가 가속도인 이유가 궁금해요'][i],
+          title: ['운동량 보존 질문', '테일러 급수 질문', '등가속도 그래프'][i],
+          body: [r'충돌 후 속도를 $m_1v_1 = m_2v_2$ 로 구하면 왜 틀려요?', '몇 차항까지 써야 하는지 모르겠어요', '기울기가 가속도인 이유가 궁금해요'][i],
           problemId: wrong.problemId,
           imagePng: png,
         );
@@ -381,30 +430,30 @@ void main() {
       await tester.runAsync(() async {
         final day = dayKey(DateTime.now());
         final people = [
-          ('오예진', '고3', 9.2, 88), ('김민수', '고3', 8.1, 64), ('이서연', '고2', 7.4, 51), ('박지훈', 'N수', 10.6, 120),
-          ('최하은', '고1', 5.2, 30), ('정우진', '고2', 6.8, 47), ('강다은', '고3', 4.1, 22),
+          ('오예진', '한양대', 9.2, 88), ('김민수', '한양대', 8.1, 64), ('이서연', '인하대', 7.4, 51), ('박지훈', '서울대', 10.6, 120),
+          ('최하은', '대학생', 5.2, 30), ('정우진', '한양대', 6.8, 47), ('강다은', '편입', 4.1, 22),
         ];
         for (final (i, (name, grade, h, solved)) in people.indexed) {
           final api = CommunityApi(server, 'seed-$i');
           await api.reportStudy(name: name, grade: grade, day: day, studyMs: (h * 3600000).round(), solved: solved);
         }
         await CommunityApi(server, app.profile.id)
-            .reportStudy(name: app.profile.name, grade: '고2', day: day, studyMs: 5400000, solved: 35);
+            .reportStudy(name: app.profile.name, grade: '한양대', day: day, studyMs: 5400000, solved: 35);
         final posts = [
-          ('qna', '물리학Ⅰ 운동량 보존 질문이요', r'충돌 전후로 $m_1v_1+m_2v_2$ 가 같다는 건 알겠는데, 탄성 충돌이 아니면 에너지는 어디로 가나요?', '물리왕'),
-          ('proof', '오늘 순공 9시간 인증합니다', '수학Ⅰ 지수·로그 40문제 + 오답 변형 세트 완료! 내일도 달린다', '수능가즈아'),
-          ('info', '9월 모평 등급컷 정리', '국어 언매 · 수학 미적 등급컷 예상 정리해 봤어요. 틀린 부분 있으면 댓글 주세요', '입시덕후'),
-          ('mind', '모의고사 망쳐서 멘탈이 나갔어요', '6월보다 두 등급이나 떨어졌어요… 다들 이럴 때 어떻게 버티나요', '익명고3'),
+          ('qna', '일반물리학1 운동량 보존 질문이요', r'충돌 전후로 $m_1v_1+m_2v_2$ 가 같다는 건 알겠는데, 탄성 충돌이 아니면 에너지는 어디로 가나요?', '물리왕'),
+          ('proof', '오늘 순공 9시간 인증합니다', '공업수학1 라플라스 변환 40문제 + 오답 변형 세트 완료! 내일도 달린다', '기말가즈아'),
+          ('univexam', '미분적분학1 기말 범위 정리', '테일러 급수부터 이중적분까지 단원별로 정리해 봤어요. 틀린 부분 있으면 댓글 주세요', '정리왕'),
+          ('mind', '중간고사 망쳐서 멘탈이 나갔어요', '평균보다 한참 아래예요… 다들 이럴 때 어떻게 버티나요', '익명새내기'),
           ('free', '공부할 때 듣는 노래 추천해 주세요', '가사 없는 걸로요!', '새벽공부'),
         ];
         for (final (i, (board, title, body, author)) in posts.indexed) {
           final api = CommunityApi(server, 'poster-$i');
-          final p = await api.write(author: author, grade: i.isEven ? '고3' : '고2', board: board, title: title, body: body);
+          final p = await api.write(author: author, grade: i.isEven ? '한양대' : '인하대', board: board, title: title, body: body);
           for (var k = 0; k < (5 - i); k++) {
             await CommunityApi(server, 'liker-$i-$k').like(p.id);
           }
           if (i < 3) {
-            await CommunityApi(server, 'commenter-$i').comment(p.id, author: '응원단', grade: '고2', body: '저도 궁금했어요!');
+            await CommunityApi(server, 'commenter-$i').comment(p.id, author: '응원단', grade: '한양대', body: '저도 궁금했어요!');
           }
           await Future<void>.delayed(const Duration(milliseconds: 25));
         }
@@ -441,17 +490,16 @@ void main() {
     }
 
     // onboarding (fresh learner)
-    TrackPicker.showLegacyTracks = true; // 고등 교재로 된 시험 자료
-    addTearDown(() => TrackPicker.showLegacyTracks = false);
     final fresh = (await tester.runAsync(() async {
-      final bank = await ProblemBank.load(fixtureBundle);
+      final bank = await ProblemBank.load(_univBundle);
       final f = AppState(storage: MemoryStorage(), baseBank: bank, enableLive: false);
       await f.init();
       return f;
     }))!;
     await tester.pumpWidget(_wrap(fresh, const HomeShell()));
     await _shot(tester, '20_onboarding_grade');
-    await tester.tap(find.byKey(const Key('grade-고3')));
+    await tester.tap(find.byKey(const Key('grade-대학생')));
+    await tester.pump(); // 고른 뒤에야 '다음' 이 눌린다
     for (var i = 0; i < 2; i++) {
       await tester.tap(find.byKey(const Key('onb-next')));
       await tester.pump(const Duration(milliseconds: 300));
@@ -467,7 +515,7 @@ void main() {
 
     // welcome (login)
     final fresh2 = (await tester.runAsync(() async {
-      final bank = await ProblemBank.load(fixtureBundle);
+      final bank = await ProblemBank.load(_univBundle);
       final f = AppState(storage: MemoryStorage(), baseBank: bank, enableLive: false);
       await f.init();
       return f;
@@ -643,7 +691,7 @@ void main() {
     await _write(tester, box + const Offset(-20, 0), _digit2());
     await _rest(tester);
     await _shot(tester, '13_solve_short_written');
-    await tester.tapAt(box + const Offset(120, 30));
+    await tester.tapAt(box + const Offset(90, 40));
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 500));
     for (final k in short.answer.split('')) {
@@ -658,7 +706,9 @@ void main() {
     await tester.tap(find.byKey(const Key('submit')));
     await _shot(tester, '15_solve_short_graded');
 
-    // windowed (full screen off)
+    // windowed (full screen off): 전체화면일 때는 도구줄 맨 아래 더보기 안에 있다
+    await tester.tap(find.byKey(const Key('rail-more')));
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.byKey(const Key('fullscreen-toggle')));
     await _shot(tester, '16_solve_windowed');
     await tester.tap(find.byKey(const Key('fullscreen-toggle')));
@@ -673,7 +723,7 @@ void main() {
     // 18. results
     await tester.pumpWidget(_wrap(
         app,
-        ResultScreen(title: '물리학Ⅰ · 역학과 에너지', mode: 'practice', items: [
+        ResultScreen(title: '일반물리학1 · 역학과 에너지', mode: 'practice', items: [
           SessionItem(problem: calc, graded: GradedAnswer('2', false, expectedDisplay(calc)), timeMs: 84000),
           SessionItem(problem: choice, graded: GradedAnswer(choice.answer, true, expectedDisplay(choice)), timeMs: 62000),
           SessionItem(problem: short, graded: GradedAnswer(short.answer, true, expectedDisplay(short)), timeMs: 120000),

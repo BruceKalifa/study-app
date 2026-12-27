@@ -87,7 +87,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     } else if (_signup && _role == 'teacher' && _code.text.trim().isEmpty) {
       err = '승인 코드를 입력하세요';
     } else if (_signup && _role == 'student' && _grades.isEmpty) {
-      err = '학년·과정을 하나 이상 골라 주세요';
+      err = '학교·과정을 하나 이상 골라 주세요';
     } else if (_signup && _role == 'student' && _studentCode.text.trim().isEmpty) {
       err = '추천코드를 입력하세요 (선생님께 받은 코드)';
     }
@@ -154,10 +154,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         const Text(kAppName, style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: -1)),
       ]),
       const SizedBox(height: 28),
-      const Text('시험지처럼 풀고,\n틀린 문제는 변형으로\n다시 만나요',
+      const Text('대학 수업 교재를\n펜으로 바로 풀어요',
           style: TextStyle(fontSize: 40, fontWeight: FontWeight.w800, color: Colors.white, height: 1.25, letterSpacing: -1.6)),
       const SizedBox(height: 18),
-      Text('내가 고른 문제집 · 매일 오답 변형 세트 · 선생님께 1:1 질문',
+      Text('내가 고른 교재 · 매일 오답 변형 세트 · 선생님께 1:1 질문',
           style: TextStyle(fontSize: 17, color: Colors.white.withValues(alpha: 0.75), fontWeight: FontWeight.w600)),
     ]);
 
@@ -191,7 +191,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         key: const Key('welcome-student'),
         icon: Icons.school_rounded,
         title: '학생',
-        desc: '문제집을 골라 풀고, 오답을 관리하고, 선생님께 질문해요',
+        desc: '수업 교재를 골라 풀고, 오답을 관리하고, 선생님께 질문해요',
         color: AppColors.blue,
         onTap: () => setState(() {
           _role = 'student';
@@ -318,7 +318,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          const Text('학년·과정', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.inkSoft)),
+          const Text('학교·과정', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.inkSoft)),
           const SizedBox(height: 4),
           const Text('여러 개 골라도 돼요. 대학생이면 학교를 골라 주세요',
               style: TextStyle(fontSize: 12.5, color: AppColors.inkMuted, fontWeight: FontWeight.w600)),

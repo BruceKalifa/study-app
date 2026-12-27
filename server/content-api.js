@@ -159,7 +159,7 @@ function courseSummary(id, entry) {
 
 function sortCourseIds(store) {
   const order = (g) => { const i = Schema.GROUP_ORDER.indexOf(g); return i < 0 ? 99 : i; };
-  const lv = (l) => (l === 'mid' ? 0 : l === 'high' ? 1 : 2);
+  const lv = (l) => (l === 'univ' ? 0 : l === 'high' ? 1 : 2);
   return store.courseIds().sort((a, b) => {
     const A = store.getCourse(a).data;
     const B = store.getCourse(b).data;

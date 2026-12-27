@@ -6,9 +6,9 @@
   python3 tools/pdf_concept.py selftest
 
 교재 폴더:
-  정보.txt   - 교재명 · - 과목 · - 최종본: 파일.pdf (없으면 폴더의 첫 PDF) · - 학교 · - 시리즈 …
-             (선택) - 절 머리: 정규식   절(개념) 제목 줄. 기본: `I‑1 물체의 운동` 같은 `로마숫자-번호 제목`
-             (선택) - 장 머리: 정규식   단원(장) 제목 줄. 기본: `Ⅰ. 역학과 에너지`
+  정보.txt   - 교재명 · - 과목(예: 미분적분학1) · - 최종본: 파일.pdf (없으면 폴더의 첫 PDF) · - 학교 · - 시리즈 …
+             (선택) - 절 머리: 정규식   절(개념) 제목 줄. 기본: `I‑1 함수의 극한` 같은 `로마숫자-번호 제목`
+             (선택) - 장 머리: 정규식   단원(장) 제목 줄. 기본: `Ⅰ. 극한과 연속`
              (선택) - 예제 머리: 정규식 기본: `예제 I‑1‑1`
              (선택) - 정답 쪽: 25-27   예제 정답과 해설이 있는 쪽 (기본: '정답과 해설' 제목이 있는 쪽부터 끝까지)
   목차.txt   (선택) 절을 직접: `제목 | 시작쪽-끝쪽 | 단원`
@@ -210,10 +210,13 @@ def build(folder, outdir=None, preview=True):
         examples.append((label, pg, rect, choices_in(inside), re.sub(r'^예제\s*\S+\s*', '', text)[:600]))
 
     # ── 묶기 ──
-    cid, cname, color, group = tb.course_of(meta.get('과목', '').split(',')[0], generic=[meta.get('과목', '').split(',')[0]])
-    grades = [g.strip() for g in re.split(r'[·,，/]', meta.get('대상 학년', '')) if g.strip()] or tb.DEFAULT_GRADES.get(group, [])
-    course = {'subject': cname, 'subjectId': cid, 'color': color, 'group': group, 'level': 'high', 'grades': grades,
-              'track': meta.get('시험', '').strip() or ('공통' if group == 'apt' else '대학' if group == 'univ' else '수능'),
+    if tb.unsure_subject(meta.get('과목', '')):
+        issues.append(f'정보.txt: {tb.unsure_subject(meta["과목"])}')
+    cid, cname, color, group = tb.course_of(meta.get('과목', '').split(',')[0], generic=[meta.get('과목', '').split(',')[0]],
+                                         default=tb.fallback_course(meta, [c[2] for c in concepts_src]), subject=[meta.get('과목', '')])
+    grades = [g.strip() for g in re.split(r'[·,，/]', meta.get('대상 학년', '')) if g.strip()] or tb.DEFAULT_GRADES.get(group, ['대학생'])
+    course = {'subject': cname, 'subjectId': cid, 'color': color, 'group': group, 'level': tb.level_of(group, grades), 'grades': grades,
+              'track': meta.get('시험', '').strip() or tb.track_of(group),
               'passages': [], 'problems': [], 'concepts': []}
     sizes = {pg: [round(info[pg][0], 2), round(info[pg][1], 2)] for pg in info}
     ex_of_page = {}

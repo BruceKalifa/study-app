@@ -7,7 +7,7 @@ import '../core/problem.dart';
 import '../widgets/track_picker.dart';
 import 'workbook_store_screen.dart' show WorkbookCatalog;
 
-/// First run (and "학습 설정 바꾸기"): 이름·학년 → 목표 → 문제집 고르기(내 교재).
+/// First run (and "학습 설정 바꾸기"): 이름·학교 → 목표 → 교재 고르기(내 교재).
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key, this.editing = false});
 
@@ -77,9 +77,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    const titles = ['반가워요!', '목표가 무엇인가요?', '풀 문제집을 골라요'];
+    const titles = ['반가워요!', '목표가 무엇인가요?', '풀 교재를 골라요'];
     const subs = [
-      '학년에 맞는 과목과 문제집을 보여 드릴게요.',
+      '학교와 과정에 맞는 교재를 보여 드릴게요.',
       '고른 과정에 맞는 목표예요. 여러 개 골라도 돼요. 목표에 맞춰 D-day와 오늘의 세트를 짜 드려요.',
       '학교별 수업 교재와 인적성 교재가 있어요. 고른 교재가 "내 교재"에 담기고, 내 교재의 문제로 오늘의 세트가 만들어져요. 나중에 언제든 더 담을 수 있어요.',
     ];
@@ -149,7 +149,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     const SizedBox(width: 16),
                     Expanded(
                       child: Text(
-                        n == 0 ? '아직 고른 문제집이 없어요' : '내 교재 $n권: ${[for (final id in _workbooks) app.bank.workbook(id)?.title ?? id].join(', ')}',
+                        n == 0 ? '아직 고른 교재가 없어요' : '내 교재 $n권: ${[for (final id in _workbooks) app.bank.workbook(id)?.title ?? id].join(', ')}',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.inkSoft),
@@ -161,7 +161,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   FilledButton.icon(
                     key: Key(last ? 'onb-start' : 'onb-next'),
                     onPressed: _grades.isEmpty || (_step == 1 && _goals.isEmpty)
-                        ? null // 학년·과정, 목표를 하나 이상 골라야 넘어간다
+                        ? null // 학교·과정, 목표를 하나 이상 골라야 넘어간다
                         : (last
                             ? () => _finish(app)
                             : () => setState(() {
@@ -201,7 +201,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             decoration: const InputDecoration(hintText: '이름 또는 닉네임'),
           ),
           const SizedBox(height: 26),
-          const _Label('학년·과정'),
+          const _Label('학교·과정'),
           const Padding(
             padding: EdgeInsets.only(bottom: 10),
             child: Text('여러 개 골라도 돼요. 대학생이면 학교를 골라 주세요',

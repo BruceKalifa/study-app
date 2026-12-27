@@ -7,7 +7,7 @@ import '../app/theme.dart';
 import '../core/problem.dart';
 import 'solve_screen.dart';
 
-/// 모의고사 모드: pick subject / count / time, answers stay hidden until the end.
+/// 시험처럼 풀기: pick subject / count / time, answers stay hidden until the end.
 Future<void> showExamSetup(BuildContext context, {String? subjectId}) async {
   final cfg = await showDialog<(String, List<Problem>, int)>(
       context: context, builder: (_) => _ExamSetup(initialSubject: subjectId));

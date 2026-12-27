@@ -2,7 +2,7 @@
 
 선생님 서버(`server/`)는 실시간 필기 중계와 함께 **문제 콘텐츠**를 제공한다.
 
-- 앱은 설정에 입력한 서버 주소(예: `ws://192.168.0.12:8080/ws`)에서 `ws` → `http`, `wss` → `https` 로 바꾸고 `/ws` 를 뗀 주소(예: `http://192.168.0.12:8080`)로 아래 **공개 API** 를 부른다.
+- 앱은 정해진 서버 주소(`lib/app/theme.dart` 의 `kDefaultServer`)로 아래 **공개 API** 를 부른다. 학생에게 주소를 묻지 않는다.
 - 선생님은 브라우저에서 `http://<서버>:8080/admin` 출제 도구로 문항을 만들고 고친다(아래 **관리 API** 사용).
 - 데이터 형식은 [problem-schema.md](problem-schema.md) 와 **완전히 같다**(과목 파일 = `assets/problems/*.json`, 문제집 = `workbooks.json`).
 
@@ -27,9 +27,9 @@
 ```json
 {
   "packs": [
-    { "id": "phy1", "name": "물리학Ⅰ", "group": "sci", "level": "high",
+    { "id": "emath1", "name": "공업수학1", "group": "univ", "level": "univ",
       "version": "906a91e972abde4f", "count": 38,
-      "color": "#3B6FE0", "grades": ["고2", "고3", "N수"], "track": "수능", "updatedAt": 1791114829738 }
+      "color": "#6D4AFF", "grades": ["대학생"], "track": "대학", "updatedAt": 1791114829738 }
   ],
   "workbooks": { "version": "1c0e5a3b9d2f4e61", "count": 13 }
 }
@@ -38,7 +38,7 @@
 - `id` = `subjectId`, `name` = `subject`, `count` = 문항 수(쌍둥이 포함).
 - `version` 은 **파일 내용의 sha1 앞 16자리**. 파일이 바뀌면 반드시 바뀌고, 안 바뀌면 그대로다. 앱은 저장해 둔 버전과 다를 때만 팩을 내려받으면 된다.
 - `color` `grades` `track` `updatedAt`(ms) 는 덧붙인 정보(없을 수 있음). `group`/`level` 이 비어 있으면 `""`.
-- 순서: 교과군(국어·수학·영어·사회·과학) → 중등·고등 → 과목 이름.
+- 순서: 교과군(대학·인적성·국어·수학·영어·사회·과학) → 학교급(대학·고등·중등) → 과목 이름.
 
 ### `GET /api/content/pack/<subjectId>`
 
@@ -68,8 +68,8 @@
 
 ```json
 { "ok": false, "error": "입력 내용에 오류가 2건 있습니다",
-  "errors":   [ { "where": "phy1-mech-040", "field": "choices", "message": "선택형은 선택지가 정확히 5개여야 합니다 (지금 4개)" } ],
-  "warnings": [ { "where": "phy1-mech-040", "field": "unit", "message": "대단원 \"…\" 가 과목의 대단원 목록(units)에 없습니다" } ] }
+  "errors":   [ { "where": "emath1-ode-040", "field": "choices", "message": "선택형은 선택지가 정확히 5개여야 합니다 (지금 4개)" } ],
+  "warnings": [ { "where": "emath1-ode-040", "field": "unit", "message": "대단원 \"…\" 가 과목의 대단원 목록(units)에 없습니다" } ] }
 ```
 
 - `400` 검증 실패(이때 **아무것도 저장되지 않음**), `401` 키, `404` 없음, `413` 너무 큼, `429` 키 너무 많이 틀림.
@@ -118,7 +118,7 @@
 - `passageId` 는 같은 과목의 지문, `twinOf` 는 같은 과목의 **쌍둥이가 아닌** 문항(자기 자신 불가).
 - 본문 표기법: `$` 짝, `**`·`__` 짝(수식 밖), `$…$` 안 한글 금지, `\text{}` 안 영문만, `\begin`·`\\` 금지, 수식 중괄호 짝, 표의 모든 줄 칸 수 같음, 템플릿 밖 `[[…]]` 금지.
 - `template`: params 형식, 식 문법, 정의된 이름만 사용, 선택형은 `choiceExprs` 5개이고 첫 번째 = 정답(표본 20개로 확인), `require` 를 만족하는 조합 존재.
-- 과목: `subject`, `subjectId`(영문 소문자·숫자·`-`), `color` `#RRGGBB`, `group`·`level` 필수, `grades` 1개 이상, `track` 은 `수능/내신/공통`, `units` 중복 불가.
+- 과목: `subject`, `subjectId`(영문 소문자·숫자·`-`), `color` `#RRGGBB`, `group`·`level` 필수, `grades` 1개 이상, `track` 은 `대학/공통/내신/수능`, `units` 중복 불가.
 - 문제집: id(영문 소문자·숫자·`-`) 유일, 제목, 있는 과목, 수준 `기본/실전/심화/모의고사`, 문항 1개 이상·중복 없음·존재·**쌍둥이 아님**.
 - 문항 하나를 저장할 때는 그 문항 자체와, 그 저장으로 **새로 생기는** 관계 오류(예: 문제집에 든 문항을 쌍둥이로 바꿈)만 막는다. 원래 있던 다른 문항의 문제 때문에 저장이 막히지는 않는다.
 
@@ -128,10 +128,10 @@
 KEY=123456
 curl -s http://localhost:8080/api/content/index
 curl -s -H "x-admin-key: $KEY" -X PUT -H 'Content-Type: application/json' \
-  --data '{"id":"phy1-mech-099","unit":"역학과 에너지","topic":"운동량","difficulty":3,"type":"short",
-           "stem":"질량 $2\\,\\text{kg}$ 인 물체가 $3\\,\\text{m/s}$ 로 움직인다. 운동량의 크기는?",
-           "answer":"6","answerUnit":"kg·m/s","solution":"$p=mv=6$"}' \
-  http://localhost:8080/api/admin/course/phy1/problem
+  --data '{"id":"emath1-ode-099","unit":"1계 상미분방정식","topic":"변수분리형","difficulty":2,"type":"short",
+           "stem":"$y^{\\prime}=2xy$, $y(0)=3$ 의 해가 $y=Ce^{x^2}$ 이다. $C$ 의 값은?",
+           "answer":"3","solution":"$y(0)=C=3$"}' \
+  http://localhost:8080/api/admin/course/emath1/problem
 curl -s -H "x-admin-key: $KEY" -X POST -H 'Content-Type: application/json' --data @my-course.json \
   http://localhost:8080/api/admin/import
 ```

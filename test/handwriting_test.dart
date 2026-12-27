@@ -17,6 +17,18 @@ void main() {
       expect(Handwriting.shapeOf('[1,2)'), AnswerShape.other);
     });
 
+    test('문자가 든 짧은 식 / 낱말 · 한글', () {
+      for (final t in ['3x+2', 'x^2', 'n', 'e^(-t)', '2xy']) {
+        expect(Handwriting.shapeOf(t), AnswerShape.formula, reason: t);
+      }
+      for (final t in ['ten', 'sin(x)', 'k^2-2', '연속', 'True']) {
+        expect(Handwriting.shapeOf(t), AnswerShape.other, reason: t);
+      }
+      // 식의 문자는 숫자로 바꾸지 않는다
+      expect(Handwriting.cleanAnswer('2n', shape: AnswerShape.formula), '2n');
+      expect(Handwriting.cleanAnswer('3x + i', shape: AnswerShape.formula), '3x+i');
+    });
+
     test('허수단위 i 가 숫자 1 로 바뀌지 않는다', () {
       expect(Handwriting.cleanAnswer('2+i', shape: AnswerShape.complex), '2+i');
       expect(Handwriting.cleanAnswer('1-2i', shape: AnswerShape.complex), '1-2i');

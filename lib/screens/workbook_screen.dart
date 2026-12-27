@@ -12,7 +12,7 @@ import 'concept_book_screen.dart';
 import 'concept_screen.dart';
 import 'solve_screen.dart';
 
-/// One 문제집: problems in order, progress, 이어 풀기 / 틀린 것만.
+/// 교재 한 권: problems in order, progress, 이어 풀기 / 틀린 것만.
 /// 개념 교재(CORE TYPE 처럼 개념·실전개념이 문제와 함께 든 책)는 목차마다 개념 카드가 문제 위에 나온다.
 class WorkbookScreen extends StatefulWidget {
   const WorkbookScreen({super.key, required this.workbookId});
@@ -33,7 +33,7 @@ class _WorkbookScreenState extends State<WorkbookScreen> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final w = app.bank.workbook(widget.workbookId);
-    if (w == null) return Scaffold(appBar: AppBar(), body: const Center(child: Text('문제집을 찾을 수 없어요')));
+    if (w == null) return Scaffold(appBar: AppBar(), body: const Center(child: Text('교재를 찾을 수 없어요')));
     final course = app.bank.subject(w.course);
     final color = Color(course?.color ?? 0xFF5B6475);
     final ps = app.bank.problemsOf(w);
@@ -70,7 +70,7 @@ class _WorkbookScreenState extends State<WorkbookScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text(w.series.isNotEmpty ? w.series : (course?.name ?? '문제집'))),
+      appBar: AppBar(title: Text(w.series.isNotEmpty ? w.series : (course?.name ?? '교재'))),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(32, 8, 32, 40),
         children: [
@@ -78,7 +78,7 @@ class _WorkbookScreenState extends State<WorkbookScreen> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Wrap(spacing: 6, runSpacing: 6, children: [
-                  Pill(w.stage, color: stageColor(w.stage)),
+                  Pill(stageLabel(w.stage), color: stageColor(w.stage)),
                   Pill(w.level, color: workbookLevelColor(w.level)),
                   if (w.scope.isNotEmpty) Pill(w.scope, color: AppColors.inkSoft),
                   if (w.publisher.isNotEmpty) Pill(w.publisher, color: AppColors.inkSoft),
@@ -145,7 +145,7 @@ class _WorkbookScreenState extends State<WorkbookScreen> {
               onPressed: ps.isEmpty
                   ? null
                   : () => solve(() => SolveScreen.open(context,
-                      title: '${w.title} · 모의고사', problems: ps, mode: 'exam', timeLimitMs: ps.length * 3 * 60000)),
+                      title: '${w.title} · 시험', problems: ps, mode: 'exam', timeLimitMs: ps.length * 3 * 60000)),
               icon: const Icon(Icons.timer_outlined),
               label: const Text('시험처럼 풀기'),
             ),

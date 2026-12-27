@@ -1,7 +1,8 @@
-/// Learner profile and study-management records (학년·목표·과목·문제집, 매일 세트,
+/// Learner profile and study-management records (학교·과정, 목표, 과목·교재, 매일 세트,
 /// 순공 시간, 할 일, 모의고사 성적). Stored per profile in state.json under "learner".
 library;
 
+import '../core/problem.dart' show kUnivGeneric;
 import 'goals.dart';
 
 int _i(Object? v, [int d = 0]) => v is num ? v.toInt() : d;
@@ -64,12 +65,12 @@ class Learner {
 
   Learner({
     this.onboarded = false,
-    this.grade = '고2',
+    this.grade = kUnivGeneric,
     List<String>? grades,
-    this.goal = '수능',
+    this.goal = '기말고사 대비',
     List<String>? courses,
     List<String>? workbooks,
-    this.examName = '수능',
+    this.examName = '기말고사',
     this.examDate = 0,
     this.nickname = '',
     this.rankingOptIn = true,
@@ -105,6 +106,7 @@ class Learner {
         'rank': rankingOptIn,
       };
 
+  /// 칸이 빠진 기록은 새 기본값(대학생)이 생기기 전에 저장된 것이라, 그때의 기본값으로 읽는다 (옛 계정이 바뀌지 않게).
   static Learner fromJson(Map<String, dynamic> j) {
     final gs = _ls(j['grades']);
     return Learner(
@@ -199,6 +201,3 @@ class ExamScore {
   static ExamScore fromJson(Map<String, dynamic> j) =>
       ExamScore(id: _s(j['id']), name: _s(j['name']), date: _i(j['date']), grades: _mi(j['g']), raw: _mi(j['r']));
 }
-
-/// Subjects shown when entering 모의고사 성적.
-const List<String> kScoreSubjects = ['국어', '수학', '영어', '한국사', '탐구1', '탐구2'];

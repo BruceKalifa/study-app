@@ -34,6 +34,9 @@ import random
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from text_book import UNIVERSITIES  # noqa: E402
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 PROB_DIR = os.path.join(ROOT, "assets", "problems")  # --dir 로 바꿀 수 있다
 
@@ -748,8 +751,9 @@ KNOWN_PROBLEM_KEYS = set(REQUIRED) | {
 # course metadata
 GROUPS = ("kor", "math", "eng", "soc", "sci", "apt", "univ")
 LEVELS = ("mid", "high", "univ")
-GRADES = ("중1", "중2", "중3", "고1", "고2", "고3", "N수", "취준", "한양대", "편입")
-TRACKS = ("수능", "내신", "공통", "대학")
+# 대학 과목은 "대학생". 학교 이름(예전 값 "한양대" 등)도 받는다 — 학교 목록은 tools/text_book.py 의 것을 쓴다.
+GRADES = ("대학생", "취준", "편입", "고1", "고2", "고3", "N수", "중1", "중2", "중3")
+TRACKS = ("대학", "공통", "내신", "수능")
 SUBJECT_ID_RE = re.compile(r"^[a-z0-9-]+$")
 
 # workbooks.json
@@ -775,9 +779,9 @@ def validate_course_meta(fname: str, data: dict, errs: list, warns: list):
     if not isinstance(gr, list) or not gr:
         errs.append(f"{fname}: grades must be a non-empty list")
     else:
-        bad = [x for x in gr if x not in GRADES]
+        bad = [x for x in gr if x not in GRADES and x not in UNIVERSITIES]
         if bad:
-            errs.append(f"{fname}: unknown grade(s) {bad} (allowed: {' '.join(GRADES)})")
+            errs.append(f"{fname}: unknown grade(s) {bad} (allowed: {' '.join(GRADES)} or a school name)")
         if len(set(gr)) != len(gr):
             errs.append(f"{fname}: duplicate grades {gr}")
         if lv == "mid" and any(not str(x).startswith("중") for x in gr):

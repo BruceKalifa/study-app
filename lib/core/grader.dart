@@ -220,8 +220,9 @@ class Grader {
 
   /// 구간·집합처럼 괄호 모양이 뜻을 가르는 답: 공백만 지우고 괄호·쉼표는 그대로 둔다.
   /// 그런 기호가 없으면 예전처럼 [normalize] 로 비교한다 (2x = 2*x).
-  static String _symbolic(String raw) {
-    if (!_symbolicHint.hasMatch(raw)) return normalize(raw) ?? raw.trim();
+  static String _symbolic(String input) {
+    final raw = plainBraces(input);
+    if (!_symbolicHint.hasMatch(raw)) return _plainParens(normalize(raw) ?? raw.trim());
     final b = StringBuffer();
     for (final r in raw.runes) {
       if (_isSpaceRune(r)) continue;
@@ -247,6 +248,44 @@ class Grader {
       }
     }
     return b.toString();
+  }
+
+  /// TeX 처럼 적은 지수·루트의 중괄호를 괄호로: e^{-t} → e^(-t), √{3} → √(3). 집합 { } 은 그대로 둔다.
+  static String plainBraces(String s) {
+    final open = RegExp(r'[\^√]\s*\{');
+    var out = s;
+    for (var from = 0;;) {
+      final hits = open.allMatches(out, from);
+      if (hits.isEmpty) return out;
+      final at = hits.first.end - 1;
+      var depth = 0, end = -1;
+      for (var i = at; i < out.length; i++) {
+        if (out[i] == '{') depth++;
+        if (out[i] == '}' && --depth == 0) {
+          end = i;
+          break;
+        }
+      }
+      if (end < 0) return out; // 짝이 없으면 손대지 않는다
+      out = '${out.substring(0, at)}(${out.substring(at + 1, end)})${out.substring(end + 1)}';
+      from = at + 1;
+    }
+  }
+
+  /// 글자로 비교하는 식에서 뜻이 같은 괄호만 한 모양으로: x^(2) = x^2, e^-t = e^(-t), (e^(-x))/2 = e^(-x)/2.
+  /// 항의 순서나 전개·인수분해는 건드리지 않는다.
+  static String _plainParens(String s) {
+    const atom = r'(?:\d+(?:\.\d+)?|[A-Za-z]\w*)';
+    final minusExp = RegExp('\\^-($atom)(?![\\w.(^])');
+    final single = RegExp('(^|[-+*/^(,])\\(($atom)\\)');
+    // 나눗셈의 위: 더하기·빼기가 없는 곱·거듭제곱 묶음 (안쪽 괄호는 한 겹까지)
+    final top = RegExp(r'(^|[-+(,])\(((?:[\w.*^]|(?<=[\^])\([^()]*\))+)\)(?=/)');
+    var out = s.replaceAllMapped(minusExp, (m) => '^(-${m[1]})');
+    for (var prev = ''; prev != out;) {
+      prev = out;
+      out = out.replaceAllMapped(single, (m) => '${m[1]}${m[2]}').replaceAllMapped(top, (m) => '${m[1]}${m[2]}');
+    }
+    return out;
   }
 
   /// Parses a choice answer: "3", "③", "3번", " 3 ", "(3)", "3)".

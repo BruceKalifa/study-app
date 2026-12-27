@@ -33,7 +33,7 @@ Color boardColor(String id) => switch (id) {
       _ => AppColors.inkSoft,
     };
 
-/// 수험생 커뮤니티: 게시판 + 공부시간 순위.
+/// 커뮤니티: 게시판 + 공부시간 순위.
 class CommunityScreen extends StatefulWidget {
   const CommunityScreen({super.key});
 
@@ -137,7 +137,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('커뮤니티', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -1.2)),
             SizedBox(height: 4),
-            Text('같은 목표를 가진 수험생들과 묻고, 인증하고, 응원해요',
+            Text('다른 대학생들과 묻고, 인증하고, 응원해요',
                 style: TextStyle(fontSize: 15.5, color: AppColors.inkSoft)),
           ]),
         ),
@@ -835,7 +835,7 @@ class _WritePostScreenState extends State<WritePostScreen> {
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(color: AppColors.blueSoft, borderRadius: BorderRadius.circular(14)),
                 child: const Text(
-                  '과목·학년·단원, 원하는 유형과 문항 수를 적어 주세요. 관련 학습 교안(학교 프린트·수업 필기)을 PDF로 올려 주시면 그 내용에 맞춰 문제를 새로 만들 수 있어요.',
+                  '과목·교재·단원(예: 공업수학1 라플라스 변환), 원하는 유형과 문항 수를 적어 주세요. 관련 학습 교안(강의 자료·수업 필기)을 PDF로 올려 주시면 그 내용에 맞춰 문제를 새로 만들 수 있어요.',
                   style: TextStyle(height: 1.5, fontWeight: FontWeight.w600),
                 ),
               ),

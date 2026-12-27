@@ -23,7 +23,7 @@
  *    GET    /api/teacher/students/:id                  한 학생의 오답 · 과목별 · 최근 풀이 · 내 교재
  *    DELETE /api/teacher/students/:id                  연결 끊기
  *    POST   /api/teacher/invite                        초대 코드 새로 만들기
- *    GET    /api/teacher/signup-codes                  가입 추천코드 목록 (한양대생 · 고등학생 · N수생 …) + 쓴 횟수
+ *    GET    /api/teacher/signup-codes                  가입 추천코드 목록 (대학생 · 한양대생 · 취준생 · 편입생 …) + 쓴 횟수
  *    POST   /api/teacher/signup-codes                  { cohort, code? } 새 추천코드 (code 를 안 주면 무작위)
  *    POST   /api/teacher/signup-codes/:code            { active } 켜기·끄기
  *    DELETE /api/teacher/signup-codes/:code            지우기
@@ -101,7 +101,7 @@ function needGrade(v) {
 /** 학년·과정 여러 개 (복수 선택). 첫 번째가 대표 학년이다. 옛 앱은 `grade` 하나만 보낸다. */
 function needGrades(list, single) {
   const raw = Array.isArray(list) ? list : (single !== undefined && single !== null ? [single] : []);
-  if (raw.length > 12) throw new HttpError(400, '학년을 너무 많이 골랐습니다');
+  if (raw.length > 12) throw new HttpError(400, '과정을 너무 많이 골랐습니다');
   const out = [];
   for (const x of raw) {
     const g = needGrade(x);
@@ -182,7 +182,7 @@ function createAccountsApi({ dataDir, log, seedFile }) {
           passHash: u.passHash, createdAt: Date.now() };
         if (u.role === 'teacher') nu.inviteCode = typeof u.inviteCode === 'string' ? u.inviteCode : randomCode();
         if (u.role === 'student') {
-          nu.grade = u.grade || '고3';
+          nu.grade = u.grade || UNIV_GENERIC;
           if (Array.isArray(u.grades) && u.grades.length) nu.grades = u.grades.filter((g) => GRADES.includes(g));
           nu.teachers = Array.isArray(u.teachers) ? u.teachers : [];
         }
@@ -201,8 +201,8 @@ function createAccountsApi({ dataDir, log, seedFile }) {
   reindex();
 
   // ── 가입 추천코드 ──
-  // 학생은 추천코드가 있어야 가입한다. 코드는 accounts.json 에 저장하고, 처음 켤 때 한양대생·고등학생·N수생 코드를 무작위로 만들어 둔다.
-  // 고정하고 싶으면 환경변수 STUDENT_SIGNUP_CODES="HYU-2026:hyu,HIGH-2026:high,NSU-2026:nsu" (콤마로 여러 개, 코드:부류).
+  // 학생은 추천코드가 있어야 가입한다. 코드는 accounts.json 에 저장하고, 처음 켤 때 대학생·한양대생·취준생·편입생 코드를 무작위로 만들어 둔다.
+  // 고정하고 싶으면 환경변수 STUDENT_SIGNUP_CODES="코드1:univ,코드2:hyu,코드3:job" (콤마로 여러 개, 코드:부류).
   if (!Array.isArray(accounts.data.signupCodes)) accounts.data.signupCodes = [];
   const codes = () => accounts.data.signupCodes;
   function normCode(v) { return typeof v === 'string' ? v.trim().toUpperCase().replace(/\s+/g, '') : ''; }
@@ -382,7 +382,7 @@ function createAccountsApi({ dataDir, log, seedFile }) {
       if (COHORTS[sc.cohort].closed) throw new HttpError(403, CLOSED_MSG);
       const allowed = COHORTS[sc.cohort].grades;
       if (!grades.length && allowed.length === 1) grades = [allowed[0]];
-      if (!grades.length) throw new HttpError(400, '학년을 골라 주세요');
+      if (!grades.length) throw new HttpError(400, '학교나 과정을 골라 주세요');
       if (grades.some((g) => !allowed.includes(g))) {
         throw new HttpError(403, `이 추천코드는 ${COHORTS[sc.cohort].label}만 쓸 수 있어요${allowed.length <= 4 ? ` (${allowed.join('·')})` : ''}`);
       }

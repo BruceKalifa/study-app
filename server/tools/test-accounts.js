@@ -183,6 +183,8 @@ async function main() {
   ok(r.status === 403, '한양대 코드에 다른 부류를 섞을 수 없다', r.json);
   r = await post('/api/auth/signup', { role: 'student', studentCode: 'T-JOB', loginId: 'job.auto', password: 'stud-pass', name: '취준' });
   ok(r.status === 200 && JSON.stringify(r.json.user.grades) === '["취준"]', '부류가 하나뿐이면 학년을 안 써도 자동', r.json);
+  r = await post('/api/auth/signup', { role: 'student', studentCode: 'T-UNIV', loginId: 'univ.none', password: 'stud-pass', name: '학교없음' });
+  ok(r.status === 400 && /학교나 과정/.test(r.json.error || ''), '대학생 코드인데 학교를 안 고르면 400', r.json);
   r = await post('/api/auth/signup', { role: 'student', studentCode: 'T-NSU', loginId: 'nsu.closed', password: 'stud-pass', name: 'N수' });
   ok(r.status === 403 && /가입을 받지 않아요/.test(r.json.error || ''), '가입을 닫은 부류(N수생) 코드로는 가입 불가', r.json);
   r = await post('/api/auth/signup', { role: 'student', studentCode: 'T-UNIV', loginId: 'univ.inha', password: 'stud-pass', name: '인하대', grades: ['인하대'] });

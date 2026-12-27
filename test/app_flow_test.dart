@@ -217,8 +217,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(const Duration(milliseconds: 500));
 
-    // opens in full screen (no title bar); can be switched off and on again
+    // opens in full screen (no title bar); can be switched off (더보기) and on again (위 막대)
     expect(find.text('테스트'), findsNothing);
+    await tester.tap(find.byKey(const Key('rail-more')));
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.byKey(const Key('fullscreen-toggle')));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('테스트'), findsOneWidget);
@@ -274,7 +276,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
 
     // 단답형: no answer yet → cannot grade; fix the answer on the keypad — deliberately wrong
-    expect(tester.widget<FilledButton>(find.byKey(const Key('submit'))).onPressed, isNull);
+    await tester.tap(find.byKey(const Key('submit')));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byKey(const Key('grade-result')), findsNothing);
+    expect(app.attempts.length, 1);
     // a finger tap on the 답 box under the problem opens the keypad
     await tester.tap(find.text('여기에 답을 쓰세요'));
     await tester.pump(const Duration(milliseconds: 100));
@@ -1528,6 +1533,10 @@ void _univTests() {
       expect(ids(['고1']), isNot(contains('sisi')));
       expect(ids(['한양대', 'N수']), containsAll(['univmath', 'nsu', 'sisi']), reason: '복수 과정은 합쳐서');
       expect(ids(const []), hasLength(Board.defaults.length), reason: '과정을 모르면 전부');
+      expect(ids(const []), [
+        'free', 'qna', 'univmath', 'univexam', 'hyu', 'request', 'proof', 'tips', 'study', 'mind', 'apt', 'job', 'transfer', 'trmath', //
+        'info', 'naesin', 'suneung', 'math', 'sci', 'lang', 'soc', 'sisi', 'nsu',
+      ], reason: '대학생 게시판이 먼저 (server/community.js 와 같은 순서)');
       expect(Board.nameOf('trmath'), '편입수학');
       expect(ids(const ['고2']), contains('request'), reason: '자료요청은 모두에게');
       expect(ids(const ['취준']), contains('request'));
@@ -1557,7 +1566,7 @@ void _univTests() {
   group('한양대 과정', () {
     test('학년·과정은 여러 개를 함께 고를 수 있다 (대표는 첫 번째)', () {
       final l = Learner();
-      expect(l.grades, ['고2'], reason: '처음엔 대표 학년 하나');
+      expect(l.grades, ['대학생'], reason: '처음엔 대학생 하나');
       l.setGrades(['한양대', 'N수', '편입', 'N수', '']);
       expect(l.grades, ['한양대', 'N수', '편입'], reason: '중복·빈 값 제거');
       expect(l.grade, '한양대');
@@ -1571,6 +1580,29 @@ void _univTests() {
       expect(back.grade, '한양대');
       final old = Learner.fromJson({'grade': '고3', 'goal': '수능'});
       expect(old.grades, ['고3']);
+    });
+
+    test('새 사용자는 대학생으로 시작하고, 옛 기록은 바뀌지 않는다', () async {
+      final fresh = Learner();
+      expect(fresh.grade, '대학생');
+      expect(fresh.goal, '기말고사 대비');
+      expect(fresh.examName, '기말고사');
+      // 칸이 빠진 옛 기록은 저장할 때의 기본값 그대로
+      final old = Learner.fromJson({'onboarded': true});
+      expect(old.grades, ['고2']);
+      expect(old.goal, '수능');
+      expect(old.examName, '수능');
+      // 목표를 안 고르면 고른 과정의 첫 목표
+      for (final (grade, goal) in [('한양대', '중간고사 대비'), ('취준', '인적성 실전 대비'), ('편입', '편입시험 대비'), ('고3', '수능')]) {
+        final a = await _state(onboard: false);
+        a.completeOnboarding(name: '학생', grade: grade, courses: const [], workbooks: const []);
+        expect(a.learner.goal, goal, reason: grade);
+        // 이미 고른 목표가 있으면 비워 보내도 그대로
+        a.updateLearner((l) => l.setGoals(['개념 다지기']));
+        a.completeOnboarding(name: '학생', grade: grade, courses: const [], workbooks: const []);
+        expect(a.learner.goal, '개념 다지기', reason: grade);
+        a.dispose();
+      }
     });
 
     testWidgets('여러 학년·과정을 고르면 겹치는 과목이 모두 보인다', (tester) async {
@@ -1663,6 +1695,13 @@ void _seriesTests() {
       }
       await tester.pumpWidget(_app(app, home: const WorkbookStoreScreen(initialCourse: 'math')));
       await tester.pump(const Duration(milliseconds: 400));
+
+      // 저장값 N제 는 화면에 "연습문제" 로 보인다
+      expect(kWorkbookStages, contains('N제'));
+      expect(stageLabel('N제'), '연습문제');
+      expect(stageLabel('모의고사'), '모의고사');
+      expect(find.text('연습문제'), findsWidgets);
+      expect(find.text('N제'), findsNothing);
 
       const tile = Key('store-book-series-SAMPLE TYPE');
       await tester.scrollUntilVisible(find.byKey(tile), 300, scrollable: find.byType(Scrollable).first);

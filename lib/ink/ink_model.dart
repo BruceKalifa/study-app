@@ -146,18 +146,29 @@ class InkDocument {
   final List<InkStroke> strokes;
   double pageHeight;
 
-  InkDocument({List<InkStroke>? strokes, this.pageHeight = 1400}) : strokes = strokes ?? <InkStroke>[];
+  /// 이 필기를 쓸 때의 문제지 배치 번호 (0 = 답칸이 330×104 이던 때). 답칸·폰 글자 크기를 바꾼 뒤에도
+  /// 예전에 쓴 필기를 그때 자리로 읽으려고 적어 둔다.
+  int sheet;
+
+  /// 넓어진 답칸 안에 들어왔지만 답이 아닌 예전 획들의 id (null = 아직 가려내지 않음).
+  Set<String>? notAnswer;
+
+  InkDocument({List<InkStroke>? strokes, this.pageHeight = 1400, this.sheet = 0, this.notAnswer}) : strokes = strokes ?? <InkStroke>[];
 
   bool get isEmpty => strokes.isEmpty;
 
   Map<String, dynamic> toJson() => {
         'v': 1,
         'pageHeight': pageHeight,
+        if (sheet > 0) 'sheet': sheet,
+        if (notAnswer != null) 'notAnswer': [...notAnswer!],
         'strokes': [for (final s in strokes) s.toJson()],
       };
 
   static InkDocument fromJson(Map<String, dynamic> j) => InkDocument(
         pageHeight: (j['pageHeight'] as num?)?.toDouble() ?? 1400,
+        sheet: (j['sheet'] as num?)?.toInt() ?? 0,
+        notAnswer: j['notAnswer'] is List ? {for (final id in j['notAnswer'] as List) '$id'} : null,
         strokes: [
           for (final s in (j['strokes'] as List? ?? const []))
             InkStroke.fromJson((s as Map).cast<String, dynamic>()),

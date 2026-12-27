@@ -4,8 +4,8 @@ TeX 원문이 있으면 `tools/tex_book.py` 로 글·수식·그림을 다시 �
 **PDF 밖에 없는 자료**는 `tools/pdf_book.py` 로 쪽마다 고화질 이미지로 싣는다.
 
 ```
-python3 tools/pdf_book.py 교재.pdf 출력.pulinote --title "교재 이름" --course 물리학1 --pages 3-60
-python3 tools/pdf_book.py 교재.pdf 출력.pulinote --title "…" --course 물리학1 --toc 목차.txt
+python3 tools/pdf_book.py 교재.pdf 출력.pulinote --title "교재 이름" --course 공업수학1 --grades 대학생 --pages 3-60
+python3 tools/pdf_book.py 교재.pdf 출력.pulinote --title "…" --course 공업수학1 --grades 대학생 --toc 목차.txt
 ```
 
 - 앱에서는 쪽 이미지가 종이 너비에 맞게 펼쳐지고, 그 위에 펜으로 필기한다 (개념 페이지와 같다. 필기는 개념마다 자동 저장).

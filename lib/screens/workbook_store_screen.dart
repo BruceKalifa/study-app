@@ -9,7 +9,7 @@ import 'dashboard_screen.dart' show courseIcon;
 import 'series_screen.dart';
 import 'workbook_screen.dart';
 
-/// 문제집 고르기: 과목 → 커리큘럼 단계(개념 → 유형 → 기출 → N제 → 모의고사) → 내 교재에 담기.
+/// 교재 고르기: 과목 → 커리큘럼 단계(개념 → 유형 → 기출 → 연습문제 → 모의고사) → 내 교재에 담기.
 class WorkbookStoreScreen extends StatelessWidget {
   const WorkbookStoreScreen({super.key, this.initialCourse});
   final String? initialCourse;
@@ -170,14 +170,14 @@ class _WorkbookCatalogState extends State<WorkbookCatalog> {
           ),
         TextButton(
           onPressed: () => setState(() => _allGrades = !_allGrades),
-          child: Text(_allGrades ? '${widget.grades.join(' · ')} 과목만 보기' : '다른 학년 과목도 보기'),
+          child: Text(_allGrades ? '${widget.grades.join(' · ')} 과목만 보기' : '다른 과정 과목도 보기'),
         ),
       ]),
       const SizedBox(height: 22),
       if (course == null)
         const Padding(
           padding: EdgeInsets.only(top: 30),
-          child: EmptyState(icon: Icons.menu_book_rounded, title: '아직 문제집이 없어요', message: '새 문제집이 올라오면 여기에서 고를 수 있어요.'),
+          child: EmptyState(icon: Icons.menu_book_rounded, title: '아직 교재가 없어요', message: '새 교재가 올라오면 여기에서 고를 수 있어요.'),
         )
       else ...[
         // curriculum path
@@ -188,7 +188,7 @@ class _WorkbookCatalogState extends State<WorkbookCatalog> {
         const SizedBox(height: 14),
         Row(children: [
           Expanded(
-            child: Text('${course.name} · 문제집 ${bookGroups.length}권${mine > 0 ? ' · 내 교재 $mine권' : ''}',
+            child: Text('${course.name} · 교재 ${bookGroups.length}권${mine > 0 ? ' · 내 교재 $mine권' : ''}',
                 style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.inkSoft)),
           ),
           if (scopes.length > 1)
@@ -210,7 +210,7 @@ class _WorkbookCatalogState extends State<WorkbookCatalog> {
             child: Row(children: [
               Container(width: 10, height: 10, decoration: BoxDecoration(color: stageColor(stage), shape: BoxShape.circle)),
               const SizedBox(width: 8),
-              Text(stage, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -0.4)),
+              Text(stageLabel(stage), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -0.4)),
               const SizedBox(width: 8),
               Text(_stageHint(stage), style: const TextStyle(fontSize: 13, color: AppColors.inkMuted)),
             ]),
@@ -256,16 +256,22 @@ class _WorkbookCatalogState extends State<WorkbookCatalog> {
   }
 
   static String _stageHint(String stage) => switch (stage) {
-        '개념' => '교과 개념을 문제로 익혀요',
+        '개념' => '기본 개념을 문제로 익혀요',
         '유형' => '자주 나오는 유형을 정리해요',
         '기출' => '학교 시험·기출 문제',
-        'N제' => '실전 감각을 기르는 새 문항',
+        'N제' => '배운 내용을 여러 문제로 익혀요',
         '모의고사' => '시간을 재고 한 회씩',
         _ => '',
       };
 }
 
-/// 개념 → 유형 → 기출 → N제 → 모의고사
+/// 책등처럼 좁은 칸에 쓰는 단계 이름: 네 글자는 두 글자씩 두 줄로.
+String _spineLabel(String stage) {
+  final l = stageLabel(stage);
+  return l.length == 4 ? '${l.substring(0, 2)}\n${l.substring(2)}' : l;
+}
+
+/// 개념 → 유형 → 기출 → 연습문제 → 모의고사
 class _CurriculumPath extends StatelessWidget {
   const _CurriculumPath({required this.color, required this.counts});
   final Color color;
@@ -294,7 +300,7 @@ class _CurriculumPath extends StatelessWidget {
             Opacity(
               opacity: (counts[kWorkbookStages[i]] ?? 0) > 0 ? 1 : 0.4,
               child: Pill(
-                '${kWorkbookStages[i]} ${counts[kWorkbookStages[i]] ?? 0}',
+                '${stageLabel(kWorkbookStages[i])} ${counts[kWorkbookStages[i]] ?? 0}',
                 color: stageColor(kWorkbookStages[i]),
               ),
             ),
@@ -346,7 +352,7 @@ class _BookTile extends StatelessWidget {
                 borderRadius: const BorderRadius.horizontal(left: Radius.circular(4), right: Radius.circular(10)),
               ),
               alignment: Alignment.center,
-              child: Text(book.stage,
+              child: Text(_spineLabel(book.stage),
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5, height: 1.1)),
             ),
@@ -445,7 +451,7 @@ class _SeriesTile extends StatelessWidget {
                 borderRadius: const BorderRadius.horizontal(left: Radius.circular(4), right: Radius.circular(10)),
               ),
               alignment: Alignment.center,
-              child: Text(first.stage,
+              child: Text(_spineLabel(first.stage),
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5, height: 1.1)),
             ),

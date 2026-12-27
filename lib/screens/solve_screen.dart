@@ -10,12 +10,12 @@ import '../core/problem.dart';
 import '../ink/ink_canvas.dart';
 import '../ink/ink_controller.dart';
 import '../ink/ink_model.dart';
-import '../ink/ink_toolbar.dart';
+import '../ink/ink_rail.dart';
 import '../ink/shape_hint.dart';
 import '../services/handwriting.dart';
 import '../services/live_sync.dart';
+import '../widgets/answer_math.dart';
 import '../widgets/answer_panel.dart';
-import '../widgets/common.dart';
 import '../widgets/math_text.dart';
 import '../widgets/problem_card.dart';
 import '../widgets/snapshot.dart';
@@ -23,11 +23,12 @@ import 'community_screen.dart' show WritePostScreen;
 import 'questions_screen.dart' show AskTeacherScreen;
 import 'result_screen.dart';
 
-/// One problem per page, printed like a 모의고사 시험지; the rest of the page is writing space.
+/// 한 쪽에 한 문제. 왼쪽은 문제와 답칸, 오른쪽은 넓은 풀이 공간, 오른쪽 끝에 한 줄 도구.
 ///
-/// * 객관식: tap a choice (pen or finger) to mark it.
-/// * 단답형: write the answer in the 답 box under the problem; it is recognised automatically.
-/// * Full screen (default) hides everything except the paper, the pen tools and the page buttons.
+/// * 객관식: 선지를 (펜이나 손가락으로) 톡 눌러 고른다.
+/// * 단답형: 문제 아래 답칸에 쓰면 저절로 읽는다.
+/// * 떠 있는 상자가 없다: 도구와 아래 줄은 종이 옆·아래에 제자리가 있어 종이를 가리지 않는다.
+/// * 전체화면(기본)을 끄면 제목·북마크 줄과 기기의 상태 표시줄이 보인다.
 class SolveScreen extends StatefulWidget {
   const SolveScreen({
     super.key,
@@ -48,6 +49,10 @@ class SolveScreen extends StatefulWidget {
   final String mode;
   final int? timeLimitMs;
 
+  /// 시험용: 정하면 기기의 필기 인식 대신 이것으로 답칸을 읽는다.
+  @visibleForTesting
+  static Future<List<String>> Function(Problem problem, List<InkStroke> strokes)? recognizerForTest;
+
   /// 무한 풀기 over the learner's courses (or one course / unit / 유형).
   static Future<void> endless(BuildContext context,
       {String? courseId, String? unit, String? topic, String? title, String? workbookId}) {
@@ -57,7 +62,7 @@ class SolveScreen extends StatefulWidget {
     if (first == null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(app.myWorkbooks.isEmpty && workbookId == null
-              ? '먼저 문제집을 골라 내 교재에 담아 주세요'
+              ? '먼저 교재 목록에서 풀 교재를 담아 주세요'
               : '풀 문제가 없어요')));
       return Future.value();
     }
@@ -122,6 +127,18 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
   bool _boxEmpty = true;
   bool _recognizing = false;
 
+  /// 답칸 안 필기의 왼쪽·오른쪽 끝 (칸 너비 = 1).
+  (double, double)? _inkSpan;
+
+  /// 예전 배치에서 쓴 필기인가 — 폰에서는 그때 글자 크기로 보여 주어 필기와 문제가 어긋나지 않게 한다.
+  bool _oldSheet = false;
+
+  /// 예전 작은 답칸 **밖**에 썼지만 넓어진 답칸 안에 들어오게 된 획들 (답으로 읽지 않는다).
+  Set<String>? _notAnswer;
+
+  /// 문제지에 지금 찍혀 있는 누르는 글자들.
+  Map<String, SheetAction> _sheetActions = const {};
+
   // exam mode
   final DateTime _examStart = DateTime.now();
   bool _finishing = false;
@@ -152,7 +169,8 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
       return _portraitSplitPageHeight;
     }
     if (_app.bank.passageOf(_p) != null) return _passagePageHeight;
-    return math.max(620.0, kPageWidth * size.height / size.width);
+    // 종이는 도구줄을 뺀 너비에 놓이므로 그 비율로 잡아야 화면 아래까지 찬다
+    return math.max(620.0, kPageWidth * size.height / (size.width - InkSideTools.thickness));
   }
   /// 문제가 종이보다 길면(그래프·〈보기〉가 있는 긴 문제, 좁은 가로 단) 아랫부분이 잘리지 않게
   /// 종이를 문제 높이 + 여유만큼 늘린다 (줄이지는 않는다).
@@ -296,11 +314,24 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
       _answerSig = '';
       _boxEmpty = true;
       _recognizing = false;
+      _inkSpan = null;
+      _oldSheet = false;
+      _notAnswer = null;
     });
     final p = _problems[i];
     final draft = await _app.loadDraft(p.id);
     if (!mounted || _ink != ink) return;
-    if (draft != null && ink.isEmpty) ink.load(draft); // never wipe strokes written while loading
+    if (draft != null && ink.isEmpty) {
+      ink.load(draft); // never wipe strokes written while loading
+      if (!draft.isEmpty && draft.sheet < kSheetVersion) {
+        setState(() {
+          _oldSheet = true;
+          _notAnswer = draft.notAnswer;
+        });
+      } else {
+        _notAnswer = draft.notAnswer;
+      }
+    }
     _draftInk = ink; // 이제부터는 빈 종이도 "정말 비었다" 로 저장해도 된다
     final want = _pageHeightFor(context);
     if (ink.pageHeight < want) ink.pageHeight = want;
@@ -316,10 +347,36 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
     }
     // the answer box position is known after layout: re-read an answer written earlier
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _ink == ink) _scheduleRecognize(force: true);
+      if (!mounted || _ink != ink) return;
+      _markOldInk();
+      _scheduleRecognize(force: true);
     });
     _fitPageSoon();
+  }
 
+  /// 예전 답칸(330×104)에서 쓴 필기를 처음 열 때: 그 칸 밖에 쓴 것은 앞으로도 답이 아니다.
+  void _markOldInk() {
+    final ink = _ink;
+    final r = _sheet.answerRect;
+    if (!_oldSheet || _notAnswer != null || ink == null || r == null) return;
+    final unit = _layout.perUnit;
+    // 난이도로 지어낸 배점 글자를 뺀 문항은 예전 답칸이 한 줄(43.75) 아래에 있었을 수 있다
+    final line = _p.points == null && _p.pdf == null ? 43.75 : 0.0;
+    final old = Rect.fromLTWH(r.left, r.top, math.min(r.width, 330 * unit), (104 + line) * unit).inflate(20);
+    final box = r.inflate(20);
+    _notAnswer = {
+      for (final s in ink.strokes)
+        if (_inBox(s.bounds, box) && !_inBox(s.bounds, old)) s.id
+    };
+  }
+
+  /// 지금 종이의 필기 (어느 배치에서 썼는지도 함께).
+  InkDocument? _inkDoc() {
+    final doc = _ink?.toDocument();
+    if (doc == null) return null;
+    doc.sheet = _oldSheet ? 0 : kSheetVersion;
+    doc.notAnswer = _notAnswer;
+    return doc;
   }
 
   void _onInkChanged() {
@@ -337,7 +394,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
     if (ink == null) return;
     if (ink.isEmpty && _draftInk != ink) return; // 아직 불러오는 중 — 저장된 필기를 지우지 않는다
     if (_graded.containsKey(_index)) return; // attempt already stored its ink
-    _app.saveDraft(_problems[_index].id, ink.toDocument());
+    _app.saveDraft(_problems[_index].id, _inkDoc()!);
   }
 
   void _goTo(int i) {
@@ -376,7 +433,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
         final p = _problems[i];
         final g = gradeAnswer(p, ans);
         _graded[i] = g;
-        final doc = i == _index ? _ink?.toDocument() : await _app.loadDraft(p.id);
+        final doc = i == _index ? _inkDoc() : await _app.loadDraft(p.id);
         await _app.record(p,
             answer: ans,
             expected: g.expectedDisplay,
@@ -426,8 +483,19 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
     final box = r.inflate(20);
     return [
       for (final s in ink.strokes)
-        if (s.tool == InkTool.pen && _inBox(s.bounds, box)) s
+        if (s.tool == InkTool.pen && _inBox(s.bounds, box) && !(_notAnswer?.contains(s.id) ?? false)) s
     ];
+  }
+
+  (double, double)? _spanOf(List<InkStroke> strokes) {
+    final r = _sheet.answerRect;
+    if (strokes.isEmpty || r == null || r.width <= 0) return null;
+    var a = double.infinity, b = -double.infinity;
+    for (final s in strokes) {
+      a = math.min(a, s.bounds.left);
+      b = math.max(b, s.bounds.right);
+    }
+    return ((a - r.left) / r.width, (b - r.left) / r.width);
   }
 
   void _scheduleRecognize({bool force = false}) {
@@ -435,7 +503,13 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
     final strokes = _answerStrokes();
     final sig = strokes.map((s) => s.id).join(',');
     final empty = strokes.isEmpty;
-    if (empty != _boxEmpty) setState(() => _boxEmpty = empty);
+    final span = _spanOf(strokes);
+    if (empty != _boxEmpty || span != _inkSpan) {
+      setState(() {
+        _boxEmpty = empty;
+        _inkSpan = span;
+      });
+    }
     if (!force && sig == _answerSig) return;
     _answerSig = sig;
     _recogTimer?.cancel();
@@ -457,13 +531,19 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
     final r = _sheet.answerRect;
     if (r == null || !mounted) return;
     setState(() => _recognizing = true);
-    await Handwriting.instance.prepare();
     final local = [for (final s in strokes) s.translated(-r.left, -r.top)];
-    final cands = await Handwriting.instance.recognize(local,
-        width: r.width,
-        height: r.height,
-        shape: Handwriting.shapeOf(_problems[i].answer),
-        list: Handwriting.isListAnswer(_problems[i].answer));
+    final List<String> cands;
+    final fake = SolveScreen.recognizerForTest;
+    if (fake != null) {
+      cands = await fake(_problems[i], local);
+    } else {
+      await Handwriting.instance.prepare();
+      cands = await Handwriting.instance.recognize(local,
+          width: r.width,
+          height: r.height,
+          shape: Handwriting.shapeOf(_problems[i].answer),
+          list: Handwriting.isListAnswer(_problems[i].answer));
+    }
     if (!mounted) return;
     setState(() {
       _recognizing = false;
@@ -476,9 +556,21 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
     });
   }
 
+  /// 이 자리에 찍힌 누르는 글자 (답칸 안은 언제나 쓰는 자리라 뺀다). 화면에서 적어도 44 는 눌리게.
+  SheetAction? _actionAt(Offset pos) {
+    if (_sheet.answerRect?.contains(pos) ?? false) return null;
+    final scale = _canvasKey.currentState?.scale ?? 1;
+    return _sheetActions[_sheet.actionAt(pos, minSide: InkSideTools.hit / scale)];
+  }
+
   /// Pen or finger tap on the page. Returns true when it picked something (no dot is drawn).
   bool _onTapPage(Offset pos, bool stylus) {
     final p = _p;
+    final action = _actionAt(pos);
+    if (action != null) {
+      if (stylus || !InkCanvas.penBusy) action.onTap?.call(); // 쓰는 중에 닿은 손바닥은 무시
+      return true;
+    }
     if (p.isChoice) {
       final n = _sheet.choiceAt(pos, p.choiceCount);
       if (n == null) return false;
@@ -510,7 +602,6 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
       problem: p,
       initial: _answers[i] ?? '',
       candidates: _cands[i] ?? const [],
-      color: _colorOf(p),
     );
     if (res == null || !mounted || i != _index) return;
     setState(() {
@@ -544,7 +635,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
         correct: g.correct,
         timeMs: time,
         mode: widget.mode,
-        inkDoc: _ink?.toDocument(),
+        inkDoc: _inkDoc(),
       );
       await _app.deleteDraft(p.id);
     }
@@ -560,7 +651,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
     if (_locked && !exam) return;
     final p = _p;
     final i = _index;
-    final score = await showEssaySelfGrade(context, p, color: _colorOf(p));
+    final score = await showEssaySelfGrade(context, p);
     if (score == null || !mounted) return;
     final max = p.essayMax;
     final time = _elapsedOf(i);
@@ -575,7 +666,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
           correct: g.correct,
           timeMs: time,
           mode: exam ? 'exam' : widget.mode,
-          inkDoc: _ink?.toDocument());
+          inkDoc: _inkDoc());
       await _app.deleteDraft(p.id);
     }
   }
@@ -659,7 +750,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Row(children: [
-          Icon(Icons.lightbulb_rounded, color: AppColors.review),
+          Icon(Icons.lightbulb_outline_rounded, color: AppColors.ink),
           SizedBox(width: 8),
           Text('힌트'),
         ]),
@@ -673,39 +764,50 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
     );
   }
 
-  Color _colorOf(Problem p) => Color(_app.bank.subject(p.subjectId)?.color ?? 0xFF2F6BFF);
+  void _useCandidate(String v) {
+    HapticFeedback.selectionClick();
+    setState(() => _answers[_index] = v);
+  }
 
   String? _answerNote(AppState app) {
-    if (_p.isChoice) return null;
+    if (!_p.isShort || _locked || (_answers[_index] ?? '').isNotEmpty) return null;
     if (_recognizing) return '인식 중…';
-    if (!app.settings.handwritingAnswer) return '답칸을 손가락으로 톡 누르면 답을 입력할 수 있어요';
-    return switch (Handwriting.instance.status.value) {
+    if (!app.settings.handwritingAnswer) return '답칸을 톡 누르면 답을 입력할 수 있어요';
+    final status = SolveScreen.recognizerForTest == null ? Handwriting.instance.status.value : HandwritingStatus.ready;
+    return switch (status) {
       HandwritingStatus.downloading => '필기 인식 준비 중… (처음 한 번만)',
-      HandwritingStatus.unavailable => '필기 인식을 쓸 수 없어요 · 답칸을 손가락으로 톡 눌러 입력하세요',
-      _ => _boxEmpty ? null : (_answers[_index] == null ? '인식하지 못했어요 · 조금 크게 써 보세요' : null),
+      HandwritingStatus.unavailable => '필기 인식을 쓸 수 없어요 · 답칸을 톡 눌러 입력하세요',
+      _ => _boxEmpty ? null : (_answers[_index] == null ? '인식하지 못했어요 · 크게 다시 쓰거나 직접 입력하세요' : null),
     };
   }
 
   // ------------------------------------------------------------ UI
-  @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
-    final ink = _ink;
-    final p = _p;
-    final color = _colorOf(p);
-    final graded = _exam ? null : _graded[_index];
-    final mq = MediaQuery.of(context);
+  /// 문제지를 놓는 치수. 글자 크기는 종이가 아니라 **화면** 너비로 정한다: 도구줄이 자리를 차지해 종이가 좁아져도
+  /// 종이 위의 배치(필기 좌표)는 그대로이고 확대율만 달라진다.
+  ({double zoom, double columnFraction, double pageShare, double initialZoom, bool compact, double perUnit}) get _layout {
     final split = _portraitSplit(context);
-    final answer = _answers[_index];
+    final compact = split && !_oldSheet;
+    final width = MediaQuery.sizeOf(context).width;
+    final zoom = compact ? 1000 / 560 : (950 / width).clamp(0.45, 1.0);
+    final share = compact ? 0.5 : 1.0;
+    return (
+      zoom: zoom,
+      // 어느 문제든 같은 꼴: 문제는 왼쪽, 풀이 공간은 그 오른쪽 (선으로 가르지 않는다). 지문형은 지문까지 왼쪽에 넓게.
+      columnFraction: split ? 1.0 : (_app.bank.passageOf(_p) != null ? 0.66 : 0.44),
+      pageShare: share,
+      // 폰 세로는 문제 단만 화면에 꽉 차게 보이고, 오른쪽으로 넘기면(손가락으로 밀면) 풀이 공간이 나온다.
+      initialZoom: split ? 2.0 : 1.0,
+      compact: compact,
+      perUnit: share * zoom,
+    );
+  }
 
-    // 가로 화면은 시험지처럼 두 단: 왼쪽이 문제, 오른쪽이 풀이 공간.
-    // 세로 화면은 문제를 예전 그대로(화면 너비) 놓고, 풀이 공간은 그 오른쪽에 가로로 이어 붙인다 —
-    // 처음엔 문제만 화면에 꽉 차게 보이고, 오른쪽으로 넘기면(손가락으로 밀면) 풀이 공간이 나온다. 경계선은 없다.
-    final zoom = (950 / mq.size.width).clamp(0.45, 1.0);
-    // 어느 문제든 같은 꼴: 문제는 왼쪽, 풀이 공간은 그 오른쪽 (선으로 가르지 않는다). 지문형은 지문까지 왼쪽에 넓게.
-    final columnFraction = !split ? (_app.bank.passageOf(p) != null ? 0.66 : 0.44) : 1.0;
-    final pageShare = split ? 0.5 : 1.0;
-    final initialZoom = split ? 2.0 : 1.0;
+  ProblemSheet _problemSheet(AppState app) {
+    final p = _p;
+    final graded = _exam ? null : _graded[_index];
+    final answer = _answers[_index] ?? '';
+    final has = answer.isNotEmpty;
+    final k = _layout;
 
     final passage = app.bank.passageOf(p);
     String? passageLabel;
@@ -720,363 +822,320 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
       passageLabel = a == b ? '다음 글을 읽고 물음에 답하시오.' : '[${a + 1}~${b + 1}] 다음 글을 읽고 물음에 답하시오.';
     }
 
-    final sheet = ProblemSheet(
+    // 답 아래 한 줄과 누르는 글자들
+    String? status;
+    var statusColor = AppColors.inkMuted;
+    SheetAction? grade, edit;
+    var candidates = const <SheetAction>[];
+    var actions = const <SheetAction>[];
+    if (graded != null) {
+      statusColor = graded.correct ? AppColors.correct : AppColors.wrong;
+      status = p.isEssay
+          ? '${graded.given}${graded.correct ? ' · 만점!' : ''}'
+          : (graded.correct ? '정답이에요!' : '오답 · 정답 ${_expected(p, graded)}');
+      actions = [
+        SheetAction('solution', '해설', () => showSolutionSheet(context, p, graded), color: AppColors.ink),
+        if (_app.hasVariant(p)) SheetAction('variant', '변형', _addVariant, color: AppColors.ink),
+        if (_app.community != null || _app.signedIn) SheetAction('ask', '질문', _ask, color: AppColors.ink),
+        if (!graded.correct) SheetAction('retry', '다시', _retry, color: AppColors.ink),
+      ];
+    } else if (p.isEssay) {
+      if (_exam) {
+        status = '시험이 끝나면 스스로 채점해요';
+      } else {
+        grade = SheetAction('self-grade', '스스로 채점', _selfGrade);
+      }
+    } else {
+      if (!_exam) grade = SheetAction('submit', '채점', has ? _grade : null);
+      if (p.isChoice) {
+        status = has ? '${circled(int.tryParse(answer) ?? 0)} 선택' : '선지를 눌러 고르세요';
+        if (has) statusColor = AppColors.ink;
+      } else {
+        edit = SheetAction('answer-edit', '직접 입력', _editAnswer, color: AppColors.inkSoft);
+        if (has && !_recognizing) {
+          candidates = [
+            for (final (n, c) in (_cands[_index] ?? const <String>[]).where((c) => c != answer).take(3).indexed)
+              SheetAction('cand-$n', c, () => _useCandidate(c), color: AppColors.ink, math: true),
+          ];
+        }
+      }
+    }
+    _sheetActions = {
+      for (final a in [if (grade != null) grade, if (edit != null) edit, ...candidates, ...actions]) a.id: a
+    };
+
+    return ProblemSheet(
       passage: passage,
       passageLabel: passageLabel,
       problem: p,
       number: _index + 1,
-      color: color,
       keys: _sheet,
-      selectedChoice: p.isChoice ? int.tryParse(graded?.given ?? answer ?? '') : null,
+      selectedChoice: p.isChoice ? int.tryParse(graded?.given ?? answer) : null,
       revealAnswer: graded != null && !graded.correct,
       mark: graded?.correct,
       answerText: graded?.given ?? answer,
       answerNote: _answerNote(app),
       answerBoxEmpty: _boxEmpty,
-      // the page always spans the screen width; keep print the same size on screen as in portrait
-      zoom: zoom,
-      columnFraction: columnFraction,
-      pageShare: pageShare,
+      answerInk: _inkSpan,
+      candidates: candidates,
+      gradeAction: grade,
+      editAction: edit,
+      status: status,
+      statusColor: statusColor,
+      actions: actions,
+      zoom: k.zoom,
+      columnFraction: k.columnFraction,
+      pageShare: k.pageShare,
+      compact: k.compact,
       serif: app.settings.examFont,
     );
+  }
 
-    final canvas = ink == null
-        ? const SizedBox()
-        : Stack(children: [
-            Positioned.fill(
-              child: RepaintBoundary(
-                key: _pageShot,
-                child: InkCanvas(
-                  key: _canvasKey,
-                  controller: ink,
-                  onTapPage: _onTapPage,
-                  underlay: NotificationListener<SizeChangedLayoutNotification>(
-                    onNotification: (_) {
-                      _fitPageSoon();
-                      return false;
-                    },
-                    child: SizeChangedLayoutNotifier(child: sheet),
-                  ),
-                  initialZoom: initialZoom,
-                  returnButton: true,
-                ),
-              ),
+  /// 정답 글자. 분수·루트가 있으면 수식으로.
+  String _expected(Problem p, GradedAnswer g) {
+    if (p.isChoice || RegExp(r'^[-0-9.,\s]*$').hasMatch(p.answer)) return g.expectedDisplay;
+    return [answerMath(p.answer), p.answerUnit ?? ''].where((t) => t.isNotEmpty).join(' ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final ink = _ink;
+    if (ink == null) return const Scaffold(backgroundColor: AppColors.surface);
+    final k = _layout;
+    final (left, right) = ProblemSheet.columnSpan(
+        zoom: k.zoom, columnFraction: k.columnFraction, pageShare: k.pageShare, compact: k.compact);
+
+    final canvas = Stack(children: [
+      Positioned.fill(
+        child: RepaintBoundary(
+          key: _pageShot,
+          child: InkCanvas(
+            key: _canvasKey,
+            controller: ink,
+            onTapPage: _onTapPage,
+            buttonAt: (pos) => _actionAt(pos) != null,
+            // 모눈은 풀이 공간에만 있고 문제 쪽으로 오면서 서서히 사라진다
+            look: PaperLook(fadeStart: right, fadeEnd: math.min(right + 190, kPageWidth)),
+            underlay: NotificationListener<SizeChangedLayoutNotification>(
+              onNotification: (_) {
+                _fitPageSoon();
+                return false;
+              },
+              child: SizeChangedLayoutNotifier(child: _problemSheet(app)),
             ),
-            Positioned(
-              left: 14,
-              right: 14,
-              top: 12 + (_full ? mq.padding.top : 0),
-              child: Row(children: [
-                Expanded(
-                  child: InkToolbar(
-                    controller: ink,
-                    onSettingsChanged: () => app.updateInk((_) {}),
-                    onResetView: () => _canvasKey.currentState?.resetView(),
-                  ),
-                ),
-                if (_full) ...[
-                  const SizedBox(width: 10),
-                  _fullCluster(app, color),
-                ],
-              ]),
-            ),
-            Positioned(left: 0, right: 0, bottom: 18, child: Center(child: ShapeSnapHint(controller: ink))),
-            Positioned(left: 16, right: 16, bottom: 64, child: Center(child: PlacingHint(controller: ink))),
-          ]);
+            initialZoom: k.initialZoom,
+            returnButton: true,
+          ),
+        ),
+      ),
+      Positioned(left: 0, right: 0, bottom: 10, child: Center(child: ShapeSnapHint(controller: ink, flat: true))),
+      Positioned(left: 16, right: 16, bottom: 56, child: Center(child: PlacingHint(controller: ink, flat: true))),
+    ]);
 
     return Scaffold(
-      backgroundColor: _full ? const Color(0xFFE3E7E2) : AppColors.paper,
-      body: Stack(children: [
-        Column(children: [
-          if (!_full) SafeArea(bottom: false, child: _topBar(app, color)),
+      backgroundColor: AppColors.surface,
+      body: SafeArea(
+        child: Column(children: [
+          _progressLine(),
+          if (!_full) _topBar(app),
           Expanded(
-            child: _full
-                ? canvas
-                : Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-                    child: ClipRRect(borderRadius: BorderRadius.circular(20), child: canvas),
-                  ),
+            child: ListenableBuilder(
+              listenable: app.live?.status ?? const AlwaysStoppedAnimation<double>(0),
+              builder: (context, _) => InkSideTools(
+                controller: ink,
+                onSettingsChanged: () => app.updateInk((_) {}),
+                onResetView: () => _canvasKey.currentState?.resetView(),
+                axis: _portraitSplit(context) ? Axis.horizontal : Axis.vertical,
+                actions: _moreActions(app),
+                footer: _footer(app, left / kPageWidth * k.initialZoom),
+                child: canvas,
+              ),
+            ),
           ),
         ]),
-        Positioned(
-          left: 18,
-          right: 18,
-          bottom: 16 + mq.padding.bottom + (_full ? 0 : 10),
-          child: _bottomBar(app, color, graded),
-        ),
-      ]),
+      ),
     );
   }
 
-  // ---------- floating controls
-  /// Ignore taps that are really the palm resting while the pen writes.
-  VoidCallback? _palmSafe(VoidCallback? f) => f == null
-      ? null
-      : () {
-          if (InkCanvas.penBusy) return;
-          f();
-        };
-
-  Widget _bottomBar(AppState app, Color color, GradedAnswer? graded) {
-    final last = _index == _problems.length - 1;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        _NavButton(
-          key: const Key('prev'),
-          icon: Icons.chevron_left_rounded,
-          label: '이전',
-          onTap: _palmSafe(_index > 0 ? () => _goTo(_index - 1) : null),
-        ),
-        Expanded(
-          child: Center(
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 220),
-              transitionBuilder: (c, a) => FadeTransition(
-                opacity: a,
-                child: ScaleTransition(scale: Tween(begin: 0.94, end: 1.0).animate(a), child: c),
+  // ---------- 둘레
+  /// 맨 위의 가는 진행선: 지금 문제 / 전체 (끝이 없는 무한 풀기에서는 바탕 줄만).
+  Widget _progressLine() => SizedBox(
+        key: const Key('progress-line'),
+        height: 3,
+        child: Stack(children: [
+          const Positioned(left: 0, right: 0, bottom: 0, height: 1, child: ColoredBox(color: AppColors.line)),
+          if (widget.feed == null)
+            Positioned.fill(
+              child: AnimatedFractionallySizedBox(
+                duration: const Duration(milliseconds: 220),
+                alignment: Alignment.centerLeft,
+                widthFactor: (_index + 1) / _problems.length,
+                child: const ColoredBox(color: AppColors.accent),
               ),
-              child: FittedBox(
-                key: ValueKey('bar-$_index-${graded != null}'),
-                fit: BoxFit.scaleDown,
-                child: _centerPill(app, color, graded),
+            ),
+        ]),
+      );
+
+  /// 왼쪽 아래 한 줄: 3 / 20 · 시계 · 이전 · 다음 (시험은 시험 종료, 무한 풀기는 그만 풀기).
+  Widget _footer(AppState app, double leftShare) {
+    final feed = widget.feed;
+    final last = _index == _problems.length - 1 && feed == null;
+    final graded = !_exam && _graded.containsKey(_index);
+    return PalmGuard(
+      child: LayoutBuilder(builder: (context, box) {
+        final narrow = box.maxWidth < 560;
+        final gap = narrow ? 0.0 : 18.0;
+        // 폰에서 '시험 종료'·'그만 풀기' 까지 한 줄에 놓을 때는 이전·다음을 화살표만
+        final tight = narrow && (_exam || feed != null);
+        final items = <Widget>[
+          _FootButton(
+            key: const Key('jump'),
+            label: feed != null ? '${_index + 1}번째' : '${_index + 1} / ${_problems.length}',
+            tooltip: '문제 번호로 이동',
+            onTap: _jump,
+          ),
+          if (_exam && widget.timeLimitMs != null)
+            _Countdown(
+              endsAt: _examStart.add(Duration(milliseconds: widget.timeLimitMs!)),
+              onTimeout: _onExamTimeout,
+              short: narrow,
+            )
+          else if (app.settings.showTimer)
+            _Elapsed(elapsed: () => _elapsedOf(_index)),
+          _FootButton(
+            key: const Key('prev'),
+            label: tight ? '' : '이전',
+            tooltip: tight ? '이전' : null,
+            before: Icons.chevron_left_rounded,
+            onTap: _index > 0 ? () => _goTo(_index - 1) : null,
+          ),
+          _FootButton(
+            key: const Key('next'),
+            label: last && !_exam ? '결과 보기' : (tight ? '' : '다음'),
+            tooltip: tight ? '다음' : null,
+            after: Icons.chevron_right_rounded,
+            color: graded ? AppColors.accent : AppColors.ink,
+            onTap: last && _exam ? null : _next, // 시험의 마지막은 옆의 "시험 종료"
+          ),
+          if (_exam)
+            _FootButton(
+              key: const Key('exam-finish'),
+              label: '${tight ? '종료' : '시험 종료'} ${_answers.length}/${_problems.where((q) => !q.isEssay).length}',
+              color: AppColors.accent,
+              onTap: _confirmFinish,
+            ),
+          if (feed != null) _FootButton(key: const Key('endless-stop'), label: '그만 풀기', onTap: _finish),
+        ];
+        final row = Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: narrow ? MainAxisAlignment.spaceBetween : MainAxisAlignment.start,
+          children: [
+            for (final (i, w) in items.indexed) ...[if (i > 0) SizedBox(width: gap), w],
+          ],
+        );
+        // 글 시작선을 문제와 맞춘다
+        final left = narrow ? 8.0 : math.max(8.0, box.maxWidth * leftShare - _FootButton.pad);
+        return Container(
+          height: 52,
+          alignment: Alignment.centerLeft,
+          padding: EdgeInsets.only(left: left, right: 8),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: narrow ? math.max(0, box.maxWidth - left - 8) : 0),
+              child: row,
+            ),
+          ),
+        );
+      }),
+    );
+  }
+
+  /// 문제 번호로 이동: 번호판. 맞음·틀림(시험은 답했는지)을 색으로 보여 준다.
+  Future<void> _jump() async {
+    final to = await showDialog<int>(
+      context: context,
+      barrierColor: Colors.transparent,
+      builder: (ctx) => SafeArea(
+        child: Align(
+          alignment: Alignment.bottomLeft,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 60),
+            child: Material(
+              color: AppColors.surface,
+              shape: const RoundedRectangleBorder(side: BorderSide(color: AppColors.lineStrong)),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: 330, maxHeight: MediaQuery.sizeOf(ctx).height * 0.6),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(10),
+                  child: Wrap(children: [
+                    for (var i = 0; i < _problems.length; i++)
+                      InkWell(
+                        key: Key('jump-${i + 1}'),
+                        onTap: () => Navigator.pop(ctx, i),
+                        child: SizedBox(
+                          width: 51,
+                          height: 46,
+                          child: Center(
+                            child: Text('${i + 1}',
+                                style: TextStyle(
+                                    fontSize: 17,
+                                    fontFeatures: AppColors.tabular,
+                                    fontWeight: i == _index ? FontWeight.w800 : FontWeight.w500,
+                                    color: _jumpColor(i))),
+                          ),
+                        ),
+                      ),
+                  ]),
+                ),
               ),
             ),
           ),
         ),
-        _NavButton(
-          key: const Key('next'),
-          icon: last && widget.feed == null ? Icons.flag_rounded : Icons.chevron_right_rounded,
-          label: last && widget.feed == null ? (_exam ? '시험 종료' : '결과 보기') : '다음',
-          trailing: true,
-          filled: graded != null || (_exam && last && widget.feed == null),
-          color: color,
-          onTap: _palmSafe(_next),
-        ),
+      ),
+    );
+    if (to != null && mounted) _goTo(to);
+  }
+
+  Color _jumpColor(int i) {
+    if (i == _index) return AppColors.accent;
+    if (_exam) return _answers.containsKey(i) ? AppColors.ink : AppColors.inkMuted;
+    final g = _graded[i];
+    return g == null ? AppColors.inkMuted : (g.correct ? AppColors.correct : AppColors.wrong);
+  }
+
+  /// "더보기" 의 풀이 화면 메뉴. 전체화면을 끄면 위쪽 막대에 있는 것은 뺀다.
+  List<RailAction> _moreActions(AppState app) {
+    final id = app.baseIdOf(_p);
+    final marked = app.stateOf(id).bookmarked;
+    final share = _liveState(app);
+    return [
+      if (_full && !_exam) RailAction(icon: Icons.lightbulb_outline_rounded, label: '힌트', onTap: _showHint),
+      if (!_exam && app.signedIn && !app.isTeacher)
+        RailAction(
+            key: const Key('ask-anytime'), icon: Icons.contact_support_outlined, label: '선생님께 질문', onTap: _ask),
+      if (_full) ...[
+        RailAction(
+            key: const Key('bookmark'),
+            icon: marked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+            label: marked ? '북마크 해제' : '북마크',
+            color: marked ? AppColors.accent : null,
+            onTap: () => app.toggleBookmark(id)),
+        if (share != null) RailAction(icon: Icons.podcasts_rounded, label: share.$1, color: share.$2),
+        RailAction(
+            key: const Key('fullscreen-toggle'),
+            icon: Icons.fullscreen_exit_rounded,
+            label: '전체화면 끄기',
+            onTap: () => _setFull(false)),
+        RailAction(
+            key: const Key('leave'),
+            icon: Icons.arrow_back_rounded,
+            label: '나가기',
+            onTap: () => Navigator.of(context).maybePop()),
       ],
-    );
-  }
-
-  Widget _pill({required List<Widget> children}) => Container(
-        height: 64,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(32),
-          border: Border.all(color: AppColors.line),
-          boxShadow: const [BoxShadow(color: Color(0x221C2126), blurRadius: 22, offset: Offset(0, 8))],
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: children),
-      );
-
-  Widget _centerPill(AppState app, Color color, GradedAnswer? graded) {
-    final p = _p;
-    final answer = _answers[_index];
-    final has = answer != null && answer.isNotEmpty;
-
-    if (graded != null) {
-      final c = graded.correct ? AppColors.correct : AppColors.wrong;
-      return _pill(children: [
-        const SizedBox(width: 6),
-        Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(color: c, shape: BoxShape.circle),
-          child: Icon(graded.correct ? Icons.circle_outlined : Icons.close_rounded, color: Colors.white, size: 24),
-        ),
-        const SizedBox(width: 10),
-        Text(p.isEssay ? '${graded.given}${graded.correct ? ' · 만점!' : ''}' : (graded.correct ? '정답이에요!' : '오답 · 정답 ${graded.expectedDisplay}'),
-            key: const Key('grade-result'),
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: c)),
-        const SizedBox(width: 8),
-        TextButton.icon(
-          key: const Key('solution'),
-          onPressed: _palmSafe(() => showSolutionSheet(context, p, graded)),
-          icon: const Icon(Icons.menu_book_rounded, size: 19),
-          label: const Text('해설'),
-        ),
-        if (!_exam && _app.hasVariant(p))
-          TextButton.icon(
-            onPressed: _palmSafe(_addVariant),
-            icon: const Icon(Icons.auto_awesome_rounded, size: 19),
-            label: const Text('변형'),
-          ),
-        if (_app.community != null || _app.signedIn)
-          TextButton.icon(
-            key: const Key('ask'),
-            onPressed: _palmSafe(_ask),
-            icon: const Icon(Icons.contact_support_rounded, size: 19),
-            label: const Text('질문'),
-          ),
-        if (!graded.correct)
-          TextButton.icon(
-            onPressed: _palmSafe(_retry),
-            icon: const Icon(Icons.refresh_rounded, size: 19),
-            label: const Text('다시'),
-          ),
-      ]);
-    }
-
-    // 서술형: 답칸 없이 풀이를 쓰고 스스로 채점 (시험 중에는 시험이 끝난 뒤 한꺼번에)
-    if (p.isEssay) {
-      final label = Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Text(_exam ? '서술형 · 시험이 끝나면 스스로 채점해요' : '서술형 · 풀이를 다 썼으면',
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.inkMuted)),
-      );
-      if (_exam) {
-        return _pill(children: [
-          label,
-          Container(width: 1, height: 30, color: AppColors.line),
-          TextButton(
-            key: const Key('exam-finish'),
-            onPressed: _palmSafe(_confirmFinish),
-            child: Text('시험 종료 ${_answers.length}/${_problems.where((q) => !q.isEssay).length}'),
-          ),
-        ]);
-      }
-      return _pill(children: [
-        label,
-        FilledButton.icon(
-          key: const Key('self-grade'),
-          onPressed: _palmSafe(_selfGrade),
-          icon: const Icon(Icons.rule_rounded, size: 20),
-          label: const Text('스스로 채점'),
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(0, 48),
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            backgroundColor: color,
-          ),
-        ),
-      ]);
-    }
-
-    // answer chip: what will be handed in
-    final Widget chip;
-    if (p.isChoice) {
-      chip = Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Text(
-          has ? '${circled(int.tryParse(answer) ?? 0)} 선택' : '선지를 눌러 고르세요',
-          style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: has ? AppColors.ink : AppColors.inkMuted),
-        ),
-      );
-    } else {
-      chip = InkWell(
-        key: const Key('answer-edit'),
-        borderRadius: BorderRadius.circular(24),
-        onTap: _palmSafe(_editAnswer),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Text(has ? '답  ' : '답칸에 쓰면 자동 인식',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.inkMuted)),
-            if (has)
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 300),
-                child: Text(answerDisplay(p, answer),
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-              ),
-            const SizedBox(width: 6),
-            const Icon(Icons.edit_rounded, size: 17, color: AppColors.inkMuted),
-          ]),
-        ),
-      );
-    }
-
-    if (_exam) {
-      return _pill(children: [
-        chip,
-        if (has)
-          const Padding(
-            padding: EdgeInsets.only(right: 10),
-            child: Icon(Icons.check_circle_rounded, color: AppColors.correct, size: 20),
-          ),
-        Container(width: 1, height: 30, color: AppColors.line),
-        TextButton(
-          key: const Key('exam-finish'),
-          onPressed: _palmSafe(_confirmFinish),
-          child: Text('시험 종료 ${_answers.length}/${_problems.length}'),
-        ),
-      ]);
-    }
-
-    return _pill(children: [
-      chip,
-      const SizedBox(width: 4),
-      FilledButton.icon(
-        key: const Key('submit'),
-        onPressed: has ? _palmSafe(_grade) : null,
-        icon: const Icon(Icons.check_rounded, size: 20),
-        label: const Text('채점하기'),
-        style: FilledButton.styleFrom(
-          minimumSize: const Size(0, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          backgroundColor: color,
-          disabledBackgroundColor: AppColors.line,
-        ),
-      ),
-    ]);
-  }
-
-  /// Top-right corner in full screen: where am I, time, hint, leave full screen.
-  Widget _fullCluster(AppState app, Color color) {
-    return Container(
-      height: 60,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.line),
-        boxShadow: const [BoxShadow(color: Color(0x0F1C2126), blurRadius: 18, offset: Offset(0, 6))],
-      ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        const SizedBox(width: 8),
-        if (widget.feed != null) ...[
-          Icon(Icons.all_inclusive_rounded, size: 20, color: color),
-          const SizedBox(width: 6),
-          Text('${_index + 1}번째',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: color, letterSpacing: -0.5)),
-        ] else ...[
-          Text('${_index + 1}',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: color, letterSpacing: -0.5)),
-          Text(' / ${_problems.length}',
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.inkMuted)),
-        ],
-        const SizedBox(width: 8),
-        if (_exam && widget.timeLimitMs != null)
-          _Countdown(
-            endsAt: _examStart.add(Duration(milliseconds: widget.timeLimitMs!)),
-            onTimeout: _onExamTimeout,
-          )
-        else if (app.settings.showTimer)
-          _ElapsedPill(elapsed: () => _elapsedOf(_index)),
-        if (!_exam)
-          IconButton(
-            tooltip: '힌트',
-            onPressed: _showHint,
-            icon: const Icon(Icons.lightbulb_outline_rounded),
-          ),
-        if (!_exam && app.signedIn && !app.isTeacher)
-          IconButton(
-            key: const Key('ask-anytime'),
-            tooltip: '선생님께 질문 (지금 풀이 화면을 함께 보내요)',
-            onPressed: _palmSafe(_ask),
-            icon: const Icon(Icons.contact_support_outlined),
-          ),
-        if (widget.feed != null)
-          TextButton(key: const Key('endless-stop'), onPressed: _finish, child: const Text('그만 풀기')),
-        IconButton(
-          key: const Key('fullscreen-toggle'),
-          tooltip: '전체화면 끄기',
-          onPressed: () => _setFull(false),
-          icon: const Icon(Icons.fullscreen_exit_rounded),
-        ),
-      ]),
-    );
+    ];
   }
 
   /// 질문: 선생님께 (지금 페이지 사진과 함께) 또는 커뮤니티에.
@@ -1094,7 +1153,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             ListTile(
               key: const Key('ask-teacher'),
-              leading: const Icon(Icons.co_present_rounded, color: AppColors.correct),
+              leading: const Icon(Icons.co_present_outlined, color: AppColors.ink),
               title: const Text('선생님께 질문', style: TextStyle(fontWeight: FontWeight.w800)),
               subtitle: Text(app.myTeachers.isEmpty
                   ? '선생님과 먼저 연결해요 (초대 코드)'
@@ -1103,9 +1162,9 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
             ),
             ListTile(
               key: const Key('ask-community'),
-              leading: const Icon(Icons.forum_rounded, color: AppColors.blue),
+              leading: const Icon(Icons.forum_outlined, color: AppColors.ink),
               title: const Text('커뮤니티 질문 게시판에', style: TextStyle(fontWeight: FontWeight.w800)),
-              subtitle: const Text('다른 수험생들과 함께 풀어 봐요'),
+              subtitle: const Text('같은 과목을 공부하는 대학생들과 함께 풀어 봐요'),
               onTap: () => Navigator.pop(c, 'community'),
             ),
             const SizedBox(height: 12),
@@ -1133,169 +1192,133 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
     }
   }
 
-  Widget _topBar(AppState app, Color color) {
-    final st = app.stateOf(app.baseIdOf(_p));
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 12, 10),
-      child: Row(children: [
-        IconButton(
-          tooltip: '나가기',
-          onPressed: () => Navigator.of(context).maybePop(),
-          icon: const Icon(Icons.arrow_back_rounded),
-        ),
-        const SizedBox(width: 4),
-        Flexible(
-          flex: 0,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 260),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              Text(widget.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, letterSpacing: -0.4)),
-              Text(widget.feed != null ? '${_index + 1}번째 문제 · 맞히면 더 어렵게' : '${_index + 1} / ${_problems.length} 문제',
-                  style: const TextStyle(fontSize: 12.5, color: AppColors.inkMuted, fontWeight: FontWeight.w600)),
-            ]),
+  Widget _topBar(AppState app) {
+    final id = app.baseIdOf(_p);
+    final marked = app.stateOf(id).bookmarked;
+    final share = _liveState(app);
+    return PalmGuard(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+        child: Row(children: [
+          IconButton(
+            tooltip: '나가기',
+            onPressed: PalmGuard.wrap(() => Navigator.of(context).maybePop()),
+            icon: const Icon(Icons.arrow_back_rounded),
           ),
-        ),
-        const SizedBox(width: 16),
-        Expanded(child: _progressDots(color)),
-        const SizedBox(width: 12),
-        if (_exam && widget.timeLimitMs != null)
-          _Countdown(
-            endsAt: _examStart.add(Duration(milliseconds: widget.timeLimitMs!)),
-            onTimeout: _onExamTimeout,
-          )
-        else if (app.settings.showTimer)
-          _ElapsedPill(elapsed: () => _elapsedOf(_index)),
-        const SizedBox(width: 6),
-        _liveBadge(app),
-        IconButton(
-          tooltip: '힌트',
-          onPressed: _exam ? null : _showHint,
-          icon: const Icon(Icons.lightbulb_outline_rounded),
-        ),
-        IconButton(
-          tooltip: st.bookmarked ? '북마크 해제' : '북마크',
-          onPressed: () => app.toggleBookmark(app.baseIdOf(_p)),
-          icon: Icon(st.bookmarked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-              color: st.bookmarked ? AppColors.accent : null),
-        ),
-        IconButton(
-          key: const Key('fullscreen-toggle'),
-          tooltip: '전체화면으로 풀기',
-          onPressed: () => _setFull(true),
-          icon: const Icon(Icons.fullscreen_rounded),
-        ),
-      ]),
-    );
-  }
-
-  Widget _progressDots(Color color) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(children: [
-        for (var i = 0; i < _problems.length; i++)
-          GestureDetector(
-            onTap: () => _goTo(i),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              width: i == _index ? 26 : 12,
-              height: 12,
-              margin: const EdgeInsets.symmetric(horizontal: 3),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(6),
-                color: _exam
-                    ? (i == _index ? color : (_answers.containsKey(i) ? AppColors.ink : AppColors.lineStrong))
-                    : _graded[i] == null
-                        ? (i == _index ? color : AppColors.lineStrong)
-                        : (_graded[i]!.correct ? AppColors.correct : AppColors.wrong),
-              ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(widget.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+          ),
+          if (share != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Text(share.$1, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: share.$2)),
             ),
+          IconButton(
+            tooltip: '힌트',
+            onPressed: _exam ? null : PalmGuard.wrap(_showHint),
+            icon: const Icon(Icons.lightbulb_outline_rounded),
           ),
-      ]),
-    );
-  }
-
-  Widget _liveBadge(AppState app) {
-    final live = app.live;
-    if (live == null || !app.settings.liveEnabled) return const SizedBox();
-    return ValueListenableBuilder<LiveStatus>(
-      valueListenable: live.status,
-      builder: (context, s, _) {
-        final (label, c) = switch (s) {
-          LiveStatus.online => ('선생님과 공유 중', AppColors.correct),
-          LiveStatus.connecting => ('연결 중', AppColors.review),
-          LiveStatus.error => ('연결 끊김', AppColors.wrong),
-          LiveStatus.off => ('공유 꺼짐', AppColors.inkMuted),
-        };
-        return Padding(
-          padding: const EdgeInsets.only(right: 4),
-          child: Pill(label, color: c, icon: Icons.podcasts_rounded),
-        );
-      },
-    );
-  }
-}
-
-/// Big round page button (이전 / 다음) floating at the bottom corners.
-class _NavButton extends StatelessWidget {
-  const _NavButton({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.trailing = false,
-    this.filled = false,
-    this.color = AppColors.ink,
-  });
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
-  final bool trailing;
-  final bool filled;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final enabled = onTap != null;
-    final fg = filled ? Colors.white : (enabled ? AppColors.ink : AppColors.lineStrong);
-    final ic = Icon(icon, size: 30, color: fg);
-    final tx = Text(label, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: fg));
-    return Material(
-      color: filled ? color : AppColors.surface,
-      shape: StadiumBorder(side: BorderSide(color: filled ? color : AppColors.line)),
-      elevation: 0,
-      shadowColor: Colors.transparent,
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Container(
-          height: 64,
-          padding: EdgeInsets.only(left: trailing ? 22 : 10, right: trailing ? 10 : 22),
-          decoration: BoxDecoration(
-            borderRadius: const BorderRadius.all(Radius.circular(32)),
-            boxShadow: enabled
-                ? const [BoxShadow(color: Color(0x1A1C2126), blurRadius: 20, offset: Offset(0, 8))]
-                : null,
+          IconButton(
+            tooltip: marked ? '북마크 해제' : '북마크',
+            onPressed: PalmGuard.wrap(() => app.toggleBookmark(id)),
+            icon: Icon(marked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+                color: marked ? AppColors.accent : null),
           ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: trailing ? [tx, ic] : [ic, tx]),
-        ),
+          IconButton(
+            key: const Key('fullscreen-toggle'),
+            tooltip: '전체화면으로 풀기',
+            onPressed: PalmGuard.wrap(() => _setFull(true)),
+            icon: const Icon(Icons.fullscreen_rounded),
+          ),
+        ]),
       ),
     );
   }
+
+  /// 선생님과의 실시간 공유 상태 (공유를 쓰지 않으면 null).
+  (String, Color)? _liveState(AppState app) {
+    final live = app.live;
+    if (live == null || !app.settings.liveEnabled) return null;
+    return switch (live.status.value) {
+      LiveStatus.online => ('선생님과 공유 중', AppColors.correct),
+      LiveStatus.connecting => ('연결 중', AppColors.inkMuted),
+      LiveStatus.error => ('연결 끊김', AppColors.wrong),
+      LiveStatus.off => ('공유 꺼짐', AppColors.inkMuted),
+    };
+  }
+}
+
+const _footStyle = TextStyle(
+    fontSize: 16, height: 1.2, fontWeight: FontWeight.w500, color: AppColors.ink, fontFeatures: AppColors.tabular);
+
+/// 아래 줄의 글자 버튼 (가는 화살표만 곁들인다). 누르는 자리는 44 이상.
+class _FootButton extends StatelessWidget {
+  const _FootButton(
+      {super.key, required this.label, required this.onTap, this.tooltip, this.before, this.after, this.color = AppColors.ink});
+  final String label;
+  final String? tooltip;
+  final VoidCallback? onTap;
+  final IconData? before, after;
+  final Color color;
+
+  static const double pad = 6;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = onTap == null ? AppColors.lineStrong : color;
+    final body = Semantics(
+      button: true,
+      enabled: onTap != null,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: PalmGuard.wrap(onTap),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: InkSideTools.hit, minHeight: InkSideTools.hit),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: pad),
+            child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+              if (before != null) Icon(before, size: 22, color: c),
+              Text(label, style: _footStyle.copyWith(color: c)),
+              if (after != null) Icon(after, size: 22, color: c),
+            ]),
+          ),
+        ),
+      ),
+    );
+    return tooltip == null ? body : Tooltip(message: tooltip!, child: body);
+  }
+}
+
+class _ClockText extends StatelessWidget {
+  const _ClockText(this.text, {this.color = AppColors.ink});
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.schedule_rounded, size: 18, color: color),
+          const SizedBox(width: 6),
+          Text(text, style: _footStyle.copyWith(color: color)),
+        ]),
+      );
 }
 
 /// Ticks once a second on its own so the page (math, ink) is not rebuilt by the clock.
-class _ElapsedPill extends StatefulWidget {
-  const _ElapsedPill({required this.elapsed});
+class _Elapsed extends StatefulWidget {
+  const _Elapsed({required this.elapsed});
   final int Function() elapsed;
 
   @override
-  State<_ElapsedPill> createState() => _ElapsedPillState();
+  State<_Elapsed> createState() => _ElapsedState();
 }
 
-class _ElapsedPillState extends State<_ElapsedPill> {
+class _ElapsedState extends State<_Elapsed> {
   Timer? _t;
 
   @override
@@ -1314,11 +1337,14 @@ class _ElapsedPillState extends State<_ElapsedPill> {
 
   @override
   Widget build(BuildContext context) =>
-      Pill(fmtClock(widget.elapsed()), icon: Icons.timer_outlined, color: AppColors.inkSoft);
+      _ClockText(fmtClock(widget.elapsed()));
 }
 
 class _Countdown extends StatefulWidget {
-  const _Countdown({required this.endsAt, required this.onTimeout});
+  const _Countdown({required this.endsAt, required this.onTimeout, this.short = false});
+
+  /// 좁은 화면: "남은 시간" 글자를 뺀다.
+  final bool short;
   final DateTime endsAt;
   final VoidCallback onTimeout;
 
@@ -1353,7 +1379,7 @@ class _CountdownState extends State<_Countdown> {
   Widget build(BuildContext context) {
     final left = widget.endsAt.difference(DateTime.now()).inMilliseconds;
     final urgent = left < 60000;
-    return Pill('남은 시간 ${fmtClock(left < 0 ? 0 : left)}',
-        icon: Icons.hourglass_bottom_rounded, color: urgent ? AppColors.wrong : AppColors.ink);
+    return _ClockText('${widget.short ? '' : '남은 시간 '}${fmtClock(left < 0 ? 0 : left)}',
+        color: urgent ? AppColors.wrong : AppColors.ink);
   }
 }

@@ -2,72 +2,174 @@ import 'dart:math' as math;
 import 'dart:ui' show Rect;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:google_mlkit_digital_ink_recognition/google_mlkit_digital_ink_recognition.dart' as mlkit;
 
+import '../core/grader.dart' show Grader;
 import '../ink/ink_model.dart';
+import 'answer_reader.dart';
 
 enum HandwritingStatus { unknown, downloading, ready, unavailable }
 
-/// 정답이 어떻게 생겼나 (필기를 읽을 때만 쓴다): 숫자·분수·√·π / 복소수(i 포함) / 그 밖.
-enum AnswerShape { numeric, complex, other }
+/// 정답이 어떻게 생겼나 (필기를 읽을 때만 쓴다): 숫자·분수·√·π / 복소수(i 포함) / 글자 하나짜리 문자가 든 짧은 식 / 그 밖.
+enum AnswerShape { numeric, complex, formula, other }
 
-/// On-device handwriting recognition (Google ML Kit Digital Ink) for answers.
+/// 답칸 필기 읽기. 모두 기기 안에서 한다.
+///
+/// 숫자 · 복소수 · 짧은 식은 앱에 든 작은 모델([AnswerReader])이 먼저 읽고, 확신이 낮을 때만 Google ML Kit
+/// (Digital Ink) 의 후보를 섞는다. 그 밖의 답(한글 · 영어 단어 · 구간)은 ML Kit 만 쓴다.
 class Handwriting {
   Handwriting._();
   static final Handwriting instance = Handwriting._();
 
   static const String language = 'en-US'; // digits, fractions, decimals, symbols
 
-  final ValueNotifier<HandwritingStatus> status = ValueNotifier(HandwritingStatus.unknown);
-  mlkit.DigitalInkRecognizer? _recognizer;
-  Future<void>? _preparing;
+  /// 앱에 든 답 읽기 모델 (획 → 숫자·분수·√·π·i).
+  static const String modelAsset = 'assets/answer_model/model.bin';
 
-  /// Make sure the model is downloaded (≈ 20 MB, once). Safe to call many times.
+  /// 1등 후보의 확신이 이보다 낮으면 ML Kit 후보도 함께 낸다.
+  static const double sure = 0.8;
+
+  final ValueNotifier<HandwritingStatus> status = ValueNotifier(HandwritingStatus.unknown);
+  AnswerReader? _reader;
+  mlkit.DigitalInkRecognizer? _recognizer;
+  Future<void>? _preparing, _preparingMlKit;
+
+  /// 읽을 준비를 한다. 여러 번 불러도 된다.
+  /// 앱에 든 모델이 있으면 바로 끝나고, ML Kit 모델(≈ 20 MB, 처음 한 번)은 뒤에서 마저 받는다.
   Future<void> prepare() {
     return _preparing ??= _prepare();
   }
 
   Future<void> _prepare() async {
+    if (_reader == null) {
+      try {
+        _reader = AnswerReader.fromBytes(await rootBundle.load(modelAsset));
+      } catch (e) {
+        debugPrint('answer model load failed: $e');
+      }
+    }
+    final ml = _prepareMlKit();
+    if (_reader != null) {
+      status.value = HandwritingStatus.ready;
+      return;
+    }
+    await ml;
+  }
+
+  Future<void> _prepareMlKit() => _preparingMlKit ??= _loadMlKit();
+
+  /// 앱에 든 모델이 준비됐으면 [status] 는 계속 ready 다 (ML Kit 을 못 쓰는 기기에서도 숫자 답은 읽는다).
+  void _mlKitStatus(HandwritingStatus s) {
+    if (_reader == null) status.value = s;
+  }
+
+  Future<void> _loadMlKit() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android && defaultTargetPlatform != TargetPlatform.iOS) {
-      status.value = HandwritingStatus.unavailable;
+      _mlKitStatus(HandwritingStatus.unavailable);
       return;
     }
     try {
       final mm = mlkit.DigitalInkRecognizerModelManager();
       var ok = await mm.isModelDownloaded(language);
       if (!ok) {
-        status.value = HandwritingStatus.downloading;
+        _mlKitStatus(HandwritingStatus.downloading);
         ok = await mm.downloadModel(language, isWifiRequired: false);
       }
       if (ok) {
         _recognizer = mlkit.DigitalInkRecognizer(languageCode: language);
-        status.value = HandwritingStatus.ready;
+        _mlKitStatus(HandwritingStatus.ready);
       } else {
-        status.value = HandwritingStatus.unavailable;
-        _preparing = null; // allow retry later
+        _mlKitFailed();
       }
     } catch (e) {
       debugPrint('handwriting prepare failed: $e');
-      status.value = HandwritingStatus.unavailable;
-      _preparing = null;
+      _mlKitFailed();
     }
   }
 
+  void _mlKitFailed() {
+    _mlKitStatus(HandwritingStatus.unavailable);
+    _preparingMlKit = null; // allow retry later
+    if (_reader == null) _preparing = null;
+  }
+
   /// Returns candidate texts, best first. [shape] is what the answer is *expected to look like*
-  /// (숫자 / 복소수 / 그 밖) — it only tells how to read look-alike letters, never what the value is.
+  /// (숫자 / 복소수 / 짧은 식 / 그 밖) — it only tells how to read look-alike letters, never what the value is.
   /// [list]: 정답이 쉼표로 이은 여러 값이다 (쉼표를 소수점으로 바꾸지 않는다).
   Future<List<String>> recognize(List<InkStroke> strokes,
+      {double width = 0, double height = 0, AnswerShape shape = AnswerShape.other, bool list = false}) async {
+    if (strokes.isEmpty) return const [];
+    final reader = _reader;
+    if (reader == null || shape == AnswerShape.other) {
+      if (_recognizer == null && _preparing != null) await _prepareMlKit(); // 아직 받는 중이면 기다린다
+      return _recognizeMlKit(strokes, width: width, height: height, shape: shape, list: list);
+    }
+    var own = const <AnswerGuess>[];
+    try {
+      own = await reader.read([
+        for (final s in strokes)
+          if (s.points.isNotEmpty) [for (final p in s.points) ...[p.x, p.y]]
+      ], symbols: _symbolsOf(shape), list: list);
+    } catch (e) {
+      debugPrint('answer model failed: $e');
+    }
+    if (own.isNotEmpty && own.first.confidence >= sure) return merge(own, const [], shape: shape, list: list);
+    return merge(own, await _recognizeMlKit(strokes, width: width, height: height, shape: shape, list: list),
+        shape: shape, list: list);
+  }
+
+  static bool _isNumber(AnswerShape shape) => shape == AnswerShape.numeric || shape == AnswerShape.complex;
+
+  static AnswerSymbols _symbolsOf(AnswerShape shape) => switch (shape) {
+        AnswerShape.complex => AnswerSymbols.complex,
+        AnswerShape.formula => AnswerSymbols.formula,
+        _ => AnswerSymbols.numeric,
+      };
+
+  /// 앱에 든 모델의 후보 [own] 과 ML Kit 의 후보 [other] 를 한 목록으로 (좋은 것부터).
+  /// - 모델의 확신이 [sure] 이상이면 모델 것만.
+  /// - 아니면 둘이 똑같이 읽은 것이 맨 앞, 나머지는 모델 · ML Kit 순으로 번갈아.
+  /// - 한쪽이 비면 다른 쪽 것만.
+  @visibleForTesting
+  static List<String> merge(List<AnswerGuess> own, List<String> other,
+      {AnswerShape shape = AnswerShape.numeric, bool list = false, int limit = 6}) {
+    final mine = <String>[];
+    for (final g in own) {
+      final t = cleanAnswer(g.text, shape: shape, keepComma: list);
+      if (t.isNotEmpty && !mine.contains(t)) mine.add(t);
+    }
+    if (mine.isEmpty) return other.take(limit).toList();
+    if (other.isEmpty || own.first.confidence >= sure) return mine.take(limit).toList();
+    // (1)/(2) 와 1/2 는 같은 답으로 본다
+    String key(String t) => t.replaceAllMapped(RegExp(r'\(([0-9.]+|[πa-z])\)'), (m) => m[1]!);
+    final others = {for (final t in other) key(t)};
+    final both = [for (final t in mine.take(3)) if (others.contains(key(t))) t];
+    final out = <String>[], seen = <String>{};
+    void add(String t) {
+      if (seen.add(key(t))) out.add(t);
+    }
+
+    both.forEach(add);
+    for (var i = 0; i < mine.length || i < other.length; i++) {
+      if (i < mine.length) add(mine[i]);
+      if (i < other.length) add(other[i]);
+    }
+    return out.take(limit).toList();
+  }
+
+  Future<List<String>> _recognizeMlKit(List<InkStroke> strokes,
       {double width = 0, double height = 0, AnswerShape shape = AnswerShape.other, bool list = false}) async {
     final r = _recognizer;
     if (r == null || strokes.isEmpty) return const [];
     try {
       final whole = [
-        if (shape != AnswerShape.other) ...await _readSigned(r, strokes, shape: shape, list: list),
+        if (_isNumber(shape)) ...await _readSigned(r, strokes, shape: shape, list: list),
         ...await _read(r, strokes, width: width, height: height),
       ];
       // 분수를 위아래로 쓴 경우 (분자 / 가로줄 / 분모): 한 줄로 읽으면 "34" 처럼 되므로 따로 읽어 잇는다
       final f = splitFraction(strokes);
-      if (f != null && shape != AnswerShape.other) {
+      if (f != null && _isNumber(shape)) {
         Future<List<String>> part(List<InkStroke> ss) async => ss.isEmpty
             ? const ['']
             : [
@@ -399,10 +501,13 @@ class Handwriting {
 
   static final RegExp _numericChars = RegExp(r'^[0-9+\-*/^().,√π±]+$');
   static final RegExp _complexChars = RegExp(r'^[0-9+\-*/^().,√πi±]+$');
+  // 앱에 든 모델이 아는 문자로만 된 식 (낱말은 아니게: 문자가 셋 이상 이어지면 안 된다)
+  static final RegExp _formulaChars = RegExp(r'^[0-9+\-*/^().,√π±ixytne]+$');
 
   static bool _looksLike(String t, AnswerShape shape) => switch (shape) {
         AnswerShape.numeric => _numericChars.hasMatch(t),
         AnswerShape.complex => _complexChars.hasMatch(t),
+        AnswerShape.formula => _formulaChars.hasMatch(t),
         AnswerShape.other => true,
       };
 
@@ -411,10 +516,11 @@ class Handwriting {
 
   /// What the *expected answer* looks like — used only to read the handwriting, never to check it.
   static AnswerShape shapeOf(String answer) {
-    final a = answer.replaceAll(RegExp(r'\s'), '');
+    final a = Grader.plainBraces(answer.replaceAll(RegExp(r'\s'), '').replaceAll('−', '-'));
     if (a.isEmpty) return AnswerShape.other;
     if (_numericChars.hasMatch(a)) return AnswerShape.numeric;
     if (a.contains('i') && _complexChars.hasMatch(a)) return AnswerShape.complex;
+    if (_formulaChars.hasMatch(a) && !a.contains(RegExp(r'[a-z]{3}'))) return AnswerShape.formula;
     return AnswerShape.other;
   }
 
@@ -456,17 +562,17 @@ class Handwriting {
     // √ and π are not in the en-US model: they come back as V / v / r and TT / n / T
     s = s.replaceAllMapped(RegExp(r'(^|[\d)])[Vv√](?=[\d(])'), (m) => '${m[1]}√');
     s = s.replaceAll(RegExp(r'TT|∏|Π'), 'π');
-    s = s.replaceAllMapped(RegExp(r'(\d)n$'), (m) => '${m[1]}π');
+    if (shape != AnswerShape.formula) s = s.replaceAllMapped(RegExp(r'(\d)n$'), (m) => '${m[1]}π');
     // an answer that is expected to be a number never has letters: always remap.
     // otherwise only when the string is mostly digits (avoid ruining text answers like "sqrt")
     final digitCount = s.runes.where((r) => r >= 48 && r <= 57).length;
-    final numeric = shape != AnswerShape.other;
+    final numeric = _isNumber(shape);
     if (numeric || digitCount >= (s.length / 2).floor() || s.length <= 2) {
       final b = StringBuffer();
       for (final ch in s.split('')) {
         if (ch == 'i') {
           // 숫자 답에는 허수단위가 없으니 1 로, 복소수·그 밖의 답에서는 i 그대로
-          final asI = shape == AnswerShape.other || (shape == AnswerShape.complex && keepI);
+          final asI = !numeric || (shape == AnswerShape.complex && keepI);
           b.write(asI ? 'i' : '1');
         } else {
           b.write(map[ch] ?? ch);
@@ -482,6 +588,7 @@ class Handwriting {
   Future<void> dispose() async {
     await _recognizer?.close();
     _recognizer = null;
+    _preparingMlKit = null;
   }
 }
 

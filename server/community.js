@@ -36,17 +36,25 @@ const { JsonStore } = require('./json-store');
 const { CORS, HttpError, sendJson, sendError, readJson, pathParts, charLen, charSlice, GRADES, IDENTITIES } = require('./http-util');
 
 // tracks: 이 게시판이 맞는 학년·과정 (앱이 가입 때 고른 과정에 맞는 게시판만 칩으로 보여 준다). 빈 배열 = 모두.
-// 앱의 lib/services/community_api.dart 의 Board.defaults 와 id·이름이 같아야 한다.
+// 앱의 lib/services/community_api.dart 의 Board.defaults 와 순서·id·이름·설명이 같아야 한다.
 const HIGH = ['고1', '고2', '고3', 'N수'];
 const BOARDS = [
-  { id: 'free', name: '자유', desc: '수험생활 이야기', tracks: [] },
-  { id: 'qna', name: '질문', desc: '과목·문제 질문', tracks: [] },
+  { id: 'free', name: '자유', desc: '학교생활과 공부 이야기', tracks: [] },
+  { id: 'qna', name: '질문', desc: '과목·교재 문제 질문', tracks: [] },
+  { id: 'univmath', name: '공업수학·미분적분학', desc: '공업수학1·2, 미분적분학1·2 질문', tracks: ['대학생'] },
+  { id: 'univexam', name: '시험·학점', desc: '중간·기말 대비와 학점 관리', tracks: ['대학생'] },
+  { id: 'hyu', name: '한양대 라운지', desc: '학교 생활·수강·시험 이야기', tracks: ['한양대'] },
   { id: 'request', name: '자료요청', desc: '필요한 문제·교재를 요청해요 (PDF 첨부 가능)', tracks: [], attach: true },
   { id: 'proof', name: '공부인증', desc: '오늘 공부한 것 인증', tracks: [] },
-  { id: 'info', name: '입시정보', desc: '입시·모의고사 정보', tracks: HIGH },
-  { id: 'mind', name: '고민·멘탈', desc: '털어놓고 응원받기', tracks: [] },
-  { id: 'tips', name: '공부법·꿀팁', desc: '시간표·암기·오답 정리 노하우', tracks: [] },
+  { id: 'tips', name: '공부법·꿀팁', desc: '시간표·정리·시험 공부 노하우', tracks: [] },
   { id: 'study', name: '스터디 모집', desc: '같이 공부할 사람 찾기', tracks: [] },
+  { id: 'mind', name: '고민·멘탈', desc: '털어놓고 응원받기', tracks: [] },
+  { id: 'apt', name: '인적성·NCS', desc: '인적성·NCS 후기와 유형 공유', tracks: ['취준'] },
+  { id: 'job', name: '취업정보', desc: '채용 일정·자소서·면접 정보', tracks: ['취준'] },
+  { id: 'transfer', name: '편입정보', desc: '대학별 일정·기출·합격 후기', tracks: ['편입'] },
+  { id: 'trmath', name: '편입수학', desc: '편입수학 개념과 기출 질문', tracks: ['편입'] },
+  // 고등·N수: 예전 가입자용 (새 가입은 받지 않는다)
+  { id: 'info', name: '입시정보', desc: '입시·모의고사 정보', tracks: HIGH },
   { id: 'naesin', name: '내신', desc: '학교 시험·수행평가·내신 전략', tracks: ['고1', '고2', '고3'] },
   { id: 'suneung', name: '수능·모의고사', desc: '학평·모평·수능 후기와 분석', tracks: ['고2', '고3', 'N수'] },
   { id: 'math', name: '수학', desc: '수학 개념·풀이·킬러 문항', tracks: HIGH },
@@ -55,20 +63,13 @@ const BOARDS = [
   { id: 'soc', name: '사회탐구', desc: '사탐 과목 공부법과 질문', tracks: HIGH },
   { id: 'sisi', name: '수시·정시', desc: '수시 최저·정시 지원 전략', tracks: ['고3', 'N수'] },
   { id: 'nsu', name: 'N수·재수', desc: '반수·재수 생활과 계획', tracks: ['N수'] },
-  { id: 'apt', name: '인적성·NCS', desc: '인적성·NCS 후기와 유형 공유', tracks: ['취준'] },
-  { id: 'job', name: '취업정보', desc: '채용 일정·자소서·면접 정보', tracks: ['취준'] },
-  { id: 'hyu', name: '한양대 라운지', desc: '학교 생활·수강·시험 이야기', tracks: ['한양대'] },
-  { id: 'univmath', name: '공업수학·미분적분학', desc: '공업수학1·2, 미분적분학1·2 질문', tracks: ['대학생'] },
-  { id: 'univexam', name: '시험·학점', desc: '중간·기말 대비와 학점 관리', tracks: ['대학생'] },
-  { id: 'transfer', name: '편입정보', desc: '대학별 일정·기출·합격 후기', tracks: ['편입'] },
-  { id: 'trmath', name: '편입수학', desc: '편입수학 개념과 기출 질문', tracks: ['편입'] },
 ];
 const BOARD_IDS = new Set(BOARDS.map((b) => b.id));
 const ATTACH_BOARDS = new Set(BOARDS.filter((b) => b.attach).map((b) => b.id));
 const MAX_ATTACH_BYTES = 20 * 1024 * 1024; // PDF 한 개 20MB
 const MAX_ATTACH_PER_POST = 3;
 const NOTICE_USER = '\u0000notice'; // 공지의 userId (사용자 입력으로는 만들 수 없는 값)
-const NOTICE_VERSION = 1; // 공지 문구를 바꾸면 올린다 → 다시 올라온다 (관리자가 지운 공지는 같은 버전에서는 되살리지 않는다)
+const NOTICE_VERSION = 2; // 공지 문구를 바꾸면 올린다 → 옛 공지를 새 공지로 바꾼다 (관리자가 지운 공지도 새 버전에서는 한 번 다시 올라온다)
 
 const RULES_TEXT = [
   '서로 응원하며 공부하는 공간이에요. 아래 이용수칙을 꼭 지켜 주세요.',
@@ -86,15 +87,15 @@ const REQUEST_TEXT = [
   '필요한 문제나 자료가 있으면 이 게시판에 요청해 주세요. 선생님이 확인하고 새 문제를 만들어 드려요.',
   '',
   '요청할 때 이렇게 써 주세요.',
-  '- 과목·학년·단원 (예: 고2 수학Ⅱ, 미분)',
+  '- 학교·과목·단원 (예: 한양대 공업수학2, 라플라스 변환)',
   '- 원하는 유형·난이도·문항 수',
   '- 시험 범위나 쓰는 교재 이름',
   '',
-  '관련 학습 교안(학교 프린트, 수업 필기, 단원 정리 등)을 PDF로 함께 올려 주시면 큰 도움이 돼요! 그 자료를 바탕으로 수업 내용에 딱 맞는 문제를 새로 만들 수 있어요.',
+  '관련 학습 교안(강의 자료, 수업 필기, 단원 정리 등)을 PDF로 함께 올려 주시면 큰 도움이 돼요! 그 자료를 바탕으로 수업 내용에 딱 맞는 문제를 새로 만들 수 있어요.',
   '',
   '· PDF는 글 쓸 때 첨부해요. 파일 하나당 20MB까지, 최대 3개예요.',
   '· 첨부한 PDF는 글쓴이와 선생님만 열어 볼 수 있어요.',
-  '· 시판 교재나 학원 자료 전체를 그대로 올리는 것은 안 돼요. 직접 필기한 노트나 학교 수업 자료 위주로 올려 주세요.',
+  '· 시판 교재나 학원 자료 전체를 그대로 올리는 것은 안 돼요. 직접 필기한 노트나 강의 자료 위주로 올려 주세요.',
   '',
   '이용수칙도 함께 지켜 주세요: 서로 존중하기, 개인정보 쓰지 않기, 광고·도배 금지, 저작권 지키기.',
 ].join('\n');
@@ -153,7 +154,7 @@ function needText(value, label, max, isBody) {
   if (n > max) throw new HttpError(400, `${josa(label, '은', '는')} ${max}자까지 쓸 수 있습니다 (지금 ${n}자)`);
   return s;
 }
-// 신분 표시: 빈 값 | 학년 하나('고2' '한양대' …) | 신분 라벨('N수생' '한양대생' …)을 " · " 로 이은 것 (최대 3개)
+// 신분 표시: 빈 값 | 과정 하나('한양대' '취준' …) | 신분 라벨('한양대생' '편입생' …)을 " · " 로 이은 것 (최대 3개)
 function needGrade(v) {
   const g = typeof v === 'string' ? v.trim() : v == null ? '' : null;
   if (g === '') return '';

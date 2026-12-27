@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-평문 교재 → 앱 문항 묶음 (.pulinote)  — TeX 원본이 없는 자료용 (인적성·NCS·국어 지문형 등).
+평문 교재 → 앱 문항 묶음 (.pulinote)  — PDF·TeX 원본 없이 글로만 된 자료용 (대학 교재·인적성·NCS 등).
 
   python3 tools/text_book.py <교재 폴더> <출력 폴더>
   python3 tools/text_book.py check <교재 폴더>          (변환하지 않고 흠만 본다)
@@ -12,24 +12,26 @@
 
 문항.txt 짜임새 — `#문항 <번호>` / `#지문 <번호>` 로 토막을 나눈다.
 
-    #지문 P1
-    제목: 데이터 압축
-    [본문]
-    첫 문단…
-
-    #문항 언어-01
-    영역: 언어이해
-    유형: 주제 찾기
+    #문항 1-01
+    영역: 1계 미분방정식
+    유형: 변수분리형
     형식: 객관식
     정답: 3
     난이도: 3
-    지문: P1
     [문제]
-    다음 글의 주제로 가장 적절한 것은?
+    미분방정식 $y' = 2xy$ 의 일반해는?
     [선택지]
     1. …
     [해설]
     …
+
+    #지문 P1                 (여러 문항이 함께 보는 글이 있을 때 — 문항에 '지문: P1')
+    제목: 데이터 압축
+    [본문]
+    첫 문단…
+
+정보.txt 예: '- 과목: 공업수학1'. 목록에 없는 과목은 이름으로 교과군을 짐작하고,
+과목을 전혀 알 수 없으면 '대학 과목'(대상: 대학생)으로 만든다.
 
 본문 표기법은 docs/problem-schema.md 와 같다 ($수식$, **굵게**, __밑줄__, | 표 |, • 목록).
 교재 내용은 저작물이므로 출력은 저장소에 넣지 않는다.
@@ -45,6 +47,7 @@ import sys
 # 과목·영역 이름 → 앱 과목(course): (id, 이름, 색, 교과군)
 # assets/problems/*.json 의 subjectId·색과 같아야 한다 (같으면 한 과목으로 합쳐진다).
 APT = ('apt', '인적성', '#0E7C86', 'apt')
+APT_WORDS = ('인적성', 'NCS', '언어', '수리', '추리', '추론', '자료해석', '도식', '지각', '상식', '문제해결', '의사소통')
 COURSES = {
     # 인적성·NCS
     '인적성': APT, '언어': APT, '수리': APT, '자료해석': APT, '추리': APT,
@@ -84,9 +87,9 @@ COURSES.update({
     '미적분학1': CALC1, '미적분학Ⅰ': CALC1, '미적분학 1': CALC1,
     '미적분학2': CALC2, '미적분학Ⅱ': CALC2, '미적분학 2': CALC2,
 })
-DEFAULT_COURSE = APT
+# 과목을 전혀 알 수 없을 때 (정보.txt 에 과목이 없고, 영역 이름으로도 짐작할 수 없음)
+DEFAULT_COURSE = ('univ', '대학 과목', '#6D4AFF', 'univ')
 
-# 교과군별 기본 대상 학년 (정보.txt 에 '대상 학년' 이 없을 때)
 # 대학생이 고르는 학교 (lib/core/problem.dart kUniversities · server/http-util.js UNIVERSITIES 와 같아야 한다)
 UNIVERSITIES = (
     '한양대', '서울대', '연세대', '고려대', '서강대', '성균관대', '중앙대', '경희대', '한국외대', '서울시립대',
@@ -96,11 +99,16 @@ UNIVERSITIES = (
     '충북대', '전북대', '강원대', '경상국립대', '부경대', '울산대',
 )
 
-# 교과군별 기본 대상 학년 — 대학 과목은 모든 대학생('대학생'), 학교별로 나누려면 정보.txt 에 '학교: 인하대'
+# 교과군별 기본 대상 학년 (정보.txt 에 '대상 학년' 이 없을 때) — 대학 과목은 모든 대학생('대학생'), 학교별로 나누려면 정보.txt 에 '학교: 인하대'
 DEFAULT_GRADES = {'apt': ['취준'], 'univ': ['대학생'], 'sci': ['고2', '고3', 'N수'], 'math': ['고1', '고2', '고3', 'N수'],
                   'kor': ['고1', '고2', '고3', 'N수'], 'eng': ['고1', '고2', '고3', 'N수'], 'soc': ['고1', '고2', '고3', 'N수']}
 
-# 목록에 없는 과목 이름(국어·영어·화학·한국사·중등 …)은 이름으로 교과군을 짐작해 새 과목으로 만든다.
+# 목록에 없는 과목 이름(일반물리학·선형대수 / 국어·화학Ⅰ·한국사 …)은 이름으로 교과군을 짐작해 새 과목으로 만든다.
+# 대학에서만 쓰는 이름을 먼저 본다 ('선형대수' 가 고등 수학으로, '일반물리학' 이 고등 과학으로 가지 않게).
+UNIV_NAME = re.compile(
+    r'^일반\s*(물리|화학|생물|수학)|대학\s*((경제\s*)?수학(?!능력)|물리|화학|영어)|(공업|공학|이산|금융|경영)\s*수학|미분적분학|미적분학|선형\s*대수|현대\s*대수|추상\s*대수'
+    r'|미분\s*방정식|복소\s*(해석|함수)|해석학|위상수학|정수론|수치\s*해석|수리\s*통계|확률론|확률\s*통계론|통계학|통계\s*역학|통계\s*열역학'
+    r'|(현대|고전|양자|전산|수리)\s*물리|양자\s*역학|(유기|무기|물리|분석|생|고분자)\s*화학|분자\s*생물|세포\s*생물|미생물학|공학|경제학|경영학|사회학|정치학|법학|개론$|원론$')
 GROUP_HINTS = (
     ('kor', ('국어', '문학', '독서', '화법', '작문', '언어와 매체', '비문학')),
     ('eng', ('영어', '영문', 'English', 'TOEIC', '토익')),
@@ -112,9 +120,61 @@ GENERIC_COLORS = ('#C2410C', '#7C3AED', '#0F766E', '#BE185D', '#4D7C0F', '#B4530
 
 
 def generic_course(name):
-    group = next((g for g, keys in GROUP_HINTS if any(k in name for k in keys)), 'univ')
+    group = 'univ' if UNIV_NAME.search(name) else next((g for g, keys in GROUP_HINTS if any(k in name for k in keys)), 'univ')
     color = GENERIC_COLORS[int(hashlib.md5(name.encode()).hexdigest(), 16) % len(GENERIC_COLORS)]
     return (stable_slug(name), name, color, group)
+
+
+# 대학 과목인지 고등 과목인지 이름만으로는 알 수 없는 것 — 추측해서 바꾸지 않고 경고만 낸다.
+# ('미적분학1' 처럼 번호가 있으면 대학 과목. '미적분학의 기본정리' 는 고등 단원 이름)
+UNSURE_NAME = re.compile(r'^(미적분학(?!\s*(?:[12ⅠⅡ](?!\d)|의))|경제\s*수학)')
+
+
+def subject_names(text):
+    """과목 칸을 과목 이름들로 나눈다 ('공업수학1·2', '공업수학1, 미분적분학2 (중간)')."""
+    text = re.sub(r'[(（\[][^)）\]]*[)）\]]', ' ', text or '')
+    return [x.strip() for x in re.split(r'[,，、/·&+]', text) if re.search(r'[^\s0-9ⅠⅡⅢ]', x)]
+
+
+def listed_course(name):
+    """COURSES 에서 앞머리가 맞는 과목 (없으면 None). 긴 이름을 먼저 본다 ('미분적분학1' 이 고등 '미적분' 으로 가지 않게)."""
+    return next((COURSES[k] for k in sorted(COURSES, key=lambda k: -len(k)) if name.startswith(k)), None)
+
+
+def is_univ_subject(text):
+    """과목 칸에 대학 과목만 분명히 적혀 있는지. 고등·인적성 이름이 섞였거나 애매하면 False."""
+    def univ(name):
+        c = listed_course(name)
+        if c:  # 고등·인적성 이름으로 시작해도 이름 앞부터 대학 과목이면 대학 ('수리통계학' 은 인적성 '수리' 가 아니다)
+            return c[3] == 'univ' or bool(UNIV_NAME.match(name) and not UNSURE_NAME.match(name))
+        return bool(UNIV_NAME.search(name))
+    names = subject_names(text)
+    return bool(names) and all(univ(n) for n in names)
+
+
+def unsure_subject(text):
+    """과목 이름이 대학인지 고등인지 애매하면 경고 글, 아니면 ''."""
+    name = next((n for n in subject_names(text) if UNSURE_NAME.match(n)), '')
+    if not name:
+        return ''
+    hint = '대학 과목이면 미분적분학1 · 미분적분학2 처럼, 고등 과목이면 미적분 으로' if name.startswith('미적분학') \
+        else '대학 과목이면 대학 경제수학 처럼'
+    return f'과목 "{name}" 이 대학 과목인지 고등 과목인지 알 수 없어 고등 과목으로 두었어요 — {hint} 적어 주세요'
+
+
+def level_of(group, grades):
+    """학교급 — 대상 학년에 중·고등이 적혀 있으면 그대로, 아니면 대학 과목은 대학."""
+    school = [g for g in grades if g not in UNIVERSITIES]  # '중앙대'·'고려대' 를 중·고등으로 보지 않게
+    if school and len(school) == len(grades) and all(g.startswith('중') for g in school):
+        return 'mid'
+    if group == 'univ' and not any(g.startswith(('중', '고', 'N수')) for g in school):
+        return 'univ'
+    return 'high'
+
+
+def track_of(group):
+    """정보.txt 에 '시험' 이 없을 때의 시험 구분."""
+    return '공통' if group == 'apt' else '대학' if group == 'univ' else '수능'
 
 STAGES = ('개념', '유형', '기출', 'N제', '모의고사')
 CONCEPT_KINDS = ('개념', '실전개념', '공식 정리')
@@ -234,24 +294,39 @@ def split_box(text):
     return [c for c in items if c]
 
 
-def course_of(*keys, generic=()):
+def course_of(*keys, generic=(), default=DEFAULT_COURSE, subject=()):
     """과목 → 영역 → 정보.txt 과목 순으로 먼저 맞는 과목을 쓴다.
 
     이름의 앞머리만 본다 ('해양 지각' 이 인적성 '지각' 으로 가지 않게).
-    목록에 하나도 없으면 generic 이름(과목 칸) 중 첫 번째로 새 과목을 만든다.
+    목록에 하나도 없으면 generic 이름(과목 칸) 중 첫 번째로 새 과목을 만들고, 그것도 없으면 default.
+    subject: 과목 칸의 글 (문항의 과목, 교재의 과목 순). 처음 적힌 것이 분명한 대학 과목이면
+    '공간벡터'·'수리모형' 같은 단원 이름이 고등·인적성 과목으로 끌고 가지 못한다.
     """
+    univ_only = is_univ_subject(next((s for s in subject if (s or '').strip()), ''))
     for key in keys:
         key = (key or '').strip()
         if not key:
             continue
-        # 긴 이름을 먼저 본다 ('미분적분학1' 이 고등 '미적분' 으로 가지 않게)
-        for name, c in sorted(COURSES.items(), key=lambda kv: -len(kv[0])):
-            if key == name or key.startswith(name):
-                return c
+        c = listed_course(key)
+        if c and not (univ_only and c[3] != 'univ'):
+            return c
     for name in generic:
         name = (name or '').strip()
         if name:
             return generic_course(name)
+    return default
+
+
+def fallback_course(meta, names):
+    """정보.txt 에 과목이 없을 때 쓸 과목 — 대학 과목. names 는 문항의 영역·단원 이름들.
+
+    인적성 말이 보이거나, 아는 과목 이름이 섞여 있거나, 대상 학년이 대학생이 아닌 옛 교재는 예전처럼 인적성으로 둔다.
+    """
+    who = [g.strip() for g in re.split(r'[,，·/]', meta.get('대상 학년', '')) if g.strip()]
+    if any(g != '대학생' and g not in UNIVERSITIES for g in who):
+        return APT
+    if any(course_of(n, default=None) or any(w in n for w in APT_WORDS) for n in [meta.get('교재명', ''), *names] if n):
+        return APT
     return DEFAULT_COURSE
 
 
@@ -383,11 +458,15 @@ def build(folder, outdir=None):
     else:
         tail = f'-{stable_slug(rest)}' if rest else ''
     book_id = head + tail
-    book_course = course_of(meta.get('과목', ''), generic=[meta.get('과목', '')])
+    book_course = course_of(meta.get('과목', ''), generic=[meta.get('과목', '')], subject=[meta.get('과목', '')])
+    fallback = book_course
+    if not meta.get('과목', '').strip():
+        fallback = book_course = fallback_course(
+            meta, [b['head'].get(k, '') for b in blocks if b['kind'] != '지문' for k in ('과목', '영역')])
     grades = [g.strip() for g in re.split(r'[,，·/]', meta.get('대상 학년', '')) if g.strip()] \
-        or DEFAULT_GRADES.get(book_course[3], ['고2', '고3', 'N수'])
+        or DEFAULT_GRADES.get(book_course[3], ['대학생'])
 
-    problems = []
+    problems = [f'정보.txt: {x}' for x in [unsure_subject(meta.get('과목', ''))] if x]
     passages, items, concept_blocks = [], [], []
     seen = set()
     for b in blocks:
@@ -439,11 +518,14 @@ def build(folder, outdir=None):
         except ValueError:
             diff = 3
         cid, cname, color, group = course_of(head.get('과목', ''), area, meta.get('과목', ''),
-                                            generic=[head.get('과목', ''), meta.get('과목', '')])
+                                            generic=[head.get('과목', ''), meta.get('과목', '')], default=fallback,
+                                            subject=[head.get('과목', ''), meta.get('과목', '')])
+        if unsure_subject(head.get('과목', '')):
+            problems.append(f'{where}: {unsure_subject(head["과목"])}')
         course = courses.setdefault(cid, {
             'subject': cname, 'subjectId': cid, 'color': color, 'group': group,
-            'level': 'mid' if grades and all(g.startswith('중') for g in grades) else 'high',
-            'grades': grades, 'track': meta.get('시험', '').strip() or ('공통' if group == 'apt' else '대학' if group == 'univ' else '수능'),
+            'level': level_of(group, grades),
+            'grades': grades, 'track': meta.get('시험', '').strip() or track_of(group),
             'passages': [], 'problems': []})
         p = {
             'id': f'{book_id}-{item_slug(b["no"], used)}',
@@ -499,11 +581,14 @@ def build(folder, outdir=None):
             kind = '개념'
         area = head.get('영역', '')
         cid, cname, color, group = course_of(head.get('과목', ''), area, meta.get('과목', ''),
-                                             generic=[head.get('과목', ''), meta.get('과목', '')])
+                                             generic=[head.get('과목', ''), meta.get('과목', '')], default=fallback,
+                                             subject=[head.get('과목', ''), meta.get('과목', '')])
+        if unsure_subject(head.get('과목', '')):
+            problems.append(f'{where}: {unsure_subject(head["과목"])}')
         course = courses.setdefault(cid, {
             'subject': cname, 'subjectId': cid, 'color': color, 'group': group,
-            'level': 'mid' if grades and all(g.startswith('중') for g in grades) else 'high',
-            'grades': grades, 'track': meta.get('시험', '').strip() or ('공통' if group == 'apt' else '대학' if group == 'univ' else '수능'),
+            'level': level_of(group, grades),
+            'grades': grades, 'track': meta.get('시험', '').strip() or track_of(group),
             'passages': [], 'problems': []})
         c = {
             'id': f'{book_id}-c-{item_slug(b["no"], used)}',
@@ -532,7 +617,7 @@ def build(folder, outdir=None):
         main_course = max(courses.values(), key=lambda c: len(c['problems']))
         main_course['passages'] = pass_json
     stage = meta.get('커리큘럼 단계', '모의고사').strip()
-    main = max(courses.values(), key=lambda c: len(c['problems']))['subjectId'] if courses else 'apt'
+    main = max(courses.values(), key=lambda c: len(c['problems']))['subjectId'] if courses else fallback[0]
     schools = [x.strip() for x in re.split(r'[,，·/]', meta.get('학교', '')) if x.strip()]
     for x in schools:
         if x not in UNIVERSITIES:
@@ -890,6 +975,68 @@ def selftest():
         with gzip.open(rep['file']) as f:
             c = json.loads(f.read().decode('utf-8'))['courses'][0]
         eq((c['subject'], c['group'], c['level'], c['grades']), ('국어', 'kor', 'mid', ['중3']), '새 과목 (교과군·중등)')
+
+    # 과목을 알 수 없거나 목록에 없는 이름 → 대학 기준. 고등·인적성으로 적힌 교재는 예전 그대로
+    def courses_of(info, area, title='이름 없는 묶음'):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = os.path.join(tmp, title)
+            os.makedirs(folder)
+            with open(os.path.join(folder, '정보.txt'), 'w', encoding='utf-8') as f:
+                f.write(info)
+            with open(os.path.join(folder, '문항.txt'), 'w', encoding='utf-8') as f:
+                f.write(f'#문항 1\n영역: {area}\n형식: 단답형\n정답: 3\n[문제]\n가\n[해설]\n나\n')
+            with gzip.open(build(folder, os.path.join(tmp, 'out'))['file']) as f:
+                c = json.loads(f.read().decode('utf-8'))['courses'][0]
+            return (c['subject'], c['group'], c['level'], c['grades'], c['track'])
+
+    high = ['고1', '고2', '고3', 'N수']
+    for info, area, want in (
+        ('', '1장', ('대학 과목', 'univ', 'univ', ['대학생'], '대학')),
+        ('- 과목: 공업수학1\n', '1장', ('공업수학1', 'univ', 'univ', ['대학생'], '대학')),
+        ('- 과목: 선형대수\n', '1장', ('선형대수', 'univ', 'univ', ['대학생'], '대학')),
+        ('- 과목: 일반물리학1\n', '1장', ('일반물리학1', 'univ', 'univ', ['대학생'], '대학')),
+        ('- 과목: 공업수학1\n- 대상 학년: 중앙대\n', '1장', ('공업수학1', 'univ', 'univ', ['중앙대'], '대학')),
+        ('', '언어이해', ('인적성', 'apt', 'high', ['취준'], '공통')),
+        ('', '창의수리', ('인적성', 'apt', 'high', ['취준'], '공통')),
+        ('- 대상 학년: 취준\n', '1장', ('인적성', 'apt', 'high', ['취준'], '공통')),
+        ('- 과목: 수학Ⅱ\n', '미분', ('고등수학', 'math', 'high', high, '수능')),
+        ('- 과목: 화학Ⅰ\n', '1장', ('화학Ⅰ', 'sci', 'high', ['고2', '고3', 'N수'], '수능')),
+        ('- 과목: 경제\n', '1장', ('경제', 'soc', 'high', high, '수능')),
+    ):
+        eq(courses_of(info, area), want, f'과목 고르기 ({info.strip() or "과목 없음"} / {area})')
+
+    # 과목이 분명한 대학 과목이면 단원 이름이 고등수학·인적성으로 끌고 가지 못한다
+    univ = ('univ', 'univ', ['대학생'], '대학')
+    for subject in ('공업수학1', '공업수학2', '미분적분학1', '미분적분학2', '공업수학', '미분적분학', '선형대수', '수리통계학'):
+        for area in ('벡터 미분', '공간벡터', '수리모형', '미적분학의 기본정리', '기하 급수', '확률과 통계', '이차곡선', '추리통계', '1장'):
+            eq(courses_of(f'- 과목: {subject}\n', area), (subject, *univ), f'대학 과목 우선 ({subject} / {area})')
+    eq(courses_of('- 과목: 공업수학1·2\n', '벡터 미분'), ('공업수학1', *univ), '대학 과목 묶음 표기')
+    eq(courses_of('- 과목: 공업수학1\n', '공업수학2 벡터 미분'), ('공업수학2', *univ), '단원에 적은 다른 대학 과목은 따른다')
+    # 고등·인적성 교재와, 문항마다 과목을 따로 적은 묶음은 예전 그대로
+    for book, item, area, want in (
+        ('수학Ⅱ', '', '공간벡터', 'math'), ('인적성', '', '수리모형', 'apt'), ('인적성', '', '공업수학1 문제', 'emath1'),
+        ('물리학Ⅰ', '', '벡터', 'math'), ('공업수학1, 수학Ⅱ', '', '벡터', 'math'), ('', '', '벡터', 'math'),
+        ('공업수학1', '물리학Ⅰ', '벡터', 'phy1'), ('공업수학1', '인적성', '벡터', 'apt'), ('공업수학1', '화학Ⅰ', '벡터', 'math'),
+        ('인적성', '공업수학2', '수리모형', 'emath2'), ('수학Ⅱ', '선형대수', '공간벡터', generic_course('선형대수')[0]),
+    ):
+        eq(course_of(item, area, book, generic=[item, book], subject=[item, book])[0], want, f'과목 고르기 ({book} / {item} / {area})')
+    # TeX 변환기(자기 과목표가 따로 있다)도 같다
+    import tex_book as tx
+    for subject, area, want in (('공업수학2', '기하 벡터', 'emath2'), ('미분적분학1', '미적분 기본정리', 'calc1'), ('수학Ⅰ, 미적분', '기하 벡터', 'math'),
+                                ('물리학Ⅰ', '기하 벡터', 'math'), ('미적분학', '1장', 'math')):
+        eq(tx.course_of(area, subject)[0], want, f'TeX 교재 과목 고르기 ({subject} / {area})')
+    # 번호 없는 '미적분학' 은 추측하지 않는다: 예전처럼 고등수학으로 두고 경고
+    with tempfile.TemporaryDirectory() as tmp:
+        for info, item, warns in (('- 과목: 미적분학\n', '', 1), ('- 과목: 공업수학1\n', '과목: 미적분학\n', 1),
+                                  ('- 과목: 미적분학1\n', '', 0), ('- 과목: 미적분\n', '', 0), ('- 과목: 경제수학\n', '', 1)):
+            with open(os.path.join(tmp, '정보.txt'), 'w', encoding='utf-8') as f:
+                f.write('- 교재명: 보기 묶음\n' + info)
+            with open(os.path.join(tmp, '문항.txt'), 'w', encoding='utf-8') as f:
+                f.write(f'#문항 1\n{item}형식: 단답형\n정답: 3\n[문제]\n가\n[해설]\n나\n')
+            got = [x for x in build(tmp)['issues'] if '알 수 없어' in x]
+            eq(len(got), warns, f'애매한 과목 경고 ({info.strip()} / {item.strip()})')
+        eq(course_of('대학 경제수학', generic=['대학 경제수학'])[3], 'univ', '경고에 적은 대로 쓰면 대학 과목')
+        eq(course_of('미적분학')[0], 'math', '번호 없는 미적분학은 예전 그대로')
 
     print('\n'.join(fails) if fails else 'text_book selftest ok (인적성 3문항 · 지문 1 / 과학 2문항 · 보기 1)')
     return 1 if fails else 0

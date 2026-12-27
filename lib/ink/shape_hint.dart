@@ -8,8 +8,11 @@ import 'shape_snap.dart';
 
 /// 도형을 맞췄을 때 잠깐 뜨는 알림 — "원으로 맞췄어요 · 되돌리기".
 class ShapeSnapHint extends StatefulWidget {
-  const ShapeSnapHint({super.key, required this.controller});
+  const ShapeSnapHint({super.key, required this.controller, this.flat = false});
   final InkController controller;
+
+  /// 풀이 화면처럼 흰 지면에 글자만 (상자·둥근 모서리 없이).
+  final bool flat;
 
   @override
   State<ShapeSnapHint> createState() => _ShapeSnapHintState();
@@ -51,13 +54,16 @@ class _ShapeSnapHintState extends State<ShapeSnapHint> {
         child: Container(
           key: const Key('shape-hint'),
           padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
-          decoration: BoxDecoration(
-            color: AppColors.ink.withValues(alpha: 0.92),
-            borderRadius: BorderRadius.circular(14),
-          ),
+          decoration: widget.flat
+              ? const BoxDecoration(color: AppColors.surface)
+              : BoxDecoration(
+                  color: AppColors.ink.withValues(alpha: 0.92),
+                  borderRadius: BorderRadius.circular(14),
+                ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Text('${k == null ? '' : shapeName(k)}으로 맞췄어요',
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13.5)),
+                style: TextStyle(
+                    color: widget.flat ? AppColors.inkSoft : Colors.white, fontWeight: FontWeight.w700, fontSize: 13.5)),
             TextButton(
               key: const Key('shape-undo'),
               style: TextButton.styleFrom(
@@ -82,8 +88,9 @@ class _ShapeSnapHintState extends State<ShapeSnapHint> {
 
 /// 자리를 고르는 중일 때 뜨는 안내 막대 ("그래프를 놓을 자리를 끌어 보세요 · 취소").
 class PlacingHint extends StatelessWidget {
-  const PlacingHint({super.key, required this.controller});
+  const PlacingHint({super.key, required this.controller, this.flat = false});
   final InkController controller;
+  final bool flat;
 
   @override
   Widget build(BuildContext context) {
@@ -94,16 +101,19 @@ class PlacingHint extends StatelessWidget {
         return Container(
           key: const Key('placing-hint'),
           padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
-          decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(14)),
+          decoration: flat
+              ? const BoxDecoration(color: AppColors.surface)
+              : BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(14)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Flexible(
               child: Text(r.hint,
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13.5)),
+                  style: TextStyle(
+                      color: flat ? AppColors.inkSoft : Colors.white, fontWeight: FontWeight.w700, fontSize: 13.5)),
             ),
             TextButton(
               key: const Key('placing-cancel'),
               style: TextButton.styleFrom(
-                foregroundColor: Colors.white,
+                foregroundColor: flat ? AppColors.accent : Colors.white,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 minimumSize: const Size(0, 34),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,

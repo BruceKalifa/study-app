@@ -197,7 +197,7 @@ class AppState extends ChangeNotifier {
     _contentBank = ContentImport.merge(_baseBank.withPacks(_packs, workbooks: _packWorkbooks), _books);
   }
 
-  /// Adds a `.pulinote` 교재 file (one book or a collection); a student also gets the 문제집 on the shelf.
+  /// Adds a `.pulinote` 교재 file (one book or a collection); a student also gets the book on the shelf.
   /// Throws [FormatException].
   Future<List<BookBundle>> importBooks(List<int> bytes, {String sha = ''}) async {
     final imports = ContentImport(storage);
@@ -276,7 +276,7 @@ class AppState extends ChangeNotifier {
     unawaited(syncBooks());
   }
 
-  /// 이 문제집이 들어 있는 교재 파일의 id (교재 파일로 넣은 것이 아니면 null).
+  /// 이 교재가 들어 있는 교재 파일의 id (교재 파일로 넣은 것이 아니면 null).
   String? bookIdOfWorkbook(String workbookId) {
     for (final b in _books) {
       if (b.workbooks.any((w) => w.id == workbookId)) return b.id;
@@ -820,8 +820,13 @@ class AppState extends ChangeNotifier {
       _saveProfiles();
     }
     learner.setGrades(grades != null && grades.isNotEmpty ? grades : [grade]);
-    learner.setGoals(goals != null && goals.isNotEmpty ? goals : parseGoals(goal));
-    if (learner.goal.isEmpty) learner.goal = '수능';
+    final picked = goals != null && goals.isNotEmpty ? goals : parseGoals(goal);
+    if (picked.isNotEmpty) {
+      learner.setGoals(picked);
+    } else if (!learner.onboarded || learner.goal.isEmpty) {
+      // 목표를 고르지 않았으면 고른 과정의 첫 목표
+      learner.setGoals(goalLabels(learner.grades).take(1).toList());
+    }
     learner
       ..courses = courses
       ..workbooks = [for (final w in workbooks) if (bank.workbook(w) != null) w]

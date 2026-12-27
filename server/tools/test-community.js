@@ -109,8 +109,9 @@ async function main() {
   section('게시판');
   let r = await get('/api/community/boards');
   ok(r.status === 200 && Array.isArray(r.json.boards) && r.json.boards.length === 23, 'GET /api/community/boards → 23개', r.json);
-  ok(JSON.stringify(r.json.boards.map((b) => b.id).slice(0, 5)) === '["free","qna","request","proof","info"]' && r.json.boards.every((b) => b.name && b.desc && Array.isArray(b.tracks)), '게시판 id·이름·설명·과정');
+  ok(JSON.stringify(r.json.boards.map((b) => b.id).slice(0, 5)) === '["free","qna","univmath","univexam","hyu"]' && r.json.boards.every((b) => b.name && b.desc && Array.isArray(b.tracks)), '게시판 id·이름·설명·과정');
   ok(new Set(r.json.boards.map((b) => b.id)).size === r.json.boards.length, '게시판 id 중복 없음');
+  ok(r.json.boards.map((b) => b.id).join() === 'free,qna,univmath,univexam,hyu,request,proof,tips,study,mind,apt,job,transfer,trmath,info,naesin,suneung,math,sci,lang,soc,sisi,nsu', '게시판 순서: 대학·취준·편입이 앞, 고등·N수가 뒤 (앱 Board.defaults 와 같음)');
   const forTrack = (t) => r.json.boards.filter((b) => !b.tracks.length || b.tracks.includes(t)).map((b) => b.id);
   ok(forTrack('취준').includes('apt') && !forTrack('취준').includes('naesin'), '취준: 인적성·NCS 게시판이 있고 내신은 없다');
   ok(forTrack('대학생').includes('univmath') && forTrack('한양대').includes('hyu') && !forTrack('인하대').includes('hyu') && forTrack('편입').includes('trmath') && !forTrack('고1').includes('sisi'), '과정별 게시판 (공업수학은 모든 대학생, 한양대 라운지는 한양대생)');
@@ -433,6 +434,7 @@ async function main() {
   const reqNotice = r.json.posts[0];
   ok(reqNotice && reqNotice.notice === true && /자료요청/.test(reqNotice.title), '자료요청 게시판 맨 위에 안내 공지');
   r = await get(`/api/community/posts/${enc(reqNotice.id)}`);
+  ok(/학교·과목·단원 \(예: 한양대 공업수학2, 라플라스 변환\)/.test(r.json.post.body) && !/고2|수학Ⅱ|학교 프린트/.test(r.json.post.body), '자료요청 공지: 대학 과목 예시');
   ok(/학습 교안/.test(r.json.post.body) && /PDF/.test(r.json.post.body) && /이용수칙/.test(r.json.post.body), '자료요청 공지: 학습 교안 PDF 안내 + 이용수칙');
   const boardsAll = (await get('/api/community/boards')).json.boards;
   let allHave = true;
@@ -555,7 +557,40 @@ async function main() {
   const rk2 = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'ranking.json'), 'utf8'));
   ok(!rk2.days['2000-01-01'] && !rk2.days[dayOffset(-91)] && !!rk2.days[D8], '90일 지난 기록은 정리 (8일 전 기록은 유지)', Object.keys(rk2.days));
   ok(!/community\.json|ranking\.json|커뮤니티|순위/.test(logBuf), '시작할 때 커뮤니티·순위 관련 잡음 출력 없음', logBuf);
+
+  // ───────── 공지 문구 바꾸기 ─────────
+  section('공지 버전 (옛 공지 → 새 문구)');
+  r = await del('/api/admin/community/posts/notice_free', admin); // 관리자가 지금 버전의 공지를 지움
+  ok(r.status === 200, '관리자는 공지를 지울 수 있음');
   await stopServer();
+  const cmFile = path.join(DATA_DIR, 'community.json');
+  const old = JSON.parse(fs.readFileSync(cmFile, 'utf8'));
+  const verNow = old.noticeSeed.request;
+  ok(verNow >= 2 && Object.values(old.noticeSeed).every((v) => v === verNow), '올린 공지 버전을 게시판마다 기록', old.noticeSeed);
+  await startServer(env);
+  r = await get('/api/community/posts?board=free');
+  ok(!r.json.posts.some((p) => p.notice), '같은 버전에서는 지운 공지가 되살아나지 않음');
+  await stopServer();
+  // 옛 버전(1) 서버가 남긴 파일처럼 되돌린다: 옛 문구 + 수학 공지는 관리자가 지운 상태
+  const v1 = JSON.parse(fs.readFileSync(cmFile, 'utf8'));
+  for (const k of Object.keys(v1.noticeSeed)) v1.noticeSeed[k] = 1;
+  v1.posts = v1.posts.filter((p) => p.id !== 'notice_math');
+  v1.posts.find((p) => p.id === 'notice_request').body = '- 과목·학년·단원 (예: 고2 수학Ⅱ, 미분)';
+  const userPosts = v1.posts.filter((p) => !p.notice).map((p) => p.id).sort().join();
+  fs.writeFileSync(cmFile, JSON.stringify(v1));
+  await startServer(env);
+  r = await get('/api/community/posts?board=request');
+  const reqNow = r.json.posts.filter((p) => p.notice);
+  ok(reqNow.length === 1, '옛 공지가 있던 게시판: 공지는 여전히 하나', reqNow.length);
+  r = await get(`/api/community/posts/${enc(reqNow[0].id)}`);
+  ok(/한양대 공업수학2/.test(r.json.post.body) && !/고2 수학Ⅱ/.test(r.json.post.body), '옛 문구가 새 문구로 바뀜');
+  r = await get('/api/community/posts?board=math');
+  ok(r.json.posts.filter((p) => p.notice).length === 1, '옛 버전에서 지운 공지는 새 버전에서 한 번 다시 올라옴');
+  await sleep(150);
+  await stopServer();
+  const v2 = JSON.parse(fs.readFileSync(cmFile, 'utf8'));
+  ok(v2.posts.filter((p) => p.notice).length === 23 && Object.values(v2.noticeSeed).every((v) => v === verNow), '파일에도 게시판마다 공지 하나씩', v2.noticeSeed);
+  ok(v2.posts.filter((p) => !p.notice).map((p) => p.id).sort().join() === userPosts, '학생 글은 그대로');
 
   if (!KEEP) fs.rmSync(tmp, { recursive: true, force: true });
   console.log(`\n결과: 통과 ${passed} · 실패 ${failed}`);
