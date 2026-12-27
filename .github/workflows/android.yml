@@ -27,6 +27,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.47.9' # 새 버전이 저절로 들어와 빌드가 깨지지 않게 고정. 올릴 때는 PC에서 먼저 시험한다
           cache: true
 
       - name: Flutter version
