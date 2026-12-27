@@ -43,6 +43,10 @@ Future<AppState> _open(WidgetTester tester, Size size, List<Problem> ps,
   addTearDown(tester.view.reset);
   addTearDown(() => SolveScreen.recognizerForTest = null);
   final app = (await tester.runAsync(() async {
+    // 앞 시험에서 쓴 펜 때문에 손바닥 막기(실제 시계 450ms)가 남아 있으면 손가락 탭이 무시된다. 풀린 다음에 시작한다.
+    while (InkCanvas.penBusy) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
     final a = AppState(storage: MemoryStorage(), baseBank: ProblemBank(const []), enableLive: false, autoSyncBooks: false);
     await a.init();
     for (final e in drafts.entries) {
