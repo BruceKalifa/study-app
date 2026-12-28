@@ -29,6 +29,9 @@ class ResultScreen extends StatelessWidget {
     final answered = items.where((e) => e.graded != null).toList();
     final correct = answered.where((e) => e.graded!.correct).length;
     final wrong = answered.where((e) => !e.graded!.correct).toList();
+    final varied = wrong.any((w) => app.hasVariant(w.problem));
+    void again() => SolveScreen.open(context,
+        title: '$title · 다시 풀기', mode: 'review', problems: [for (final w in wrong) w.problem]);
     final total = answered.length;
     final acc = total == 0 ? 0.0 : correct / total;
     final time = items.fold<int>(0, (s, e) => s + e.timeMs);
@@ -43,7 +46,9 @@ class ResultScreen extends StatelessWidget {
       now: wrong.isEmpty ? null : '틀린 ${wrong.length}문제는 오답노트에 담았어요',
       button: wrong.isEmpty
           ? OutlinedButton(onPressed: home, child: const Text('홈으로'))
-          : FilledButton(
+          : !varied
+              ? FilledButton(onPressed: again, child: const Text('틀린 문제 다시 풀기'))
+              : FilledButton(
               onPressed: () => SolveScreen.open(context,
                   title: '$title · 변형 복습',
                   mode: 'variant',
@@ -52,18 +57,13 @@ class ResultScreen extends StatelessWidget {
             ),
       links: [
         if (wrong.isNotEmpty) ...[
-          TextButton(
-            style: BookFrame.link,
-            onPressed: () => SolveScreen.open(context,
-                title: '$title · 다시 풀기', mode: 'review', problems: [for (final w in wrong) w.problem]),
-            child: const Text('틀린 문제 다시 풀기'),
-          ),
+          if (varied) TextButton(style: BookFrame.link, onPressed: again, child: const Text('틀린 문제 다시 풀기')),
           TextButton(style: BookFrame.link, onPressed: home, child: const Text('홈으로')),
         ],
       ],
       contents: [
         const SectionHeader('문항'),
-        for (final (i, it) in items.indexed) _row(it, i),
+        for (final (i, it) in items.indexed) _row(context, it, i),
       ],
     );
   }
@@ -75,13 +75,16 @@ class ResultScreen extends StatelessWidget {
     return g.correct ? '내 답 $mine' : '내 답 $mine · 정답 ${g.expectedDisplay}';
   }
 
-  Widget _row(SessionItem it, int i) {
+  Widget _row(BuildContext context, SessionItem it, int i) {
     final p = it.problem;
     final g = it.graded;
     final plain = MathText.plain(p.stem);
     final topic = p.topic.isNotEmpty ? p.topic : p.unit;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Padding(
+      InkWell(
+        key: Key('result-${i + 1}'),
+        onTap: p.hasSolution ? () => showSolutionSheet(context, p, g) : null,
+        child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(width: 34, child: Text('${i + 1}', style: AppText.note)),
@@ -101,8 +104,10 @@ class ResultScreen extends StatelessWidget {
             if (g != null)
               AnswerWord(g.correct),
             Text(fmtDuration(it.timeMs), style: AppText.note),
+            if (p.hasSolution) const Text('해설', style: TextStyle(fontSize: 14, height: 1.7, fontWeight: FontWeight.w600, color: AppColors.accent)),
           ]),
         ]),
+        ),
       ),
       const Divider(),
     ]);

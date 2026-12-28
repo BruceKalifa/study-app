@@ -45,7 +45,7 @@ Future<void> solveSection(BuildContext context, SubjectBook book, BookSection s,
     title: exam ? '${s.fullTitle} · 시험' : s.fullTitle,
     problems: [...s.problems.sublist(from), ...s.problems.sublist(0, from)],
     mode: exam ? 'exam' : 'practice',
-    timeLimitMs: exam ? s.problems.length * 3 * 60000 : null,
+    timeLimitMs: exam ? Workbook.limitMs(s.minutes, s.problems.length) : null,
   );
 }
 

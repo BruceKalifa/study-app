@@ -118,7 +118,7 @@ class _WorkbookScreenState extends State<WorkbookScreen> {
           onPressed: ps.isEmpty
               ? null
               : () => solve(() => SolveScreen.open(context,
-                  title: '${w.title} · 시험', problems: ps, mode: 'exam', timeLimitMs: ps.length * 3 * 60000)),
+                  title: '${w.title} · 시험', problems: ps, mode: 'exam', timeLimitMs: Workbook.limitMs(w.totalMinutes, ps.length))),
           child: const Text('시험처럼 풀기'),
         ),
         TextButton(

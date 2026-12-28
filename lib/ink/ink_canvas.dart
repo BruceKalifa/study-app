@@ -491,7 +491,7 @@ class InkCanvasState extends State<InkCanvas> with TickerProviderStateMixin {
     if (e.kind != PointerDeviceKind.touch || c.placing.value != null) {
       _dropTurn();
     } else if (_turn.phase == TurnPhase.moving && _touches.isEmpty && !_isPalm(e)) {
-      if (_turn.finishing && _turn.q > .8) {
+      if (_turn.nearlyDone) {
         _turn.land(); // 거의 다 넘어갔다: 마저 넘기고 이 손가락은 새 종이의 것
       } else {
         // 넘어가던 책장을 그 자리에서 붙잡는다

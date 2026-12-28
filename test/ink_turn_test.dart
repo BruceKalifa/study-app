@@ -472,7 +472,7 @@ void main() {
       await _frames(t, 10);
       expect(ink.motion.q, inExclusiveRange(.05, .95));
       expect(b.turned, isEmpty);
-      await _frames(t, 16);
+      await _frames(t, 28);
       expect(done, isTrue);
       expect(b.page, 2);
       await t.pumpAndSettle();

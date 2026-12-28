@@ -392,7 +392,7 @@ class _SubjectBookScreenState extends State<SubjectBookScreen> {
         _section(app, s,
             now: identical(s, now),
             first: identical(s, first),
-            note: '${s.problems.length}문항',
+            note: s.minutes == null ? '${s.problems.length}문항' : '${s.problems.length}문항 · ${s.minutes}분',
             onNumber: (i) => _solve(book, s, i),
             actions: [
               TextButton(

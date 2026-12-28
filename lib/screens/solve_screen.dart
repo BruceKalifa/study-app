@@ -29,6 +29,7 @@ import '../widgets/study_tracked.dart';
 import 'feedback_screen.dart';
 import 'community_screen.dart' show WritePostScreen;
 import 'questions_screen.dart' show AskTeacherScreen;
+import 'quiz_screen.dart';
 import 'result_screen.dart';
 
 /// 한 쪽에 한 문제. 왼쪽은 문제와 답칸, 오른쪽은 넓은 풀이 공간, 오른쪽 끝에 한 줄 도구.
@@ -98,10 +99,19 @@ class SolveScreen extends StatefulWidget {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('풀 문제가 없어요')));
       return Future.value();
     }
+    // 폰으로 푸는 인적성은 읽고 눌러 푸는 화면으로
+    final quiz = feed == null && QuizScreen.fits(context, problems);
     return Navigator.of(context).push(PageRouteBuilder<void>(
       transitionDuration: const Duration(milliseconds: 320),
-      pageBuilder: (_, __, ___) =>
-          SolveScreen(
+      pageBuilder: (_, __, ___) => quiz
+          ? QuizScreen(
+              title: title,
+              problems: problems,
+              mode: mode,
+              timeLimitMs: timeLimitMs,
+              backLabel: backLabel,
+              solutionAfterGrade: solutionAfterGrade)
+          : SolveScreen(
               title: title,
               problems: problems,
               mode: mode,

@@ -20,6 +20,7 @@ class MathText extends StatelessWidget {
     this.maxLines,
     this.mathScale = 1.06,
     this.texStyle = false,
+    this.fitTables = false,
   });
 
   final String source;
@@ -30,6 +31,9 @@ class MathText extends StatelessWidget {
 
   /// TeX 원문처럼: 글줄 안 수식은 text style (분수는 \dfrac 일 때만 크게).
   final bool texStyle;
+
+  /// 폰처럼 좁은 곳: 칸이 많은 표는 글자와 여백을 줄이고 글이 긴 칸에 자리를 더 준다.
+  final bool fitTables;
 
   /// TeX 본문 글자 크기(pt) — 그림(pt 단위)을 글자 크기에 맞춰 키운다.
   static const double texBodyPt = 9.2;
@@ -403,6 +407,10 @@ class MathText extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: children);
   }
 
+  /// 'A라인' 처럼 짧은 칸이 글자 가운데서 줄이 바뀌지 않게 붙여 놓는다.
+  static String _whole(String cell) =>
+      cell.length > 7 || RegExp(r'[\s$*_\[]').hasMatch(cell) ? cell : cell.split('').join('\u2060');
+
   static List<String> _cells(String line) {
     var t = line.trim();
     if (t.startsWith('|')) t = t.substring(1);
@@ -424,9 +432,11 @@ class MathText extends StatelessWidget {
     if (cols == 0) return const SizedBox();
     final line = BorderSide(color: base.color ?? const Color(0xFF1C2126), width: 1);
     final thin = BorderSide(color: (base.color ?? const Color(0xFF1C2126)).withValues(alpha: 0.35), width: 0.8);
-    final cellStyle = base.copyWith(height: 1.35, fontSize: (base.fontSize ?? 16) * 0.92);
+    final fs = base.fontSize ?? 16;
+    final small = fitTables ? (1 - .055 * (cols - 3)).clamp(.72, 1.0) : 1.0;
+    final cellStyle = base.copyWith(height: 1.35, fontSize: fs * 0.92 * small, letterSpacing: small < 1 ? -.4 : null);
     return Table(
-      defaultColumnWidth: const FlexColumnWidth(),
+      defaultColumnWidth: fitTables ? const IntrinsicColumnWidth(flex: 1) : const FlexColumnWidth(),
       defaultVerticalAlignment: TableCellVerticalAlignment.middle,
       border: TableBorder(top: line, bottom: line, horizontalInside: thin, verticalInside: thin),
       children: [
@@ -436,9 +446,9 @@ class MathText extends StatelessWidget {
             children: [
               for (var c = 0; c < cols; c++)
                 Padding(
-                  padding: EdgeInsets.symmetric(horizontal: (base.fontSize ?? 16) * 0.5, vertical: (base.fontSize ?? 16) * 0.32),
+                  padding: EdgeInsets.symmetric(horizontal: fs * (fitTables ? .5 - .3 * (1 - small) / .28 : .5), vertical: fs * (fitTables ? .42 : 0.32)),
                   child: Center(
-                    child: _inline(c < data[r].length ? data[r][c] : '',
+                    child: _inline(c < data[r].length ? (fitTables ? _whole(data[r][c]) : data[r][c]) : '',
                         header && r == 0 ? cellStyle.copyWith(fontWeight: FontWeight.w700) : cellStyle,
                         align: TextAlign.center),
                   ),

@@ -1005,6 +1005,16 @@ class Workbook {
   /// 과목 책의 이름 (비면 첫 문제집 이름).
   final String bookTitle;
 
+  /// 시험 시간(분): 목차(문항의 section) → 분. 빈 이름은 문제집 전체. 인적성처럼 영역마다 시간이 정해진 시험에 적는다.
+  final Map<String, int> minutes;
+
+  /// '시험처럼 풀기' 의 제한시간. 정해진 시간이 없으면 한 문항에 3분.
+  static int limitMs(int? minutes, int problems) => (minutes ?? problems * 3) * 60000;
+
+  /// 문제집 전체를 한 번에 풀 때의 시간(분). 정해지지 않았으면 null.
+  int? get totalMinutes =>
+      minutes[''] ?? (minutes.isEmpty ? null : minutes.values.fold<int>(0, (a, b) => a + b));
+
   const Workbook({
     required this.id,
     required this.title,
@@ -1020,6 +1030,7 @@ class Workbook {
     this.schools = const <String>[],
     this.book = '',
     this.bookTitle = '',
+    this.minutes = const <String, int>{},
   });
 
   int get stageIndex {
@@ -1045,6 +1056,10 @@ class Workbook {
       schools: _strList(j['schools']),
       book: _str(j['book']).trim(),
       bookTitle: _str(j['bookTitle']).trim(),
+      minutes: {
+        for (final e in (_map(j['minutes']) ?? const <String, dynamic>{}).entries)
+          if ((_int(e.value) ?? 0) > 0) e.key.trim(): _int(e.value)!,
+      },
     );
   }
 
@@ -1063,6 +1078,7 @@ class Workbook {
         schools: schools ?? this.schools,
         book: book ?? this.book,
         bookTitle: bookTitle ?? this.bookTitle,
+        minutes: minutes,
       );
 
   static List<Workbook> listFromJson(Object? decoded) {

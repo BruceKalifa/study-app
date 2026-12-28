@@ -30,6 +30,9 @@
     [본문]
     첫 문단…
 
+정보.txt 의 '- 시험 시간: 언어이해 15, 자료해석 15' 는 목차마다의 제한시간(분), '- 과목 책: 이름' 은 회차·해설이 차례로
+나오는 책 한 권으로 묶는다. 선택지는 원본에 있는 수만큼 적는다 (4개든 5개든).
+
 정보.txt 예: '- 과목: 공업수학1'. 목록에 없는 과목은 이름으로 교과군을 짐작하고,
 과목을 전혀 알 수 없으면 '대학 과목'(대상: 대학생)으로 만든다.
 
@@ -273,6 +276,21 @@ def clean(text, figs, problems, where):
     s = re.sub(r'\[\s*그림\s*[:：]\s*([^\]]+)\]', fig, text)
     s = re.sub(r'\n{3,}', '\n\n', s)
     return s.strip()
+
+
+def read_minutes(text, sections, problems):
+    """'시험 시간: 언어이해 15, 자료해석 15' → {목차: 분}. 이름은 목차 전체나 그 끝말 ('1회 언어이해'). 숫자만 적으면 모든 목차에."""
+    out, names = {}, list(dict.fromkeys(sections))
+    for part in [x.strip() for x in re.split(r'[,，/]', text) if x.strip()]:
+        m = re.match(r'^(.*?)\s*(\d+)\s*분?$', part)
+        hit = [s for s in names if m and (not m.group(1) or s == m.group(1) or s.endswith(' ' + m.group(1)))]
+        if not hit:
+            problems.append(f'정보.txt 시험 시간 "{part}" 에 맞는 목차가 없어요 (예: 언어이해 15)')
+        for s in hit:
+            out[s] = int(m.group(2))
+    if text.strip():
+        problems += [f'정보.txt 시험 시간에 "{s}" 가 빠졌어요' for s in names if s not in out]
+    return out
 
 
 def parse_rubric(text):
@@ -666,6 +684,11 @@ def build(folder, outdir=None):
     }
     if concept_ids:
         wb['concepts'] = concept_ids
+    if meta.get('과목 책', '').strip():  # 과목 책 한 권으로 보이기 (회차 · 해설이 차례로 나온다)
+        wb['book'], wb['bookTitle'] = stable_slug(meta['과목 책'].strip()), meta['과목 책'].strip()
+    minutes = read_minutes(meta.get('시험 시간', ''), [p['section'] for c in courses.values() for p in c['problems']], problems)
+    if minutes:
+        wb['minutes'] = minutes
     if schools:
         wb['schools'] = schools
     bundle = {'format': 'pulinote-bundle', 'version': 1, 'id': book_id, 'title': title,
@@ -698,6 +721,8 @@ SELFTEST_INFO = """- 교재명: 보기 교재 01회차
 - 커리큘럼 단계: 모의고사
 - 범위: 언어이해 / 자료해석
 - 대상 학년: 취준
+- 과목 책: 보기 교재
+- 시험 시간: 언어이해 15, 자료해석 15분, 추리 20
 - 문항 수: 3
 """
 
@@ -880,6 +905,12 @@ def selftest():
         assert rea['stem'].startswith('[[svg]]<svg'), '그림이 들어가야 한다'
         eq(bundle['workbooks'][0]['stage'], '모의고사', '커리큘럼 단계')
         eq(bundle['workbooks'][0]['scope'], '언어이해·자료해석', '범위 칩')
+        eq(bundle['workbooks'][0]['minutes'], {'언어이해': 15, '자료해석': 15, '추리': 20}, '영역별 시험 시간')
+        eq(bundle['workbooks'][0]['bookTitle'], '보기 교재', '과목 책 이름')
+        eq(read_minutes('언어 9', ['1회 언어', '2회 언어'], []), {'1회 언어': 9, '2회 언어': 9}, '회차마다 같은 시간')
+        why = []
+        read_minutes('언어 9, 없는것 3', ['언어', '수리'], why)
+        eq(len(why), 2, '맞는 목차가 없거나 빠진 시험 시간')
 
         # 흠을 일부러 넣어 보고 잡아내는지 본다
         with open(os.path.join(folder, '문항.txt'), 'w', encoding='utf-8') as f:

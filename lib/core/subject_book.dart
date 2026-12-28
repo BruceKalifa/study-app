@@ -33,7 +33,8 @@ class BookGroup {
   }
 
   /// 이름 옆 박스에 적을 말: "한양대", 학교를 가리지 않는 과목 책은 "대학공통". 과목 책이 아니면 없다.
-  String? get edition => schools.isNotEmpty ? schools.join(' · ') : (isBook ? kCommonEdition : null);
+  /// 인적성처럼 대학 과목이 아닌 책에는 '대학공통' 이 맞지 않아 붙이지 않는다.
+  String? get edition => schools.isNotEmpty ? schools.join(' · ') : (isBook && !kJobCourses.contains(course) ? kCommonEdition : null);
 
   /// 어느 학교 판인지 (비면 일반판).
   Set<String> get schools => {for (final w in workbooks) ...w.schools};
@@ -43,6 +44,9 @@ class BookGroup {
 }
 
 const String kCommonEdition = '대학공통';
+
+/// 취업 준비 과목 (인적성 · NCS).
+const Set<String> kJobCourses = {'apt', 'ncs'};
 
 /// 같은 과목 책끼리 묶는다. [series] 면 시리즈(FLOW TYPE …)도 한 칸으로. 처음 나온 순서를 지킨다.
 List<BookGroup> groupBooks(Iterable<Workbook> workbooks, {bool series = false}) {
@@ -138,13 +142,16 @@ enum BookPart {
 
 /// 문항 묶음 하나: N제의 한 단원, 모의고사 한 회, 개념 한 장의 예제.
 class BookSection {
-  const BookSection(this.part, this.title, this.problems, this.numbers);
+  const BookSection(this.part, this.title, this.problems, this.numbers, {this.minutes});
   final BookPart part;
   final String title;
   final List<Problem> problems;
 
   /// [problems] 와 짝이 되는 문항 번호.
   final List<String> numbers;
+
+  /// 정해진 시험 시간(분). 없으면 null.
+  final int? minutes;
 
   /// 화면 제목에 쓰는 이름: "N제 · 극한과 연속", "실전모의고사 1회".
   String get fullTitle {
@@ -250,8 +257,9 @@ class SubjectBook {
     return concepts.indexWhere((c) => keys.contains(c.section.trim()) || keys.contains(c.title.trim()) || keys.contains(c.unit.trim()));
   }
 
-  static BookSection _section(BookPart part, String title, List<Problem> ps, int from) => BookSection(
-      part, title, ps, [for (final (i, p) in ps.indexed) p.no.isEmpty ? '${from + i + 1}' : p.no]);
+  static BookSection _section(BookPart part, String title, List<Problem> ps, int from, {int? minutes}) => BookSection(
+      part, title, ps, [for (final (i, p) in ps.indexed) p.no.isEmpty ? '${from + i + 1}' : p.no],
+      minutes: minutes);
 
   /// 목차(section)로 나눈다. N제에 목차가 하나뿐이면 단원으로. 문제집이 회차마다 따로면 문제집 이름으로.
   static List<BookSection> _split(BookPart part, BookGroup group, List<(Workbook, Problem)> items) {
@@ -259,16 +267,16 @@ class SubjectBook {
     final perBook = {for (final (w, _) in items) w.id}.length > 1;
     final sections = {for (final (_, p) in items) p.section.trim()};
     final byUnit = part == BookPart.practice && sections.length == 1;
-    final by = <String, (String, List<Problem>)>{};
+    final by = <String, (String, List<Problem>, int?)>{};
     for (final (w, p) in items) {
       final s = byUnit ? p.unit.trim() : p.section.trim();
       final title = s.isEmpty && perBook ? w.title.replaceFirst(group.title, '').trim() : s;
-      by.putIfAbsent(perBook ? '${w.id}|$s' : s, () => (title, <Problem>[])).$2.add(p);
+      by.putIfAbsent(perBook ? '${w.id}|$s' : s, () => (title, <Problem>[], w.minutes[s] ?? w.minutes[''])).$2.add(p);
     }
     final out = <BookSection>[];
     var n = 0;
-    for (final (title, ps) in by.values) {
-      out.add(_section(part, title, ps, part == BookPart.mock ? 0 : n));
+    for (final (title, ps, minutes) in by.values) {
+      out.add(_section(part, title, ps, part == BookPart.mock ? 0 : n, minutes: minutes));
       n += ps.length;
     }
     return out;

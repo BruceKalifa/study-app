@@ -9,7 +9,6 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 
@@ -72,6 +71,9 @@ class TurnMotion extends ChangeNotifier {
   int _frames = 0;
 
   bool get finishing => _phase == TurnPhase.moving && _target == 1;
+
+  /// 절반 넘게 넘어갔다: 지금 짚으면 붙잡지 않고 마저 넘긴다 (빨리 연달아 미는 사람).
+  bool get nearlyDone => finishing && _q > .5;
 
   /// 손가락이 [x0] 에서 [dir] 쪽으로 밀기 시작했다.
   void start(int dir,
@@ -146,27 +148,28 @@ class TurnMotion extends ChangeNotifier {
       _run.animateTo(to, duration: const Duration(milliseconds: 90));
       return;
     }
-    // 튀지 않는 용수철. 손의 속도를 그대로 이어받는다
-    const spring = SpringDescription(mass: 1, stiffness: 300, damping: 34.64);
-    _run.animateWith(SpringSimulation(spring, _q, to, velocity.clamp(-9.0, 9.0),
-        tolerance: const Tolerance(distance: .001, velocity: .01)));
+    _run.animateWith(_Settle(_q, to, velocity.clamp(-9.0, 9.0)));
   }
 
   /// 처음부터 끝까지 저절로 넘긴다 (버튼). 다 넘어가거나 그만두면 끝난다.
-  Future<void> glide([Duration time = const Duration(milliseconds: 360)]) {
+  Future<void> glide() {
     final done = _landed = Completer<void>();
     _phase = TurnPhase.moving;
     _target = 1;
-    _run.value = _q;
-    _run.animateTo(1, duration: _plain ? const Duration(milliseconds: 90) : time, curve: const Cubic(.4, .05, .3, 1));
+    if (_plain) {
+      _run.value = _q;
+      _run.animateTo(1, duration: const Duration(milliseconds: 90));
+    } else {
+      _run.animateWith(_Settle(_q, 1, 0));
+    }
     return done.future;
   }
 
   void _tick() {
     if (_phase == TurnPhase.moving) {
       _q = _run.value.clamp(0.0, 1.0);
-      if (_target == 1 && _q >= .995) return land();
-      if (_target == 0 && _q <= .003) return clear();
+      if (_target == 1 && _q >= .9996) return land();
+      if (_target == 0 && _q <= .0004) return clear();
       notifyListeners();
     } else if (_phase == TurnPhase.covering) {
       if (_drawn != null) {
@@ -254,6 +257,41 @@ class TurnMotion extends ChangeNotifier {
     stage.dispose();
     super.dispose();
   }
+}
+
+/// 놓은 책장이 제자리로 가는 길. 손의 속도를 그대로 이어받아 힘이 서서히 실리고, 끝에서는 사뿐히 멎는다
+/// (빠르기도 그 변화도 끊기지 않는 5차 곡선).
+class _Settle extends Simulation {
+  _Settle(this.from, this.to, double speed) {
+    final d = to - from;
+    var t = .24 + .28 * d.abs();
+    if (d * speed > 0) t = math.min(t, 2 * d / speed); // 빠르게 튕겼으면 그만큼 빨리. 이보다 길면 지나쳤다 돌아온다
+    _time = math.max(.09, t);
+    // 아주 가까이에서 세게 튕긴 것은 지나치지 않게 줄인다
+    _v = d < 0 ? (speed * _time).clamp(-2 * d.abs(), .3) : (speed * _time).clamp(-.3, 2 * d.abs());
+  }
+  final double from, to;
+  late final double _time;
+
+  /// 손을 뗀 바로 다음 장면부터 움직인다 (첫 틱은 0초라 그대로 두면 한 장 멈춘 것처럼 보인다).
+  static const double _lead = 1 / 90;
+  late final double _v;
+
+  @override
+  double x(double time) {
+    final s = ((time + _lead) / _time).clamp(0.0, 1.0), d = to - from;
+    return from + _v * s + s * s * s * ((10 * d - 6 * _v) + s * ((8 * _v - 15 * d) + s * (6 * d - 3 * _v)));
+  }
+
+  @override
+  double dx(double time) {
+    if (time + _lead >= _time) return 0;
+    final s = math.max(0.0, (time + _lead) / _time), d = to - from;
+    return (_v + s * s * (3 * (10 * d - 6 * _v) + s * (4 * (8 * _v - 15 * d) + s * 5 * (6 * d - 3 * _v)))) / _time;
+  }
+
+  @override
+  bool isDone(double time) => time + _lead >= _time;
 }
 
 /// [context] 아래의 원본 PDF 가 모두 그려졌나.
@@ -612,9 +650,13 @@ class PageLeaf {
     _len = (free - hinge).abs();
     final travel = 2 * _len * t.clamp(0.0, 1.0);
     final left = 2 * _len - travel;
-    final full = (_len * .075).clamp(16.0, 74.0);
-    r = math.min(full, math.min(travel, left) * .25);
-    lift = (r / (full * .6)).clamp(0.0, 1.0);
+    final full = (_len * .13).clamp(20.0, 128.0);
+    // 들리며 서서히 둥글어지고 누우며 서서히 펴진다. 셋 가운데 작은 쪽을 따르되 꺾이는 데가 없게 잇는다
+    r = travel <= 0 || left <= 0
+        ? 0
+        : 1 / math.sqrt(1 / (full * full) + _inv2(travel * .28) + _inv2(left * .28));
+    lift = _soft(r / (full * .7));
+    rest = 1 - _soft(left / (_len * .8));
     final a = math.max(0.0, (_len - travel + _len - math.pi * r) / 2);
     // 잡은 쪽 모서리가 앞선다. 시작과 끝에서는 곧게
     final gy = grip * h;
@@ -622,7 +664,7 @@ class PageLeaf {
     final early = (travel / (_len * .5)).clamp(0.0, 1.0);
     var tan = .2 * ((grip * 2 - 1) + .1).clamp(-1.0, 1.0) * early * (2 - early) * (1 - .55 * t);
     final most = math.min(a * .6, (_len - a) * 1.2) / far;
-    tan = tan.clamp(-most, most);
+    tan = most <= 0 ? 0 : tan / math.sqrt(1 + (tan / most) * (tan / most));
     _cos = 1 / math.sqrt(1 + tan * tan);
     _sin = tan * _cos;
     _d0 = a * _cos + gy * _sin;
@@ -632,6 +674,15 @@ class PageLeaf {
   final Size size;
   final double hinge, free;
   late final double r, lift, _sign, _len, _cos, _sin, _d0;
+
+  /// 다 누워 가는 정도 (1 = 다 누움). 뒷면의 그늘이 걷혀 새 종이의 색과 만난다.
+  late final double rest;
+
+  static double _inv2(double v) => 1 / (v * v);
+  static double _soft(double v) {
+    final x = v.clamp(0.0, 1.0);
+    return x * x * (3 - 2 * x);
+  }
 
   /// 아직 평평한 앞면 (책등 너머의 쪽까지).
   late final Path flat;
@@ -698,8 +749,8 @@ class PageLeaf {
 
     // 말려 올라가는 앞면
     final rising = _Mesh(this);
-    for (var i = 0; i < 8; i++) {
-      rising.band(quarter * r * i / 8, quarter * r * (i + 1) / 8, (s) => .15 * (1 - math.cos(s / r)));
+    for (var i = 0; i < 14; i++) {
+      rising.band(quarter * r * i / 14, quarter * r * (i + 1) / 14, (s) => .15 * (1 - math.cos(s / r)));
     }
     rising.draw(canvas, paper: paper, image: front, ratio: frontRatio, tex: _screen);
 
@@ -726,12 +777,12 @@ class PageLeaf {
     double dark(double s) {
       final x = ((s / r - quarter) / quarter).clamp(0.0, 1.0);
       final flat = ((s - math.pi * r) / (r * 5)).clamp(0.0, 1.0);
-      return .018 + .135 * math.pow(1 - x, 1.8) + .03 * (1 - flat) * (1 - flat);
+      return (.018 + .135 * math.pow(1 - x, 1.8) + .03 * (1 - flat) * (1 - flat)) * (1 - rest);
     }
 
     final over = _Mesh(this);
-    for (var i = 0; i < 12; i++) {
-      over.band(quarter * r * (1 + i / 12), quarter * r * (1 + (i + 1) / 12), dark);
+    for (var i = 0; i < 18; i++) {
+      over.band(quarter * r * (1 + i / 18), quarter * r * (1 + (i + 1) / 18), dark);
     }
     for (var i = 0; i < 5; i++) {
       over.band(r * (math.pi + i), r * (math.pi + i + 1), dark);
@@ -966,7 +1017,7 @@ class PageTurnerState extends State<PageTurner> with SingleTickerProviderStateMi
 
   void _onDown(PointerDownEvent e) {
     if (_motion.phase != TurnPhase.moving) return;
-    if (_motion.finishing && _motion.q > .8) return _motion.land();
+    if (_motion.nearlyDone) return _motion.land();
     _finger = e.pointer;
     _motion.grab();
   }
