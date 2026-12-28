@@ -1,0 +1,3 @@
+old -> rotated: Success
+rotated -> new only: Success
+new -> old: Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package com.une.pulinote.study_app signatures do not match newer version; ignoring!]

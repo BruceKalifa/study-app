@@ -1,0 +1,2 @@
+--------- beginning of main
+12-28 19:44:44.496  2832  2962 I flutter : [IMPORTANT:flutter/shell/platform/android/android_context_gl_impeller.cc(104)] Using the Impeller rendering backend (OpenGLES).
