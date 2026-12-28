@@ -351,6 +351,12 @@ class AppSettings {
   /// 메뉴와 버튼을 고른 학교에 맞춘 색으로 (lib/app/school_look.dart). 끄면 기본 파랑.
   bool schoolColors;
 
+  /// 새 버전을 묻지 않고 설치 (안드로이드 12+).
+  bool autoUpdate;
+
+  /// 개념책을 태블릿 가로에서 두 쪽 펼침으로 (끄면 한 쪽씩). 좁거나 세로면 늘 한 쪽.
+  bool bookSpread;
+
   /// 과목 책마다 마지막에 고른 갈래 (책 id → BookPart 이름).
   final Map<String, String> bookParts;
 
@@ -367,6 +373,8 @@ class AppSettings {
     this.examFont = true,
     this.showOrigin = false,
     this.schoolColors = true,
+    this.autoUpdate = true,
+    this.bookSpread = true,
     Map<String, String>? bookParts,
   }) : bookParts = bookParts ?? {};
 
@@ -382,6 +390,8 @@ class AppSettings {
         'examFont': examFont,
         'showOrigin': showOrigin,
         'schoolColors': schoolColors,
+        'autoUpdate': autoUpdate,
+        'bookSpread': bookSpread,
         if (bookParts.isNotEmpty) 'bookParts': bookParts,
       };
 
@@ -397,6 +407,8 @@ class AppSettings {
         examFont: j['examFont'] != false,
         showOrigin: j['showOrigin'] == true,
         schoolColors: j['schoolColors'] != false,
+        autoUpdate: j['autoUpdate'] != false,
+        bookSpread: j['bookSpread'] != false,
         bookParts: {
           if (j['bookParts'] case final Map m)
             for (final e in m.entries) '${e.key}': '${e.value}',

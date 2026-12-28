@@ -16,6 +16,7 @@
 | `GET /api/me` | – | `{ user, communityKey, counts, inviteCode?, studentCount? \| teachers? }` |
 | `POST /api/me` | `{ name?, grade? }` | `GET /api/me` 와 같음 |
 | `POST /api/me/password` | `{ current, next }` | `{ ok }` (다른 기기의 로그인은 모두 끊김) |
+| `POST /api/me/learning` (학생) | `{ on, version }` | `GET /api/me` 와 같음. "AI 학습에 활용" 선택 동의 켜기·끄기 ([learning-api.md](learning-api.md)) |
 
 > **선생님 가입은 승인제.** 서버 환경변수 `TEACHER_SIGNUP_CODE` 와 같은 `teacherCode` 를 내야 선생님 계정을 만들 수 있다 (틀리면 403, 환경변수를 안 정했으면 선생님 가입은 닫힘). 학생은 추천코드(`studentCode`)가 있어야 가입할 수 있다 (맨 아래 [학생 가입 추천코드](#학생-가입-추천코드)). Render 대시보드 → Environment 에서 값을 넣는다.
 
@@ -24,6 +25,7 @@
 - 로그인을 8번 틀리면 그 아이디는 10분 잠긴다(429). 가입은 IP 당 1시간 30번까지.
 - `user`: `{ id, role, loginId, name, grade?(학생), createdAt }`
 - `communityKey`: 커뮤니티·순위 API 의 `userId` 로 쓰는 본인 전용 키 (다른 사람에게는 보이지 않는다).
+- `learning`(학생만): `{ on, version, at }` — "AI 학습에 활용" 선택 동의. 가입할 때 `learning: { on: true, version }` 을 보내면 켜진 채로 가입하고, 안 보내면 꺼져 있다. 이 필드가 없으면 옛 서버다: 앱은 스위치를 숨기고 아무것도 모으지 않는다.
 - `counts`: `{ unreadQuestions, openQuestions }` — 학생은 "선생님이 답한 안 읽은 질문", 선생님은 "답을 기다리는 질문".
 - 선생님: `inviteCode`(6자리, 0/O·1/I 없음), `studentCount`. 학생: `teachers: [{ id, name }]`.
 

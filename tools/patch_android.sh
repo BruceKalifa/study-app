@@ -17,6 +17,9 @@ grep -q 'UPDATE_PACKAGES_WITHOUT_USER_ACTION' "$M" || \
   sed -i 's#<application#<uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"/>\n    <application#' "$M"
 grep -q 'pulinote_update_paths' "$M" || \
   sed -i 's#</application>#    <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.updates" android:exported="false" android:grantUriPermissions="true">\n            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/pulinote_update_paths"/>\n        </provider>\n    </application>#' "$M"
+# 자동 업데이트: 받아 둔 새 버전을 앱을 쓰지 않을 때 설치하는 일 (UpdateJob.kt)
+grep -q 'UpdateJob' "$M" || \
+  sed -i 's#</application>#    <service android:name=".UpdateJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>\n    </application>#' "$M"
 mkdir -p android/app/src/main/res/xml
 cat > android/app/src/main/res/xml/pulinote_update_paths.xml <<'XML'
 <?xml version="1.0" encoding="utf-8"?>
@@ -146,6 +149,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageInstaller
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -232,26 +236,20 @@ class MainActivity : FlutterActivity() {
         super.onDestroy()
     }
 
-    private fun installWithSession(apk: File) {
-        val installer = packageManager.packageInstaller
-        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
-        params.setAppPackageName(packageName)
-        params.setSize(apk.length())
-        if (Build.VERSION.SDK_INT >= 31) {
-            params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-        }
-        val id = installer.createSession(params)
-        installer.openSession(id).use { session ->
-            apk.inputStream().use { input ->
-                session.openWrite("base.apk", 0, apk.length()).use { out ->
-                    input.copyTo(out)
-                    session.fsync(out)
-                }
-            }
-            val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-            val sender = PendingIntent.getBroadcast(this, id, Intent(installAction).setPackage(packageName), flags)
-            session.commit(sender.intentSender)
-        }
+    override fun onStart() {
+        super.onStart()
+        visible = true
+        UpdateJob.cancel(this)
+    }
+
+    override fun onStop() {
+        visible = false
+        super.onStop()
+    }
+
+    companion object {
+        @Volatile
+        var visible = false // 앱이 화면에 있는가 (있으면 조용히 설치하지 않는다)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -389,9 +387,19 @@ class MainActivity : FlutterActivity() {
                         if (path == null) {
                             result.success(false)
                         } else {
-                            installWithSession(File(path))
+                            commitUpdate(this, File(path), installAction) { true }
                             result.success(true)
                         }
+                    }
+                    // 자동 업데이트 (lib/services/auto_update.dart)
+                    "canSilent" -> result.success(UpdateJob.canSilent(this))
+                    "metered" -> result.success(
+                        (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered
+                    )
+                    "quietTries" -> result.success(UpdateJob.tries(this, call.argument<Int>("build") ?: 0))
+                    "scheduleQuiet" -> {
+                        UpdateJob.schedule(this, call.argument<String>("path") ?: "", call.argument<Int>("build") ?: 0)
+                        result.success(true)
                     }
                     "installView" -> {
                         val path = call.argument<String>("path")
@@ -494,6 +502,112 @@ class MainActivity : FlutterActivity() {
             }
         }
         return super.dispatchTouchEvent(ev)
+    }
+}
+KT
+  cat > "$(dirname "$MA")/UpdateJob.kt" <<KT
+$PKG
+
+import android.app.PendingIntent
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.os.Build
+import android.os.PersistableBundle
+import java.io.File
+
+/** 새 APK 를 설치 세션에 넣고 맡긴다. 결과는 [action] 방송으로 온다. 맡기기 직전에 [stillOk] 가 아니면 그만둔다. */
+fun commitUpdate(c: Context, apk: File, action: String, stillOk: () -> Boolean) {
+    val installer = c.packageManager.packageInstaller
+    for (s in installer.mySessions) { // 끝나지 않고 남은 옛 세션
+        try {
+            installer.abandonSession(s.sessionId)
+        } catch (e: Exception) {
+        }
+    }
+    val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+    params.setAppPackageName(c.packageName)
+    params.setSize(apk.length())
+    if (Build.VERSION.SDK_INT >= 31) {
+        params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+    }
+    val id = installer.createSession(params)
+    installer.openSession(id).use { session ->
+        apk.inputStream().use { input ->
+            session.openWrite("base.apk", 0, apk.length()).use { out ->
+                input.copyTo(out)
+                session.fsync(out)
+            }
+        }
+        if (!stillOk()) {
+            session.abandon()
+            return
+        }
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+        val sender = PendingIntent.getBroadcast(c, id, Intent(action).setPackage(c.packageName), flags)
+        session.commit(sender.intentSender)
+    }
+}
+
+/** 받아 둔 새 버전을 앱을 닫은 지 10분이 지나면 묻지 않고 설치한다 (안드로이드 12+). */
+class UpdateJob : JobService() {
+    override fun onStartJob(p: JobParameters): Boolean {
+        val apk = File(p.extras.getString("path") ?: "")
+        val build = p.extras.getInt("build")
+        if (MainActivity.visible || !apk.exists() || !canSilent(this)) return false
+        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // 설치가 되면 이 번호는 다시 쓰이지 않는다. 두 번 해도 그대로면 다음에 앱을 열 때 창으로 묻는다
+        prefs.edit().putInt("build", build).putInt("tries", tries(this, build) + 1).commit()
+        Thread {
+            try {
+                commitUpdate(applicationContext, apk, packageName + ".QUIET_STATUS") { !MainActivity.visible }
+            } catch (e: Exception) {
+            }
+            jobFinished(p, false)
+        }.start()
+        return true
+    }
+
+    override fun onStopJob(p: JobParameters) = false
+
+    companion object {
+        private const val ID = 7401
+        private const val PREFS = "solvit_update"
+        private fun jobs(c: Context) = c.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
+
+        /** 묻지 않고 설치할 수 있는 기기인가. 다른 스토어가 업데이트를 맡은 앱이면 안 된다. */
+        fun canSilent(c: Context): Boolean {
+            if (Build.VERSION.SDK_INT < 31 || !c.packageManager.canRequestPackageInstalls()) return false
+            if (Build.VERSION.SDK_INT >= 34) {
+                val owner = c.packageManager.getInstallSourceInfo(c.packageName).updateOwnerPackageName
+                if (owner != null && owner != c.packageName) return false
+            }
+            return true
+        }
+
+        fun tries(c: Context, build: Int): Int {
+            val p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            return if (p.getInt("build", 0) == build) p.getInt("tries", 0) else 0
+        }
+
+        fun schedule(c: Context, path: String, build: Int) {
+            val x = PersistableBundle()
+            x.putString("path", path)
+            x.putInt("build", build)
+            jobs(c).schedule(
+                JobInfo.Builder(ID, ComponentName(c, UpdateJob::class.java))
+                    .setMinimumLatency(10 * 60 * 1000L)
+                    .setExtras(x)
+                    .build()
+            )
+        }
+
+        fun cancel(c: Context) = jobs(c).cancel(ID)
     }
 }
 KT

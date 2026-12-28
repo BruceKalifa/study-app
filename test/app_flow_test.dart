@@ -39,6 +39,8 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import 'fixtures/sample_book.dart';
 
+import 'support/turn.dart';
+
 /// 개념 페이지가 든 교재 (CORE TYPE 처럼 개념·실전개념과 문제가 함께) — 샘플 교재에 개념 셋을 얹는다.
 List<int> _conceptBookFile() {
   final j = sampleBookJson();
@@ -272,7 +274,7 @@ void main() {
     expect(app.attempts.length, 1);
     expect(app.attempts.first.correct, isTrue);
 
-    await tester.tap(find.byKey(const Key('next')));
+    await tapTurn(tester, 'next');
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 600));
 
@@ -311,7 +313,7 @@ void main() {
     expect(app.wrongNote.length, wrong ? 0 : 1);
     expect(app.stateOf(short.id).inWrongNote, !wrong);
 
-    await tester.tap(find.byKey(const Key('next')));
+    await tapTurn(tester, 'next');
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(seconds: 1));
     expect(find.textContaining('결과'), findsWidgets);
@@ -378,7 +380,7 @@ void main() {
       await tester.pump();
       expect(find.text('정답이에요!'), findsNothing);
       if (k < ps.length - 1) {
-        await tester.tap(find.byKey(const Key('next')));
+        await tapTurn(tester, 'next');
         await tester.pump(const Duration(milliseconds: 600));
         await tester.pump(const Duration(milliseconds: 100));
       }
@@ -658,7 +660,7 @@ void main() {
     expect(find.text('1번째'), findsOneWidget);
     await _penRest(tester);
     for (var i = 2; i <= 4; i++) {
-      await tester.tap(find.byKey(const Key('next')));
+      await tapTurn(tester, 'next');
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('$i번째'), findsOneWidget);
@@ -693,9 +695,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('[1~2] 다음 글을 읽고 물음에 답하시오.'), findsOneWidget);
     await _penRest(tester);
-    await tester.tap(find.byKey(const Key('next')));
+    await tapTurn(tester, 'next');
     await tester.pump(const Duration(milliseconds: 500));
-    await tester.tap(find.byKey(const Key('next')));
+    await tapTurn(tester, 'next');
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(Table), findsWidgets);
@@ -829,7 +831,7 @@ void main() {
     expect(hasPoints(), isFalse);
     expect(find.textContaining('[[box]]'), findsNothing);
     await _penRest(tester);
-    await tester.tap(find.byKey(const Key('next')));
+    await tapTurn(tester, 'next');
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byType(SvgPicture), findsOneWidget);
@@ -838,7 +840,7 @@ void main() {
     expect(tester.takeException(), isNull);
     // 나란히 (글 | 표) and a list inside the box
     await _penRest(tester);
-    await tester.tap(find.byKey(const Key('next')));
+    await tapTurn(tester, 'next');
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byType(Table), findsOneWidget);

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
@@ -9,7 +11,9 @@ import '../screens/concept_screen.dart';
 import 'answer_math.dart';
 import 'math_text.dart';
 import 'problem_stem.dart';
+import 'solution_pages.dart';
 import 'study_tracked.dart';
+import 'page_turn.dart';
 
 /// Result shown after grading.
 class GradedAnswer {
@@ -313,62 +317,191 @@ class AnswerKeypad extends StatelessWidget {
   static bool _isOp(String k) => !RegExp(r'^[0-9]$').hasMatch(k);
 }
 
-/// 해설 bottom sheet.
-Future<void> showSolutionSheet(BuildContext context, Problem p, GradedAnswer? g) {
+/// 해설 창. 넓은 화면은 오른쪽 절반에 열려 왼쪽 문제가 그대로 보이고, 좁은 화면은 아래에서 올라온다.
+/// [fontSize]: 화면에 보이는 문제 글자 크기 — 해설도 같은 크기로 보인다 (PDF 는 [ProblemStem] 과 같은 셈법).
+Future<void> showSolutionSheet(BuildContext context, Problem p, GradedAnswer? g, {double? fontSize}) {
+  final size = MediaQuery.sizeOf(context);
+  final short = AppLayout(size).short;
+  final font = fontSize ?? 18.0;
+  if (short || (size.width > size.height && size.width >= 760)) {
+    return showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: '해설 닫기',
+      barrierColor: AppColors.ink.withValues(alpha: .04),
+      transitionDuration: const Duration(milliseconds: 260),
+      pageBuilder: (ctx, _, __) => Align(
+        alignment: Alignment.centerRight,
+        child: SizedBox(
+          key: const Key('solution-panel'),
+          width: size.width / 2,
+          height: double.infinity,
+          child: Material(
+            color: AppColors.surface,
+            elevation: 12,
+            shadowColor: AppColors.ink.withValues(alpha: .35),
+            child: SafeArea(
+              left: false,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(short ? 20 : 28, short ? 0 : 12, short ? 12 : 20, 0),
+                child: _SolutionReader(problem: p, graded: g, fontSize: font, panel: true),
+              ),
+            ),
+          ),
+        ),
+      ),
+      transitionBuilder: (_, a, __, child) => SlideTransition(
+        position: Tween(begin: const Offset(.5, 0), end: Offset.zero)
+            .animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic)),
+        child: FadeTransition(opacity: CurvedAnimation(parent: a, curve: const Interval(0, .6)), child: child),
+      ),
+    );
+  }
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: AppColors.surface,
-    builder: (ctx) => DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.55,
-      maxChildSize: 0.92,
-      minChildSize: 0.3,
-      builder: (ctx, scroll) => ListView(
-        controller: scroll,
-        padding: const EdgeInsets.fromLTRB(28, 14, 28, 32),
-        children: [
-          Center(
-            child: Container(
+    barrierColor: AppColors.ink.withValues(alpha: .18),
+    constraints: const BoxConstraints(maxWidth: 760),
+    builder: (ctx) => SizedBox(
+      height: size.height * .64,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+          child: Column(children: [
+            Container(
               width: 36,
               height: 4,
               decoration: BoxDecoration(color: AppColors.lineStrong, borderRadius: BorderRadius.circular(2)),
             ),
-          ),
-          const SizedBox(height: 16),
-          Row(children: [
-            const Text('해설', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
-            const Spacer(),
-            if (g != null)
-              Text(
-                g.correct ? '정답 ${g.expectedDisplay}' : '내 답 ${answerDisplay(p, g.given)}  ·  정답 ${g.expectedDisplay}',
-                style: TextStyle(fontWeight: FontWeight.w600, color: g.correct ? AppColors.correct : AppColors.wrong),
-              ),
+            const SizedBox(height: 6),
+            Expanded(child: _SolutionReader(problem: p, graded: g, fontSize: font)),
           ]),
-          const SizedBox(height: 16),
-          ProblemSolution(p,
-              empty: '해설이 없어요.',
-              style: TextStyle(
-                  fontSize: 18, color: AppColors.ink, height: 1.8, fontFamily: p.texStyle ? AppTheme.texSerif : null)),
-          if ((p.hint ?? '').isNotEmpty) ...[
-            const SizedBox(height: 20),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(color: AppColors.panel, borderRadius: BorderRadius.circular(AppTheme.radius)),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Padding(
-                  padding: EdgeInsets.only(top: 3, right: 12),
-                  child: Text('힌트', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.inkMuted)),
-                ),
-                Expanded(child: MathText(p.hint!, style: const TextStyle(fontSize: 16, height: 1.7))),
-              ]),
-            ),
-          ],
-          ..._relatedConcepts(ctx, p),
-        ],
+        ),
       ),
     ),
   );
+}
+
+/// 해설 창의 속: 정답 줄은 그대로 있고, 아래 해설은 길면 옆으로 넘긴다. 힌트·관련 개념은 마지막 쪽 뒤에.
+class _SolutionReader extends StatefulWidget {
+  const _SolutionReader({required this.problem, required this.graded, required this.fontSize, this.panel = false});
+  final Problem problem;
+  final GradedAnswer? graded;
+  final double fontSize;
+
+  /// 오른쪽 판: 첫 쪽에서 오른쪽으로 밀면 닫힌다.
+  final bool panel;
+
+  @override
+  State<_SolutionReader> createState() => _SolutionReaderState();
+}
+
+class _SolutionReaderState extends State<_SolutionReader> {
+  int _page = 0;
+  int _count = 1;
+  Object? _fit;
+  late SolutionPlan _plan;
+  bool _ownTail = false; // 힌트·관련 개념을 따로 한 쪽에
+
+  void _layout(BuildContext context, Size box, bool hasTail) {
+    final fit = (box, widget.fontSize);
+    if (_fit == fit) return;
+    _fit = fit;
+    final p = widget.problem;
+    _plan = SolutionPlan.of(context, p,
+        fontSize: widget.fontSize,
+        column: box.width,
+        height: box.height - _bottom,
+        empty: '해설이 없어요.', onReady: () {
+      if (mounted) setState(() => _fit = null);
+    });
+    final room = box.height - _bottom;
+    _ownTail = hasTail && _plan.ready && _plan.lastHeight > room * .9;
+    final now = _plan.count + (_ownTail ? 1 : 0);
+    if (now != _count) {
+      _page = (_page * now / _count).floor().clamp(0, now - 1);
+      _count = now;
+    }
+  }
+
+  static const double _bottom = 20;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.problem, g = widget.graded;
+    final tail = [
+      if ((p.hint ?? '').isNotEmpty) ...[
+        const SizedBox(height: 20),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: AppColors.panel, borderRadius: BorderRadius.circular(AppTheme.radius)),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Padding(
+              padding: EdgeInsets.only(top: 3, right: 12),
+              child: Text('힌트', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.inkMuted)),
+            ),
+            Expanded(
+                child: MathText(p.hint!,
+                    style: TextStyle(fontSize: widget.fontSize.clamp(13, 16).toDouble(), height: 1.7))),
+          ]),
+        ),
+      ],
+      ..._relatedConcepts(context, p),
+    ];
+    return LayoutBuilder(builder: (context, all) {
+      final head = SolutionHeader.heightOf(context);
+      _layout(context, Size(all.maxWidth, math.max(80, all.maxHeight - head)), tail.isNotEmpty);
+      return Column(children: [
+        SolutionHeader(
+          key: const Key('solution-sheet-header'),
+          page: _page,
+          count: _count,
+          trailing: g == null
+              ? null
+              : MathText(
+                  g.correct ? '정답 ${g.expectedDisplay}' : '내 답 ${answerDisplay(p, g.given)}  ·  정답 ${g.expectedDisplay}',
+                  maxLines: 2,
+                  textAlign: TextAlign.end,
+                  style: TextStyle(
+                      fontSize: 15, height: 1.3, fontWeight: FontWeight.w600, color: g.correct ? AppColors.correct : AppColors.wrong)),
+          close: !widget.panel
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: IconButton(
+                    key: const Key('solution-close'),
+                    tooltip: '닫기',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close_rounded, size: 22, color: AppColors.inkSoft),
+                  ),
+                ),
+        ),
+        Expanded(
+          // ── 넘기기: 지금 장 · 넘길 수 있나 · 그쪽 장 · 넘기기 (첫 쪽에서 뒤로 밀면 판을 닫는다) ──
+          child: PageTurner(
+            pageKey: _page,
+            canTurn: (dir) => dir > 0 ? _page + 1 < _count : _page > 0 || widget.panel,
+            peek: (context, dir) =>
+                _page + dir < 0 || _page + dir >= _count ? null : _sheet(_page + dir, tail),
+            onTurn: (dir) =>
+                _page + dir < 0 ? Navigator.of(context).pop() : setState(() => _page = (_page + dir).clamp(0, _count - 1)),
+            child: _sheet(_page, tail),
+          ),
+        ),
+      ]);
+    });
+  }
+
+  Widget _sheet(int page, List<Widget> tail) => SingleChildScrollView(
+        key: ValueKey(page),
+        padding: const EdgeInsets.only(bottom: _bottom),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (page < _plan.count) SolutionPageBody(widget.problem, _plan.pages[page], fontSize: widget.fontSize),
+          if (page == _count - 1) ...tail,
+        ]),
+      );
 }
 
 /// 틀린 문제 옆 "관련 개념" — 유형이 같은 개념 페이지로 바로 간다.
@@ -400,20 +533,22 @@ List<Widget> _relatedConcepts(BuildContext context, Problem p) {
 
 /// 서술형 스스로 채점 — 모범 답안을 보며 채점 기준마다 했는지 고른다.
 /// 점수를 돌려준다 (닫으면 null). 화면 위쪽에 내 풀이가 보이도록 반쯤만 덮는다.
-Future<int?> showEssaySelfGrade(BuildContext context, Problem p, {Color color = AppColors.blue}) {
+/// [fontSize]: 화면에 보이는 문제 글자 크기 — 모범 답안도 그 크기로.
+Future<int?> showEssaySelfGrade(BuildContext context, Problem p, {Color color = AppColors.blue, double? fontSize}) {
   return showModalBottomSheet<int>(
     context: context,
     isScrollControlled: true,
     backgroundColor: AppColors.surface,
     barrierColor: AppColors.ink.withValues(alpha: .18),
-    builder: (ctx) => _EssaySheet(problem: p, color: color),
+    builder: (ctx) => _EssaySheet(problem: p, color: color, fontSize: fontSize ?? 17),
   );
 }
 
 class _EssaySheet extends StatefulWidget {
-  const _EssaySheet({required this.problem, required this.color});
+  const _EssaySheet({required this.problem, required this.color, required this.fontSize});
   final Problem problem;
   final Color color;
+  final double fontSize;
   @override
   State<_EssaySheet> createState() => _EssaySheetState();
 }
@@ -441,7 +576,7 @@ class _EssaySheetState extends State<_EssaySheet> {
     final score = _score;
     return DraggableScrollableSheet(
       expand: false,
-      initialChildSize: 0.62,
+      initialChildSize: 0.72,
       maxChildSize: 0.94,
       minChildSize: 0.3,
       builder: (ctx, scroll) => Column(children: [
@@ -475,7 +610,10 @@ class _EssaySheetState extends State<_EssaySheet> {
                 child: ProblemSolution(p,
                     empty: '모범 답안이 없어요.',
                     style: TextStyle(
-                        fontSize: 17, color: AppColors.ink, height: 1.8, fontFamily: p.texStyle ? AppTheme.texSerif : null)),
+                        fontSize: widget.fontSize,
+                        color: AppColors.ink,
+                        height: 1.8,
+                        fontFamily: p.texStyle ? AppTheme.texSerif : null)),
               ),
               const SizedBox(height: 20),
               Text(p.rubric.isEmpty ? '얼마나 맞았나요?' : '채점 기준 · 한 것만 체크',

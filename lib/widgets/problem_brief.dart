@@ -18,6 +18,7 @@ class ProblemBrief extends StatelessWidget {
     this.showSolution = false,
     this.compact = false,
     this.bare = false,
+    this.fontSize,
   });
 
   final Problem problem;
@@ -31,11 +32,14 @@ class ProblemBrief extends StatelessWidget {
   /// 과목·단원·난이도 표시 없이 문제만, 길어도 자르지 않고 (교재 해설 화면).
   final bool bare;
 
+  /// 글자 크기를 정해 줄 때 (해설 화면에서 해설과 같은 크기로).
+  final double? fontSize;
+
   @override
   Widget build(BuildContext context) {
     final p = problem;
     final origin = showsOrigin(context);
-    final fs = compact ? 14.5 : 16.0;
+    final fs = fontSize ?? (compact ? 14.5 : 16.0);
     final given = int.tryParse(studentAnswer ?? '');
     final right = int.tryParse(p.answer);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [

@@ -184,6 +184,7 @@ class ProblemSheet extends StatelessWidget {
     this.selectedChoice,
     this.revealAnswer = false,
     this.mark,
+    this.markDrawn = false,
     this.answerText,
     this.answerNote,
     this.answerBoxEmpty = true,
@@ -249,6 +250,9 @@ class ProblemSheet extends StatelessWidget {
   /// 번호 위 채점 표시: true = 초록 ○, false = 빨강 ╱, null = 없음.
   final bool? mark;
 
+  /// 채점 표시를 그리는 움직임 없이 처음부터 다 그려 둔다 (이미 채점한 문제로 넘겼을 때).
+  final bool markDrawn;
+
   /// 전에 푼 결과 (아직 다시 채점하기 전에만): 단원 줄 끝에 작은 체크 · X 로.
   final bool? previous;
 
@@ -278,6 +282,22 @@ class ProblemSheet extends StatelessWidget {
 
   static double _widthOf(double zoom) => 1000 / zoom.clamp(0.4, 2.0);
 
+  /// 문제 단(지문형이면 지문까지)의 너비.
+  static double _lineOf(double zoom, double columnFraction, bool compact) =>
+      (_widthOf(zoom) - (compact ? _compactMargin : _margin) * 2) * columnFraction.clamp(0.3, 1.0);
+
+  /// 지문이 옆에 있으면 문제는 그 오른쪽 좁은 단에.
+  static double _columnOf(double line, bool sideBySide) => sideBySide ? line * 0.47 : line;
+
+  static double _pdfWidth(PdfRegion r, double columnWidth) => math.min(columnWidth, r.rect.width * kPdfUnitsPerPt);
+
+  /// 원본 PDF 의 1포인트가 종이 좌표로 얼마로 놓이는가 (해설을 같은 크기로 보일 때 쓴다).
+  static double pdfPerPt(PdfRegion r, SheetLayout k, {bool passage = false}) {
+    final fraction = k.fractionFor(passage);
+    final column = _columnOf(_lineOf(k.zoom, fraction, k.compact), passage && fraction < 1);
+    return _pdfWidth(r, column) / r.rect.width * k.perUnit;
+  }
+
   /// 문제 단의 왼쪽 글 시작선과 오른쪽 끝 (종이 좌표) — 모눈이 사라지는 자리, 아래 줄 맞춤에 쓴다.
   static (double, double) columnSpan(
       {required double zoom, required double columnFraction, double pageShare = 1, bool compact = false}) {
@@ -295,11 +315,10 @@ class ProblemSheet extends StatelessWidget {
     final face = serif ? (p.texStyle ? AppTheme.texSerif : AppTheme.serif) : AppTheme.font;
     final correctChoice = int.tryParse(p.answer);
     final contentWidth = _widthOf(zoom);
-    final line = contentWidth - (compact ? _compactMargin : _margin) * 2;
     final sideBySide = passage != null && columnFraction < 1;
     // 문제 칸(지문형이면 지문+문제)이 차지하는 너비 — 나머지는 풀이 공간
-    final leftLine = line * columnFraction.clamp(0.3, 1.0);
-    final columnWidth = sideBySide ? leftLine * 0.47 : leftLine;
+    final leftLine = _lineOf(zoom, columnFraction, compact);
+    final columnWidth = _columnOf(leftLine, sideBySide);
     // laid out wider and scaled down to the page width; [keys.root] stays in page coordinates
     final sheet = SizedBox(
       key: keys.root,
@@ -371,7 +390,7 @@ class ProblemSheet extends StatelessWidget {
       );
 
   Widget _markOver(Size size) => TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: 1),
+        tween: Tween(begin: markDrawn ? 1 : 0, end: 1),
         duration: const Duration(milliseconds: 420),
         curve: Curves.easeOutCubic,
         builder: (context, t, _) => CustomPaint(size: size, painter: _MarkPainter(correct: mark!, progress: t)),
@@ -453,7 +472,7 @@ class ProblemSheet extends StatelessWidget {
   /// 원본 PDF 문항: PDF 영역을 그대로, 객관식은 PDF 에 찍힌 ①~⑤ 자리를 눌러 고른다.
   Widget _pdfColumn(Problem p, PdfRegion r, int? correctChoice, double columnWidth) {
     // 원문 글자(약 9~10pt)가 앱 글자(25)와 비슷한 크기가 되도록, 칸보다 넓으면 칸에 맞춘다
-    final width = math.min(columnWidth, r.rect.width * kPdfUnitsPerPt);
+    final width = _pdfWidth(r, columnWidth);
     final count = p.choiceCount;
     final overlay = p.isChoice && r.choices.isNotEmpty
         ? LayoutBuilder(builder: (context, box) {
@@ -1082,7 +1101,11 @@ class _AnswerBox extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 10),
             child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 30, runSpacing: 4, children: [
-              if (!beside && grade != null) _SheetButton(grade!, keys, fontSize: 25),
+              // 버튼 면은 글자보다 11 넓게 칠해지므로, 그만큼 들여야 답칸과 왼쪽이 맞는다
+              if (!beside && grade != null)
+                Padding(
+                    padding: const EdgeInsets.only(left: 11, top: 12, bottom: 10),
+                    child: _SheetButton(grade!, keys, fontSize: 25)),
               if (note != null) Text(note!, style: small),
               if (candidates.isNotEmpty) ...[
                 const Text('다른 후보', style: small),

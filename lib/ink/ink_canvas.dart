@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 
 import '../app/theme.dart';
 import '../services/pencil.dart';
+import '../widgets/page_turn.dart';
 import 'ink_controller.dart';
 import 'ink_model.dart';
 import 'stroke_renderer.dart';
@@ -35,7 +36,7 @@ class PaperLook {
 /// Input model (GoodNotes / Samsung Notes style):
 /// * S Pen / stylus draws with the current tool.
 /// * S Pen side button held (or eraser tip) → temporary eraser; release → back to the pen.
-/// * One finger pans, two fingers pinch-zoom (unless "finger draws" is on).
+/// * One finger pans; at the page edge a sideways push turns to the next / previous page ([InkCanvas.onTurn]). Two fingers pinch-zoom (unless "finger draws" is on).
 /// * Two-finger tap = undo, three-finger tap = redo.
 /// * Palm rejection: touches are ignored while the stylus is down or hovering.
 class InkCanvas extends StatefulWidget {
@@ -55,6 +56,10 @@ class InkCanvas extends StatefulWidget {
     this.returnButton = false,
     this.look,
     this.buttonAt,
+    this.onTurn,
+    this.canTurn,
+    this.peek,
+    this.spine = false,
   });
 
   final InkController controller;
@@ -89,6 +94,21 @@ class InkCanvas extends StatefulWidget {
   /// 지우개·올가미를 쥔 펜으로 눌러도 필기를 건드리지 않는다.
   final bool Function(Offset pagePos)? buttonAt;
 
+  /// 손가락으로 옆으로 밀어 넘기기: 1 = 다음(왼쪽으로 밀기), -1 = 이전. 종이가 손을 따라오고, 충분히 밀면 부른다.
+  /// 종이가 화면보다 넓으면(확대, 폰 세로) 그쪽 끝에 닿은 채로 시작한 손짓만 넘긴다.
+  /// 넘긴 뒤에는 새 [controller] 를 주면 새 종이가 반대쪽에서 들어온다.
+  final void Function(int dir)? onTurn;
+
+  /// 그쪽으로 넘길 것이 있나. 없으면 조금 끌려오다 제자리로 돌아간다.
+  final bool Function(int dir)? canTurn;
+
+  /// 책장을 넘기는 동안 밑에 비치는 그쪽 종이의 내용 (종이 좌표, 너비 1000, 처음 배율·왼쪽 위부터).
+  /// 보기만 하는 그림이라 필기도 함께 그려 줄 수 있다. null 이면 빈 종이가 비친다.
+  final Widget? Function(BuildContext context, int dir)? peek;
+
+  /// 두 쪽 펼침: 책장이 종이 가운데(책등)를 축으로 넘어간다.
+  final bool spine;
+
   /// [ms] (epoch) 뒤로 펜이 화면에 닿은 적이 있나.
   static bool penUsedSince(int ms) => InkCanvasState._lastStylusContact > ms;
 
@@ -108,7 +128,10 @@ class _Ptr {
   _Ptr(this.kind, this.start, this.downAt) : last = start;
 }
 
-class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixin {
+/// 손가락 하나의 손짓이 넘기기인지: 아직 모름 · 넘기는 중 · 아님(종이 옮기기).
+enum _Swipe { unknown, turning, no }
+
+class InkCanvasState extends State<InkCanvas> with TickerProviderStateMixin {
   InkController get c => widget.controller;
 
   late double _zoom = widget.initialZoom;
@@ -153,9 +176,25 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
   Duration _lastFlingTick = Duration.zero;
   final List<(int, Offset)> _panTrail = [];
 
+  // 옆으로 밀어 넘기기
+  late final TurnMotion _turn;
+  @visibleForTesting
+  TurnMotion get motion => _turn;
+  final _live = GlobalKey(); // 지금 종이
+  _Swipe _swipe = _Swipe.unknown;
+  double _pullBase = 0, _pullFrom = 0;
+  final List<(int, double)> _turnTrail = [];
+  bool _atLeft = true, _atRight = true; // 손짓을 시작할 때 종이의 그쪽 끝이 보였나
+
   double get _fit => _viewport.width <= 0 ? 1 : _viewport.width / kPageWidth;
   double get scale => _fit * _zoom;
   double get zoom => _zoom;
+
+  /// 넘기는 중인가: 책장을 붙잡고 있거나, 넘어가는 중이거나, 새 종이를 기다리는 동안.
+  bool get turning => switch (_turn.phase) {
+        TurnPhase.held || TurnPhase.moving || TurnPhase.waiting => true,
+        TurnPhase.idle || TurnPhase.covering => false,
+      };
 
   Offset toPage(Offset local) => (local - _offset) / scale;
 
@@ -163,6 +202,7 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
   void initState() {
     super.initState();
     _ticker = createTicker(_onFling);
+    _turn = TurnMotion(vsync: this, onTurn: (d) => widget.onTurn?.call(d));
     c.addListener(_onController);
     Pencil.taps.addListener(_onPencilTap);
     // 연필 결이 준비되면 그 전에 그린 연필 획을 다시 그린다
@@ -179,6 +219,15 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
     if (old.controller != widget.controller) {
       old.controller.removeListener(_onController);
       widget.controller.addListener(_onController);
+      if (_turn.phase == TurnPhase.waiting) {
+        _arrived();
+      } else if (_turn.busy) {
+        // 넘어가는 사이에 버튼으로 먼저 바뀌었으면 그 손짓은 여기서 끝난다 (두 장 넘어가지 않게)
+        _dropTurn();
+        _zoom = widget.initialZoom;
+        _offset = Offset.zero;
+        _clamp();
+      }
     }
     if (old.initialZoom != widget.initialZoom) {
       _zoom = widget.initialZoom;
@@ -191,6 +240,7 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
     c.removeListener(_onController);
     Pencil.taps.removeListener(_onPencilTap);
     _ticker.dispose();
+    _turn.dispose();
     super.dispose();
   }
 
@@ -208,6 +258,7 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
 
   // ---------------- public helpers ----------------
   void resetView() {
+    _dropTurn();
     setState(() {
       _zoom = widget.initialZoom;
       _offset = Offset.zero;
@@ -222,6 +273,7 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
   }
 
   void _zoomAround(Offset focal, double z) {
+    _dropTurn();
     z = z.clamp(widget.minZoom, widget.maxZoom);
     final pagePt = toPage(focal);
     setState(() {
@@ -249,6 +301,127 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
     final dy = _offset.dy.clamp(minY, 0.0);
     _offset = Offset(dx, dy);
   }
+
+  // ---------------- 옆으로 밀어 넘기기 ----------------
+  /// 버튼으로 넘기기: 손으로 넘길 때와 같은 책장이 저절로 넘어가고, 끝나면 [InkCanvas.onTurn] 을 부른다.
+  /// 그쪽에 넘길 것이 없거나 손·펜이 종이를 쓰는 중이면 아무것도 안 한다. 잇달아 부르면 앞의 것을 바로 마치고 이어서 넘긴다.
+  Future<void> turn(int dir) async {
+    bool can() =>
+        mounted &&
+        widget.onTurn != null &&
+        _drawPointer == null &&
+        _swipe != _Swipe.turning &&
+        (widget.canTurn?.call(dir) ?? true);
+    if (!can()) return;
+    while (_turn.busy) {
+      await _turn.clearWay();
+      if (!can() || _turn.phase == TurnPhase.held) return;
+    }
+    _startTurn(dir, Offset(dir > 0 ? _viewport.width : 0, _viewport.height * .8));
+    await _turn.glide();
+  }
+
+  void _startTurn(int dir, Offset at) {
+    _ticker.stop();
+    double? spine;
+    if (widget.spine && (_zoom / widget.initialZoom - 1).abs() < .02) {
+      final x = _offset.dx + kPageWidth / 2 * scale;
+      if (x > _viewport.width * .25 && x < _viewport.width * .75) spine = x;
+    }
+    _turn.start(dir,
+        x0: at.dx,
+        width: _viewport.width,
+        grip: at.dy / math.max(1, _viewport.height),
+        spine: spine,
+        real: widget.canTurn?.call(dir) ?? true,
+        plain: MediaQuery.maybeDisableAnimationsOf(context) ?? false);
+  }
+
+  /// 넘기기 손짓인지 정한다. 가로로 뚜렷하게 밀었고, 그쪽 끝이 보이는 채로 시작했을 때만.
+  void _judgeSwipe(Offset focal, List<Offset> pts) {
+    final d = focal - _gestureStartFocal;
+    if (_swipe != _Swipe.unknown || d.distance < 18) return;
+    final spread = pts.length < 2 ? 1.0 : _spread(pts) / _gestureStartDist;
+    final edge = d.dx < 0 ? _atRight : _atLeft;
+    final turn = widget.onTurn != null && edge && d.dx.abs() > d.dy.abs() * 1.4 && spread > .88 && spread < 1.14;
+    _swipe = turn ? _Swipe.turning : _Swipe.no;
+    if (!turn) return;
+    _startTurn(d.dx < 0 ? 1 : -1, _gestureStartFocal);
+    _pullBase = 0;
+    _pullFrom = focal.dx;
+    _turnTrail.clear();
+  }
+
+  void _dragTurn(PointerEvent e, Offset focal) {
+    _turnTrail.add((_ms(e) ?? _now, focal.dx));
+    if (_turnTrail.length > 6) _turnTrail.removeAt(0);
+    _turn.drag(_pullBase - _turn.dir * (focal.dx - _pullFrom), grip: focal.dy / math.max(1, _viewport.height));
+  }
+
+  void _endTurn(PointerEvent e, {required bool cancelled}) {
+    _swipe = _Swipe.unknown;
+    var speed = 0.0; // 넘기는 쪽으로, px/ms
+    if (_turnTrail.length >= 2 && (_ms(e) ?? _now) - _turnTrail.last.$1 < 60) {
+      final a = _turnTrail.first, b = _turnTrail.last;
+      speed = -_turn.dir * (b.$2 - a.$2) / math.max(1, b.$1 - a.$1);
+    }
+    _turn.release(speed: speed, cancelled: cancelled);
+  }
+
+  /// 넘긴 뒤 새 종이가 왔다: 처음 배율·왼쪽 위에 놓고, 그려지면 덮어 둔 종이를 걷는다.
+  void _arrived() {
+    _zoom = widget.initialZoom;
+    _offset = Offset.zero;
+    _clamp();
+    // 기다리는 사이에 짚은 손가락은 새 종이에서 이어진다
+    if (_touches.isNotEmpty) _beginGesture();
+    _turn.arrived(() => _live.currentContext != null && pageDrawn(_live.currentContext!));
+  }
+
+  /// 손짓 도중에 펜이 닿았다: 바로 제자리에.
+  void _dropTurn() {
+    if (_swipe == _Swipe.turning) _swipe = _Swipe.no;
+    if (_turn.phase != TurnPhase.waiting) _turn.clear();
+  }
+
+  /// 그쪽 종이를 처음 배율로 왼쪽 위부터 놓는다 (넘기는 동안만 만든다).
+  Widget _peekPaper(Widget? content) {
+    final look = widget.look;
+    final s = _fit * widget.initialZoom;
+    final room = _viewport.height / s;
+    final h = look != null ? room : math.min(c.pageHeight, room);
+    return ClipRect(
+      child: ColoredBox(
+        color: look?.color ?? _desk,
+        child: Stack(children: [
+          Positioned(
+            left: math.max(0, (_viewport.width - kPageWidth * s) / 2),
+            top: 0,
+            child: Transform.scale(
+              scale: s,
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: kPageWidth,
+                height: h,
+                child: Stack(clipBehavior: Clip.none, children: [
+                  Positioned.fill(child: CustomPaint(painter: _paper)),
+                  if (content != null) Positioned(left: 0, top: 0, width: kPageWidth, child: content),
+                ]),
+              ),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  /// 종이 밖 바탕.
+  static const _desk = AppColors.paperDeep;
+  PaperPainter get _paper => PaperPainter(
+        style: widget.paper ?? c.settings.paper,
+        color: widget.paperColor ?? const Color(0xFFFFFDF8),
+        look: widget.look,
+      );
 
   // ---------------- pointer handling ----------------
   bool _isStylus(PointerDeviceKind k) => k == PointerDeviceKind.stylus || k == PointerDeviceKind.invertedStylus;
@@ -315,6 +488,35 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
     final now = _now;
     final isStylus = _isStylus(e.kind);
     final isMouse = e.kind == PointerDeviceKind.mouse;
+    if (e.kind != PointerDeviceKind.touch || c.placing.value != null) {
+      _dropTurn();
+    } else if (_turn.phase == TurnPhase.moving && _touches.isEmpty && !_isPalm(e)) {
+      if (_turn.finishing && _turn.q > .8) {
+        _turn.land(); // 거의 다 넘어갔다: 마저 넘기고 이 손가락은 새 종이의 것
+      } else {
+        // 넘어가던 책장을 그 자리에서 붙잡는다
+        _resetGesture(now);
+        _maxTouchesInGesture = 1;
+        _tapEligible = false;
+        _touches[e.pointer] = _Ptr(e.kind, e.localPosition, now);
+        _turn.grab();
+        _swipe = _Swipe.turning;
+        _beginGesture();
+        return;
+      }
+    }
+    if (_turn.phase == TurnPhase.waiting) {
+      // 종이가 바뀌는 사이의 손길: 손가락으로 미는 것만 새 종이에서 이어 받는다
+      if (e.kind != PointerDeviceKind.touch || c.settings.fingerDraws || _isPalm(e)) {
+        _ignored.add(e.pointer);
+        return;
+      }
+      _resetGesture(now);
+      _multiTouchMoved = true; // 누르기로 치지 않는다
+      _touches[e.pointer] = _Ptr(e.kind, e.localPosition, now);
+      _beginGesture();
+      return;
+    }
 
     // 자리 고르기(함수 그래프 놓기) — 그리는 대신 누른 자리를 받는다
     final req = c.placing.value;
@@ -338,6 +540,7 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
       // hands already resting on the screen must not pan while the pen writes
       _ignored.addAll(_touches.keys);
       _touches.clear();
+      _dropTurn();
       if (_holdButton(e)) return;
       _startDraw(e, stylus: isStylus || isMouse);
       if (isStylus) widget.onStylusDown?.call();
@@ -419,9 +622,19 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
   void _beginGesture() {
     final pts = _touches.values.map((t) => t.last).toList();
     if (pts.isEmpty) return;
+    if (_swipe == _Swipe.turning) {
+      _pullBase = _turn.pull;
+      _turnTrail.clear();
+    } else {
+      _swipe = _Swipe.unknown;
+      final over = _viewport.width - kPageWidth * scale; // 0 이상이면 종이가 화면에 다 들어온다
+      _atLeft = over >= -.5 || _offset.dx >= -.5;
+      _atRight = over >= -.5 || _offset.dx <= over + .5;
+    }
     _gestureStartZoom = _zoom;
     _gestureStartOffset = _offset;
     _gestureStartFocal = _centroid(pts);
+    _pullFrom = _gestureStartFocal.dx;
     _gestureStartDist = pts.length >= 2 ? _spread(pts) : 1;
     _panTrail.clear();
   }
@@ -466,10 +679,15 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
     if (t == null) return;
     t.last = e.localPosition;
     if ((t.last - t.start).distance > 14) _multiTouchMoved = true;
-    if (!widget.interactive) return;
+    if (!widget.interactive || _turn.phase == TurnPhase.waiting) return;
     if (_drawPointer != null && _drawIsStylus) return; // never move the page under the pen
     final pts = _touches.values.map((t) => t.last).toList();
     final focal = _centroid(pts);
+    _judgeSwipe(focal, pts);
+    if (_swipe == _Swipe.turning) {
+      _dragTurn(e, focal);
+      return;
+    }
     setState(() {
       if (pts.length >= 2) {
         final z = (_gestureStartZoom * _spread(pts) / _gestureStartDist).clamp(widget.minZoom, widget.maxZoom);
@@ -522,7 +740,9 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
     }
     final t = _touches.remove(e.pointer);
     if (t == null) return;
-    if (_touches.isEmpty) {
+    if (_touches.isEmpty && _swipe == _Swipe.turning) {
+      _endTurn(e, cancelled: cancelled);
+    } else if (_touches.isEmpty) {
       final now = _now;
       final quick = now - _gestureStartedAt < 320;
       final penDuring = _lastStylusContact >= _gestureStartedAt;
@@ -587,7 +807,7 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
   }
 
   void _onSignal(PointerSignalEvent e) {
-    if (e is PointerScrollEvent && widget.interactive) {
+    if (e is PointerScrollEvent && widget.interactive && !_turn.busy) {
       setState(() {
         _offset -= e.scrollDelta;
         _clamp(grow: true);
@@ -636,12 +856,12 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
 
   @override
   Widget build(BuildContext context) {
-    final paper = widget.paper ?? c.settings.paper;
     final look = widget.look;
     return LayoutBuilder(builder: (context, box) {
       final newViewport = Size(box.maxWidth, box.maxHeight);
       if (newViewport != _viewport) {
         _viewport = newViewport;
+        _dropTurn();
         _clamp();
       }
       final s = scale;
@@ -661,47 +881,46 @@ class InkCanvasState extends State<InkCanvas> with SingleTickerProviderStateMixi
         onPointerHover: _onHover,
         onPointerSignal: _onSignal,
         child: ClipRect(
-          child: Stack(
-            children: [
-              Positioned.fill(child: ColoredBox(color: look?.color ?? const Color(0xFFE3E7E2))),
-              Positioned(
-                left: 0,
-                top: 0,
-                child: Transform(
-                  transform: m,
-                  child: SizedBox(
-                    width: kPageWidth,
-                    height: c.pageHeight,
-                    child: Stack(
-                      children: [
-                        Positioned.fill(
-                          child: RepaintBoundary(
-                            child: CustomPaint(
-                              painter: PaperPainter(
-                                style: paper,
-                                color: widget.paperColor ?? const Color(0xFFFFFDF8),
-                                look: look,
-                              ),
+          child: TurnStage(
+            motion: _turn,
+            paper: look?.color ?? AppColors.paper,
+            peek: widget.peek,
+            frame: _peekPaper,
+            child: Stack(
+              key: _live,
+              children: [
+                Positioned.fill(child: ColoredBox(color: look?.color ?? _desk)),
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  child: Transform(
+                    transform: m,
+                    child: SizedBox(
+                      width: kPageWidth,
+                      height: c.pageHeight,
+                      child: Stack(
+                        children: [
+                          Positioned.fill(
+                            child: RepaintBoundary(child: CustomPaint(painter: _paper)),
+                          ),
+                          if (widget.underlay != null)
+                            Positioned(
+                                left: 0, top: 0, width: kPageWidth, child: RepaintBoundary(child: widget.underlay!)),
+                          Positioned.fill(
+                            child: RepaintBoundary(
+                              child: CustomPaint(painter: CommittedInkPainter(c)),
                             ),
                           ),
-                        ),
-                        if (widget.underlay != null)
-                          Positioned(
-                              left: 0, top: 0, width: kPageWidth, child: RepaintBoundary(child: widget.underlay!)),
-                        Positioned.fill(
-                          child: RepaintBoundary(
-                            child: CustomPaint(painter: CommittedInkPainter(c)),
+                          Positioned.fill(
+                            child: RepaintBoundary(child: CustomPaint(painter: ActiveInkPainter(c, s))),
                           ),
-                        ),
-                        Positioned.fill(
-                          child: RepaintBoundary(child: CustomPaint(painter: ActiveInkPainter(c, s))),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       );

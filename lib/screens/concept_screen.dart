@@ -134,8 +134,10 @@ class _ConceptScreenState extends State<ConceptScreen> with WidgetsBindingObserv
   late AppState _app;
   bool _init = false;
   late int _index = widget.index.clamp(0, widget.concepts.length - 1);
+  late int _goal = _index; // 넘어가는 중인 개념 (다 불러오면 _index 가 된다)
   InkController? _ink;
   NoteSession? _note;
+  final Map<int, (NoteSession, InkController)> _near = {}; // 앞뒤 개념의 필기. 넘기는 동안 비치고, 넘기면 바로 뜬다
   Timer? _save;
   final GlobalKey<InkCanvasState> _canvas = GlobalKey<InkCanvasState>();
   final GlobalKey _sheetKey = GlobalKey();
@@ -157,41 +159,92 @@ class _ConceptScreenState extends State<ConceptScreen> with WidgetsBindingObserv
 
   Future<void> _open(int i) async {
     _flush();
+    _goal = i;
     final seq = ++_loadSeq;
     final concept = widget.concepts[i];
-    final c = InkController(settings: _app.ink);
-    final note = await _app.notes.open(_app.conceptNotePath(concept.id));
-    if (!mounted || seq != _loadSeq) {
-      note.close();
-      c.dispose();
-      return;
-    }
+    final (note, c) = _near.remove(i) ?? await _paper(i);
+    if (!mounted || seq != _loadSeq) return _close((note, c));
     _flush(); // 여는 사이에 앞 종이에 더 쓴 획
-    final old = _ink;
-    if (old != null) {
+    final old = _ink, oldNote = _note;
+    if (old != null && oldNote != null) {
       old.committed.removeListener(_changed);
-      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+      old.clearSelection();
+      old.cancelPlacing();
+      c.tool = old.tool;
+      _near[_index] = (oldNote, old);
     }
-    final doc = note.load();
-    if (!doc.isEmpty) c.load(doc);
     c.committed.addListener(_changed);
-    _note?.close();
-    _note = note
-      ..beforeRemote = _flush
-      ..onRemote = (put, drop, height) {
-        c.mergeRemote(put, drop, pageHeight: height);
-        return true;
-      };
+    _note = note;
     setState(() {
       _index = i;
       _ink = c;
     });
     _app.setConceptRead(concept.id, true);
-    _canvas.currentState?.scrollToTop();
+    _canvas.currentState?.resetView();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _prepare(seq));
     // 글이 길면 종이도 그만큼 길게 (글을 다 그린 뒤 높이를 잰다)
     for (final ms in [0, 400]) {
       Future<void>.delayed(Duration(milliseconds: ms), _fitPage);
     }
+  }
+
+  /// 필기를 읽어 놓은 종이.
+  Future<(NoteSession, InkController)> _paper(int i) async {
+    final note = await _app.notes.open(_app.conceptNotePath(widget.concepts[i].id));
+    final doc = note.load();
+    final c = InkController(settings: _app.ink);
+    if (!doc.isEmpty) c.load(doc);
+    note
+      ..beforeRemote = _flush
+      ..onRemote = (put, drop, height) {
+        c.mergeRemote(put, drop, pageHeight: height);
+        return true;
+      };
+    return (note, c);
+  }
+
+  void _close((NoteSession, InkController) paper) {
+    paper.$1.close();
+    WidgetsBinding.instance.addPostFrameCallback((_) => paper.$2.dispose());
+  }
+
+  /// 앞뒤 개념의 필기를 미리 연다. 나머지는 닫는다.
+  Future<void> _prepare(int seq) async {
+    if (!mounted || seq != _loadSeq) return;
+    final want = [for (final i in [_index + 1, _index - 1]) if (i >= 0 && i < widget.concepts.length) i];
+    _near.removeWhere((i, p) {
+      if (want.contains(i)) return false;
+      _close(p);
+      return true;
+    });
+    for (final i in want) {
+      if (_near.containsKey(i)) continue;
+      final p = await _paper(i);
+      if (!mounted || seq != _loadSeq || _near.containsKey(i)) return _close(p);
+      _near[i] = p;
+    }
+  }
+
+  bool _canStep(int dir) => _goal + dir >= 0 && _goal + dir < widget.concepts.length;
+  void _step(int dir) {
+    if (_canStep(dir)) _open(_goal + dir);
+  }
+
+  /// 버튼: 손으로 넘길 때와 같은 책장이 넘어간다 (3D 수업은 바로).
+  void _turnBy(int dir) {
+    final sheet = _canvas.currentState;
+    sheet == null ? _step(dir) : sheet.turn(dir);
+  }
+
+  /// 넘기는 동안 밑에 비치는 앞뒤 개념 (필기까지, 보기만). 3D 수업은 웹 화면이라 비치지 않는다.
+  Widget? _peek(BuildContext context, int dir) {
+    if (!_canStep(dir)) return null;
+    final c = widget.concepts[_goal + dir], ink = _near[_goal + dir]?.$2;
+    if (c.lesson3d.isNotEmpty || ink == null) return null;
+    return Stack(children: [
+      ConceptSheet(key: ValueKey('peek-${c.id}'), concept: c, serif: _app.settings.examFont),
+      Positioned.fill(child: CustomPaint(painter: CommittedInkPainter(ink))),
+    ]);
   }
 
   void _fitPage() {
@@ -227,12 +280,12 @@ class _ConceptScreenState extends State<ConceptScreen> with WidgetsBindingObserv
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _flush();
-    _note?.close();
-    final c = _ink;
-    if (c != null) {
+    final c = _ink, note = _note;
+    if (c != null && note != null) {
       c.committed.removeListener(_changed);
-      WidgetsBinding.instance.addPostFrameCallback((_) => c.dispose());
+      _close((note, c));
     }
+    _near.values.forEach(_close);
     super.dispose();
   }
 
@@ -250,15 +303,18 @@ class _ConceptScreenState extends State<ConceptScreen> with WidgetsBindingObserv
     final read = app.isConceptRead(c.id);
     final ps = _problems();
     final lesson = c.lesson3d.isNotEmpty;
-    void solve() =>
-        SolveScreen.open(context, title: c.title.isEmpty ? '개념 문제' : '${c.title} · 문제', problems: ps);
-    TextButton turn(String key, String label, int to) => TextButton(
+    void solve() => SolveScreen.open(context,
+        title: c.title.isEmpty ? '개념 문제' : '${c.title} · 문제',
+        problems: ps,
+        backLabel: '개념으로',
+        solutionAfterGrade: true);
+    TextButton turn(String key, String label, int dir) => TextButton(
           key: Key(key),
           style: TextButton.styleFrom(minimumSize: const Size(56, 48)),
-          onPressed: to < 0 || to >= widget.concepts.length ? null : () => _open(to),
+          onPressed: _canStep(dir) ? () => _turnBy(dir) : null,
           child: Text(label),
         );
-    final prev = turn('lesson-prev', '이전', _index - 1), next = turn('lesson-next', '다음', _index + 1);
+    final prev = turn('lesson-prev', '이전', -1), next = turn('lesson-next', '다음', 1);
     final many = widget.concepts.length > 1;
     final solveButton = ps.isEmpty
         ? null
@@ -293,6 +349,9 @@ class _ConceptScreenState extends State<ConceptScreen> with WidgetsBindingObserv
                         child: InkCanvas(
                           key: _canvas,
                           controller: ink,
+                          onTurn: _step,
+                          canTurn: _canStep,
+                          peek: _peek,
                           underlay: NotificationListener<SizeChangedLayoutNotification>(
                             // 그림이 다 풀려 높이가 정해지면(또는 바뀌면) 종이도 그만큼 늘린다
                             onNotification: (_) {

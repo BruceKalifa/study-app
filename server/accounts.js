@@ -11,6 +11,7 @@
  *    GET    /api/me
  *    POST   /api/me                  { name?, grade? }
  *    POST   /api/me/password         { current, next }
+ *    POST   /api/me/learning         { on, version }   (학생) "AI 학습에 활용" 선택 동의 켜기·끄기. 끄면 모아 둔 손글씨가 지워진다 (docs/learning-api.md)
  *
  *  학생:
  *    POST   /api/student/teachers    { code }          선생님 초대 코드로 연결
@@ -65,6 +66,7 @@ const COHORTS = {
 for (const [k, v] of Object.entries(COHORTS)) v.closed = CLOSED.has(k);
 const CLOSED_MSG = '지금은 고등학생·N수생 가입을 받지 않아요 (대학생·취준생·편입생만 가입할 수 있어요)';
 const DEFAULT_COHORTS = ['univ', 'hyu', 'job', 'transfer']; // 처음 켤 때(또는 그 부류 코드가 하나도 없을 때) 코드를 만들어 두는 부류
+const MAX_CONSENT_LOG = 200; // 켜고 끈 이력
 const CODE_RE = /^[A-Z0-9][A-Z0-9-]{3,23}$/;
 const MAX_INVITE_SIGNUPS = 3; // 친구 초대장 하나로 가입할 수 있는 계정 수
 const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 헷갈리는 0/O, 1/I 제외
@@ -146,6 +148,12 @@ function cleanAttempt(a) {
     mode: s(a.mode, 20) || 'practice',
     ...(a.v === 2 ? { v: 2 } : {}), // 공부시간을 저절로 재고 새 복습 규칙을 쓰는 앱에서 푼 것
   };
+}
+
+/** 학습에 활용하는 데 동의한 학생이면 { since }: 이때부터의 것만 쓴다 (켠 때와 마지막 기록 초기화 가운데 나중). 아니면 null */
+function learningOf(u, record) {
+  if (!u || u.role !== 'student' || !u.learning || u.learning.on !== true) return null;
+  return { since: Math.max(u.learning.at || 0, (record && record.reset) || 0) };
 }
 
 function createAccountsApi({ dataDir, log, seedFile }) {
@@ -305,6 +313,32 @@ function createAccountsApi({ dataDir, log, seedFile }) {
     if (u.school) out.school = u.school;
     return out;
   }
+  // ── "AI 학습에 활용" 선택 동의 ──
+  // u.learning = { on, version: 동의한 문구 판, at: 지금 상태가 된 때, log: [{ on, version, at }] }. 없으면 한 번도 켜지 않은 것 = 꺼짐.
+  let forgetLearning = async () => {}; // 모아 둔 손글씨 지우기 (server.js 가 learning.js 를 잇는다)
+  function consentVersion(v) {
+    if (!Number.isInteger(v) || v < 1 || v > 9999) throw new HttpError(400, '동의 문구의 판 번호가 없어요');
+    return v;
+  }
+  function noteConsent(u, on, version) {
+    const had = u.learning || { on: false, version: 0, at: 0, log: [] };
+    if (had.on === on && (!on || had.version === version)) return;
+    const at = Date.now();
+    u.learning = { on, version: on ? version : had.version, at: had.on === on ? had.at : at,
+      log: [...had.log, { on, version: on ? version : had.version, at }].slice(-MAX_CONSENT_LOG) };
+  }
+  const learningView = (u) => ({ on: !!(u.learning && u.learning.on), version: (u.learning && u.learning.version) || 0, at: (u.learning && u.learning.at) || 0 });
+
+  async function setLearning(req, u) {
+    need(u, 'student');
+    const b = await readJson(req, 4096);
+    if (typeof b.on !== 'boolean') throw new HttpError(400, 'on 은 true/false 여야 해요');
+    noteConsent(u, b.on, b.on ? consentVersion(b.version) : 0);
+    if (!await accounts.save()) throw new HttpError(503, '지금은 저장할 수 없어요. 잠시 뒤에 다시 시도해 주세요', 'save_failed');
+    if (!b.on) await forgetLearning(u.id);
+    return meView(u);
+  }
+
   function brief(u) {
     return u ? { id: u.id, name: u.name, ...(u.role === 'student' ? { grade: gradesOf(u).join(' · ') } : {}) } : null;
   }
@@ -361,6 +395,7 @@ function createAccountsApi({ dataDir, log, seedFile }) {
       out.studentCount = studentsOf(u).length;
     } else {
       out.teachers = u.teachers.map((id) => brief(byId.get(id))).filter(Boolean);
+      out.learning = learningView(u);
     }
     return out;
   }
@@ -400,6 +435,8 @@ function createAccountsApi({ dataDir, log, seedFile }) {
         throw new HttpError(403, `이 추천코드는 ${COHORTS[sc.cohort].label}만 쓸 수 있어요${allowed.length <= 4 ? ` (${allowed.join('·')})` : ''}`);
       }
     }
+    // 선택 동의: 분명히 켠 것만 (안 보내거나 꺼져 있으면 꺼진 채로 가입한다)
+    const learning = role === 'student' && b.learning && b.learning.on === true ? consentVersion(b.learning.version) : 0;
     const grade = grades[0] || '';
     const school = charLen(lineText(b.school)) <= LIMITS.school ? lineText(b.school) : '';
     checkSignupRate(clientIp(req));
@@ -417,6 +454,7 @@ function createAccountsApi({ dataDir, log, seedFile }) {
     };
     if (school) u.school = school;
     if (role === 'student') { u.grade = grade; u.grades = grades; u.teachers = []; u.signupCode = sc.code; u.cohort = sc.cohort; sc.uses = (sc.uses || 0) + 1; }
+    if (role === 'student' && learning) noteConsent(u, true, learning);
     if (role === 'teacher') u.inviteCode = uniqueInvite();
     if (byLogin.has(loginId)) throw new HttpError(409, '이미 쓰고 있는 아이디입니다'); // scrypt 기다리는 사이 같은 아이디
     if (sc && sc.invite) { // 기다리는 사이 같은 초대장으로 가입한 사람까지 센다
@@ -533,6 +571,7 @@ function createAccountsApi({ dataDir, log, seedFile }) {
     need(u, 'student');
     const b = await readJson(req, MAX_BODY_BYTES);
     const r = recordOf(u.id);
+    const resetBefore = r.reset || 0;
     const merge = openSync(r, b);
     let stored = 0;
     if (b.attempts !== undefined) {
@@ -569,6 +608,8 @@ function createAccountsApi({ dataDir, log, seedFile }) {
     r.syncedAt = Date.now();
     // 받아 가기만 한 요청에는 파일을 다시 쓰지 않는다
     if (changed || changes === undefined || b.learner !== undefined || b.wrongNote !== undefined) await persist(study, accounts);
+    // 기록을 초기화하면 모아 둔 답칸 손글씨도 함께 지운다. 못 지워도 그 전의 것은 내보내지 않는다 (learningOf 의 since)
+    if ((r.reset || 0) > resetBefore) await forgetLearning(u.id).catch((e) => log(`learning: ${e.message}`));
     return { ok: true, stored, total: r.attempts.length, syncedAt: r.syncedAt, ...(changes ? { changes } : {}) };
   }
 
@@ -783,6 +824,7 @@ function createAccountsApi({ dataDir, log, seedFile }) {
       if (parts.length === 1 && m === 'GET') return ok(meView(u));
       if (parts.length === 1 && m === 'POST') return ok(await updateMe(req, u));
       if (parts.length === 2 && b === 'password' && m === 'POST') return ok(await changePassword(req, u));
+      if (parts.length === 2 && b === 'learning' && m === 'POST') return ok(await setLearning(req, u));
     }
     if (a === 'student') {
       if (b === 'teachers' && parts.length === 2 && m === 'POST') return ok(await joinTeacher(req, u));
@@ -822,6 +864,8 @@ function createAccountsApi({ dataDir, log, seedFile }) {
     brief,
     setCounts: (fn) => { countsFor = fn; },
     setBillingHooks: (h) => { hooks = h; },
+    setForgetLearning: (fn) => { forgetLearning = fn; },
+    learningOf: (id) => learningOf(byId.get(id), study.data.students[id]),
     /** 선생님으로 로그인한 요청이면 그 id, 아니면 null */
     teacherOf: (req) => { try { const u = auth(req); return u.role === 'teacher' ? u.id : null; } catch (_) { return null; } },
     allStudents: () => users().filter((u) => u.role === 'student'),
@@ -829,4 +873,4 @@ function createAccountsApi({ dataDir, log, seedFile }) {
   };
 }
 
-module.exports = { createAccountsApi, cleanAttempt, dayOf };
+module.exports = { createAccountsApi, cleanAttempt, dayOf, learningOf };

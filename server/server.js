@@ -24,6 +24,7 @@ const { createQuestionsApi } = require('./questions');
 const { createBooksApi } = require('./books');
 const { createNotesApi } = require('./notes');
 const { createFeedbackApi } = require('./feedback');
+const { createLearningApi } = require('./learning');
 const { clientIp, viaProxy, sendError } = require('./http-util');
 const { readText, refuseWhileStuck } = require('./json-store');
 
@@ -533,6 +534,8 @@ const questionsApi = openOrStop(() => createQuestionsApi({ dataDir: DATA_DIR, ac
 const booksApi = openOrStop(() => createBooksApi({ dataDir: DATA_DIR, accounts: accountsApi, covers: (u, ids) => billingApi.covers(u, ids) }));
 const notesApi = createNotesApi({ dataDir: DATA_DIR, accounts: accountsApi }); // 여러 기기에서 이어 쓰는 필기 (docs/notes-api.md)
 const feedbackApi = openOrStop(() => createFeedbackApi({ dataDir: DATA_DIR, accounts: accountsApi, checkKey: contentApi.checkKey })); // 버그·불편 신고 (docs/feedback-api.md)
+const learningApi = createLearningApi({ dataDir: DATA_DIR, accounts: accountsApi }); // 동의한 학생의 답칸 손글씨와 답 (docs/learning-api.md)
+accountsApi.setForgetLearning(learningApi.removeUser);
 
 // ───────────────────────── HTTP (정적 파일) ─────────────────────────
 const MIME = {
@@ -581,6 +584,7 @@ const server = http.createServer((req, res) => {
   if (booksApi.handle(req, res, reqUrl)) return;
   if (notesApi.handle(req, res, reqUrl)) return;
   if (feedbackApi.handle(req, res, reqUrl)) return;
+  if (learningApi.handle(req, res, reqUrl)) return;
   // 문제 콘텐츠 API (앱 다운로드용 /api/content/…, 출제 웹용 /api/admin/…)
   if (contentApi.handle(req, res, reqUrl)) return;
   if (urlPath === '/admin' || urlPath === '/admin/business' || urlPath === '/books') {

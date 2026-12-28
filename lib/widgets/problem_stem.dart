@@ -60,7 +60,9 @@ class ProblemSolution extends StatelessWidget {
     final perPt = (style.fontSize ?? 16) / 9.5;
     return LayoutBuilder(builder: (context, box) {
       final w = box.maxWidth.isFinite ? box.maxWidth.clamp(0.0, r.rect.width * perPt) : r.rect.width * perPt;
-      return SizedBox(width: w, child: PdfRegionView.region(r));
+      final view = SizedBox(width: w, child: PdfRegionView.region(r));
+      // 목록이나 늘려 놓은 칸처럼 폭이 정해져 내려오면 그 폭으로 커져 버린다: 정한 크기를 지킨다
+      return box.hasTightWidth ? Align(alignment: Alignment.topLeft, heightFactor: 1, child: view) : view;
     });
   }
 }

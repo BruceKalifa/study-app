@@ -106,10 +106,12 @@ class Updater {
   }
 
   /// Downloads the APK into the cache folder (the installer reads it from there). Reports 0..1.
-  static Future<File> download(AppUpdate u, {void Function(double progress)? onProgress}) async {
+  /// [reuse]: 끝까지 받아 둔 파일이 있으면 다시 받지 않는다.
+  static Future<File> download(AppUpdate u, {void Function(double progress)? onProgress, bool reuse = false}) async {
     final dir = Directory('${(await getTemporaryDirectory()).path}/updates');
     await dir.create(recursive: true);
     final file = File('${dir.path}/pulinote-${u.build}.apk');
+    if (reuse && await file.exists()) return file;
     final part = File('${file.path}.part');
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
     try {
@@ -152,6 +154,40 @@ class Updater {
     } catch (_) {
       return false;
     }
+  }
+
+  /// 묻지 않고 설치할 수 있나 (안드로이드 12+, "이 출처의 앱 설치" 허용됨).
+  static Future<bool> canSilent() async {
+    try {
+      return await _ch.invokeMethod<bool>('canSilent') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 데이터 요금이 드는 연결인가 (모르면 그렇다고 본다).
+  static Future<bool> metered() async {
+    try {
+      return await _ch.invokeMethod<bool>('metered') ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// [build] 를 조용히 설치해 본 횟수.
+  static Future<int> quietTries(int build) async {
+    try {
+      return await _ch.invokeMethod<int>('quietTries', {'build': build}) ?? 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /// 앱을 닫은 지 10분이 지나면 [apk] 를 설치하도록 맡긴다. 앱을 다시 열면 저절로 취소된다.
+  static Future<void> scheduleQuiet(File apk, int build) async {
+    try {
+      await _ch.invokeMethod<bool>('scheduleQuiet', {'path': apk.path, 'build': build});
+    } catch (_) {}
   }
 
   static Future<void> openInstallSettings() async {

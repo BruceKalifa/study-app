@@ -45,6 +45,9 @@ class Account {
   List<String> grades;
   final String communityKey;
 
+  /// "AI 학습에 활용" 을 켰나. null = 서버가 모른다(옛 서버) 또는 선생님.
+  bool? learning;
+
   Account({
     required this.server,
     required this.token,
@@ -55,6 +58,7 @@ class Account {
     this.grade = '',
     this.grades = const <String>[],
     this.communityKey = '',
+    this.learning,
   });
 
   bool get isTeacher => role == 'teacher';
@@ -70,6 +74,7 @@ class Account {
         'grade': grade,
         'grades': grades,
         'ck': communityKey,
+        if (learning != null) 'learning': learning,
       };
 
   static Account? fromJson(Object? o) {
@@ -85,6 +90,7 @@ class Account {
       grade: _s(j['grade']),
       grades: [if (j['grades'] is List) for (final x in j['grades'] as List) '$x'],
       communityKey: _s(j['ck']),
+      learning: j['learning'] is bool ? j['learning'] as bool : null,
     );
   }
 }
@@ -107,6 +113,9 @@ class MeInfo {
   final List<PersonRef> teachers;
   final int unreadQuestions, openQuestions;
 
+  /// "AI 학습에 활용" 을 켰나. 옛 서버와 선생님은 null.
+  final bool? learning;
+
   const MeInfo({
     required this.userId,
     required this.loginId,
@@ -120,6 +129,7 @@ class MeInfo {
     this.teachers = const [],
     this.unreadQuestions = 0,
     this.openQuestions = 0,
+    this.learning,
   });
 
   factory MeInfo.fromJson(Map<String, dynamic> j) {
@@ -138,6 +148,7 @@ class MeInfo {
       teachers: [for (final t in _lm(j['teachers'])) PersonRef.fromJson(t)],
       unreadQuestions: _i(c['unreadQuestions']),
       openQuestions: _i(c['openQuestions']),
+      learning: j['learning'] is Map ? _m(j['learning'])['on'] == true : null,
     );
   }
 }
@@ -499,6 +510,7 @@ class AccountApi {
     List<String> grades = const <String>[],
     String teacherCode = '',
     String studentCode = '',
+    int learningVersion = 0,
   }) async {
     final d = await _req('POST', '/api/auth/signup', body: {
       'role': role,
@@ -509,6 +521,7 @@ class AccountApi {
       if (grades.isNotEmpty) 'grades': grades,
       if (teacherCode.trim().isNotEmpty) 'teacherCode': teacherCode.trim(),
       if (studentCode.trim().isNotEmpty) 'studentCode': studentCode.trim(),
+      if (learningVersion > 0) 'learning': {'on': true, 'version': learningVersion},
     });
     return (_s(d['token']), MeInfo.fromJson(d));
   }
@@ -530,6 +543,12 @@ class AccountApi {
       body: {if (name != null) 'name': name, if (grade != null) 'grade': grade, if (grades != null) 'grades': grades}));
   Future<void> changePassword(String current, String next) =>
       _req('POST', '/api/me/password', body: {'current': current, 'next': next});
+
+  // ── "AI 학습에 활용" 선택 동의 (docs/learning-api.md) ──
+  Future<MeInfo> setLearning(bool on, int version) async =>
+      MeInfo.fromJson(await _req('POST', '/api/me/learning', body: {'on': on, 'version': version}));
+  Future<void> sendLearning(List<Object?> items) =>
+      _req('POST', '/api/learning', body: {'items': items}, timeout: const Duration(seconds: 60));
 
   // ── 학생 ──
   Future<PersonRef> joinTeacher(String code) async =>

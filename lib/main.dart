@@ -9,9 +9,11 @@ import 'app/theme.dart';
 import 'core/problem_bank.dart';
 import 'screens/app_root.dart';
 import 'screens/feedback_screen.dart' show appShotKey;
+import 'services/auto_update.dart';
 import 'services/content_import.dart';
 import 'services/error_log.dart';
 import 'services/feedback.dart';
+import 'services/learning.dart';
 import 'services/handwriting.dart';
 import 'services/pencil.dart';
 import 'services/updater.dart';
@@ -50,6 +52,7 @@ class _PulinoteAppState extends State<PulinoteApp> with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _nav = GlobalKey<NavigatorState>();
   final GlobalKey<ScaffoldMessengerState> _messenger = GlobalKey<ScaffoldMessengerState>();
   late final BillingGuide _billing = BillingGuide(widget.state, _nav, _messenger);
+  final AutoUpdate _auto = AutoUpdate();
   DateTime? _lastUpdateCheck;
   bool _updateShown = false;
   late SchoolLook _look = SchoolLook.forApp(widget.state);
@@ -65,6 +68,7 @@ class _PulinoteAppState extends State<PulinoteApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     FeedbackService.of(widget.state).start();
+    LearningService.of(widget.state).start();
     widget.state.addListener(_syncLook);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkUpdate();
@@ -91,14 +95,14 @@ class _PulinoteAppState extends State<PulinoteApp> with WidgetsBindingObserver {
     _messenger.currentState?.showSnackBar(SnackBar(content: Text(msg)));
   }
 
-  /// 앱을 열 때(그리고 30분 넘게 지난 뒤 다시 열 때) 새 버전이 있으면 받아서 설치 화면을 띄운다.
+  /// 앱을 열 때(그리고 30분 넘게 지난 뒤 다시 열 때) 새 버전을 찾는다. 조용히 설치할 수 없을 때만 창을 띄운다.
   Future<void> _checkUpdate() async {
     if (!Updater.enabled || !Updater.supported || _updateShown) return;
     final now = DateTime.now();
     final last = _lastUpdateCheck;
     if (last != null && now.difference(last) < const Duration(minutes: 30)) return;
     _lastUpdateCheck = now;
-    final u = await Updater.check();
+    final u = await _auto.run(auto: widget.state.settings.autoUpdate);
     final ctx = _nav.currentState?.overlay?.context;
     if (u == null || ctx == null || !ctx.mounted || _updateShown) return;
     _updateShown = true;
@@ -109,6 +113,7 @@ class _PulinoteAppState extends State<PulinoteApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     FeedbackService.of(widget.state).stop();
+    LearningService.of(widget.state).stop();
     _billing.dispose();
     WidgetsBinding.instance.removeObserver(this);
     widget.state.removeListener(_syncLook);
@@ -121,9 +126,12 @@ class _PulinoteAppState extends State<PulinoteApp> with WidgetsBindingObserver {
       widget.state.saveNow();
       widget.state.notes.pushNow();
       ErrorLog.instance.save();
+      _auto.background();
     } else if (s == AppLifecycleState.resumed) {
+      _auto.foreground();
       widget.state.onResumed();
       FeedbackService.of(widget.state).resume();
+      LearningService.of(widget.state).flush();
       _checkUpdate();
       _checkOpenedFile();
       _billing.checkLink();

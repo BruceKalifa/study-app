@@ -171,7 +171,7 @@ void main() {
       }
       expect(find.byType(PdfRegionView), findsNWidgets(2), reason: '3·4쪽 펼침');
       expect(find.text('3–4쪽'), findsOneWidget);
-      expect(find.text('풀어 보기'), findsOneWidget, reason: '3쪽 예제에 단추');
+      expect(find.byKey(const Key('solve-q1')), findsOneWidget, reason: '3쪽 예제에 단추');
       await tester.tap(find.byKey(const Key('book-review')));
       await tester.pump();
       expect(s.isConceptReview('c1'), isTrue);

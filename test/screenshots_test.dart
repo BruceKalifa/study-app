@@ -35,6 +35,8 @@ import 'package:study_app/widgets/answer_panel.dart';
 
 import 'fixtures/sample_book.dart';
 
+import 'support/turn.dart';
+
 final bool _enabled = Platform.environment['SHOTS'] == '1';
 final GlobalKey _boundary = GlobalKey();
 
@@ -563,12 +565,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await _shot(tester, '23_solve_passage_kor');
     for (var i = 0; i < korPs.length; i++) {
-      await tester.tap(find.byKey(const Key('next')));
+      await tapTurn(tester, 'next');
       await tester.pump(const Duration(milliseconds: 400));
     }
     await _shot(tester, '24_solve_passage_eng');
     for (var i = 0; i < engPs.length; i++) {
-      await tester.tap(find.byKey(const Key('next')));
+      await tapTurn(tester, 'next');
       await tester.pump(const Duration(milliseconds: 400));
     }
     await _shot(tester, '25_solve_table_soc');
@@ -612,7 +614,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     await _shot(tester, '28_solve_tex_box');
-    await tester.tap(find.byKey(const Key('next')));
+    await tapTurn(tester, 'next');
     await tester.pump(const Duration(milliseconds: 400));
     await _shot(tester, '29_solve_tex_figure');
     unawaited(showSolutionSheet(tester.element(find.byType(SolveScreen)), texPs[1], null));
@@ -674,7 +676,7 @@ void main() {
     await tester.tap(find.byKey(const Key('submit')));
     await _shot(tester, '11_solve_wrong');
 
-    await tester.tap(find.byKey(const Key('next')));
+    await tapTurn(tester, 'next');
     await tester.pump(const Duration(milliseconds: 600));
     await _write(tester, c + const Offset(320, 120), _wave());
     await _rest(tester);
@@ -683,7 +685,7 @@ void main() {
     await tester.tap(find.byKey(const Key('submit')));
     await _shot(tester, '12_solve_correct');
 
-    await tester.tap(find.byKey(const Key('next')));
+    await tapTurn(tester, 'next');
     await tester.pump(const Duration(milliseconds: 600));
     // handwriting in the 답 box (recognition needs the device; the keypad fixes it in tests)
     final box = tester.getCenter(find.text('여기에 답을 쓰세요'));
@@ -715,7 +717,7 @@ void main() {
 
     // portrait tablet
     tester.view.physicalSize = const Size(1848, 2960);
-    await tester.tap(find.byKey(const Key('prev')));
+    await tapTurn(tester, 'prev');
     await tester.pump(const Duration(milliseconds: 600));
     await _shot(tester, '17_solve_portrait');
     tester.view.physicalSize = const Size(2960, 1848);

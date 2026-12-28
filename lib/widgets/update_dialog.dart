@@ -236,7 +236,7 @@ class _UpdateTileState extends State<UpdateTile> {
     return LedgerRow(
       '앱 버전${_build > 0 ? ' #$_build' : ''}',
       key: const Key('update-tile'),
-      note: _msg.isNotEmpty ? _msg : '새 버전이 나오면 앱을 열 때 받아서 설치 화면을 띄워요',
+      note: _msg.isNotEmpty ? _msg : '앱을 열 때 새 버전이 있는지 확인해요',
       trailing: !Updater.supported
           ? null
           : _checking

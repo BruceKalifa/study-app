@@ -77,10 +77,92 @@ class PdfiumRasterizer implements PdfRasterizer {
   }
 }
 
+/// 곧 볼 쪽을 미리 그려 두는 자리. 책을 넘길 때 빈 종이가 보이지 않게 한다.
+/// 지금 쪽은 화면([PdfRegionView])이 그려서 넣어 주고, 그것이 다 뜬 뒤에 이웃 쪽을 하나씩 그린다.
+/// 담아 두는 것은 [prepare] 에 적은 쪽뿐이다 (메모리).
+class PdfPageCache {
+  final Map<(String, int, PdfBox), (ui.Image, double)> _img = {};
+  List<(String, int, PdfBox)> _now = const [], _next = const [];
+  double _width = 0, _dpr = 1; // 쪽 하나의 화면 너비 (논리 픽셀)
+  bool _busy = false, _closed = false;
+  final Set<(String, int, PdfBox)> _bad = {};
+
+  /// 지금 있는 그림. 받은 쪽이 dispose 한다.
+  (ui.Image, double)? take(String doc, int page, PdfBox rect) {
+    final hit = _img[(doc, page, rect)];
+    return hit == null ? null : (hit.$1.clone(), hit.$2);
+  }
+
+  /// 화면이 지금 쪽을 그렸다. 확대해서 크게 그린 것은 담지 않는다.
+  void put(String doc, int page, PdfBox rect, ui.Image image, double scale) {
+    final key = (doc, page, rect);
+    if (_closed || !_now.contains(key)) return;
+    if (_img[key] == null || !_fits(key)) {
+      if (scale > PdfRegionView.scaleFor(rect, _width, _dpr) * 1.3) return;
+      _img.remove(key)?.$1.dispose();
+      _img[key] = (image.clone(), scale);
+    }
+    _pump();
+  }
+
+  bool _fits((String, int, PdfBox) key) {
+    final have = _img[key]?.$2, want = PdfRegionView.scaleFor(key.$3, _width, _dpr);
+    return have != null && want <= have * 1.25 && want >= have / 3;
+  }
+
+  /// [now] 지금 보이는 쪽, [next] 이어서 준비할 쪽. 나머지는 버린다.
+  void prepare(List<(String, int, PdfBox)> now, List<(String, int, PdfBox)> next, double width, double dpr) {
+    _now = now;
+    _next = next;
+    _width = width;
+    _dpr = dpr;
+    for (final k in _img.keys.toList()) {
+      if (!now.contains(k) && !next.contains(k)) _img.remove(k)!.$1.dispose();
+    }
+    _pump();
+  }
+
+  Future<void> _pump() async {
+    if (_busy || _closed || _width <= 0 || !_now.every(_img.containsKey)) return;
+    _busy = true;
+    try {
+      while (!_closed) {
+        final key = _next.where((k) => !_fits(k) && !_bad.contains(k)).firstOrNull;
+        if (key == null) break;
+        final scale = PdfRegionView.scaleFor(key.$3, _width, _dpr);
+        ui.Image? img;
+        try {
+          img = await PdfRasterizer.current.render(key.$1, key.$2, key.$3, scale);
+        } catch (e) {
+          debugPrint('pdf ahead: $e');
+        }
+        if (img == null) {
+          _bad.add(key);
+        } else if (_closed || !(_next.contains(key) || _now.contains(key))) {
+          img.dispose();
+        } else {
+          _img.remove(key)?.$1.dispose();
+          _img[key] = (img, scale);
+        }
+      }
+    } finally {
+      _busy = false;
+    }
+  }
+
+  void dispose() {
+    _closed = true;
+    for (final (img, _) in _img.values) {
+      img.dispose();
+    }
+    _img.clear();
+  }
+}
+
 /// PDF 의 한 영역을 원본 그대로 — 화면에서 실제로 보이는 크기(확대 배율 포함)에 맞춰 다시 그려서 늘 선명하다.
 /// 가로는 주어진 폭에 맞추고, 세로는 영역 비율대로.
 class PdfRegionView extends StatefulWidget {
-  const PdfRegionView({super.key, required this.doc, required this.page, required this.rect, this.overlay});
+  const PdfRegionView({super.key, required this.doc, required this.page, required this.rect, this.overlay, this.cache});
 
   PdfRegionView.region(PdfRegion r, {Key? key, Widget? overlay})
       : this(key: key, doc: r.doc, page: r.page, rect: r.rect, overlay: overlay);
@@ -91,6 +173,20 @@ class PdfRegionView extends StatefulWidget {
 
   /// 그림 위에 겹칠 것 (선지 누를 자리 등). 같은 크기로 깔린다.
   final Widget? overlay;
+
+  /// 미리 그려 둔 그림이 있으면 그것으로 바로 시작한다 (넘겨 읽는 책).
+  final PdfPageCache? cache;
+
+  // 한 장의 최대 크기 — 아주 크게 확대해도 메모리를 다 쓰지 않게
+  static const _maxSide = 4096.0;
+  static const _maxPixels = 14e6;
+
+  /// 화면에서 [width] (논리 픽셀) 너비로 보일 때 그릴 배율 (픽셀/포인트).
+  static double scaleFor(PdfBox rect, double width, double dpr) => [
+        width * dpr / rect.width,
+        _maxSide / math.max(rect.width, rect.height),
+        math.sqrt(_maxPixels / (rect.width * rect.height)),
+      ].reduce(math.min);
 
   @override
   State<PdfRegionView> createState() => _PdfRegionViewState();
@@ -104,13 +200,42 @@ class _PdfRegionViewState extends State<PdfRegionView> {
   Timer? _watch;
   int _seq = 0;
 
-  // 한 장의 최대 크기 — 아주 크게 확대해도 메모리를 다 쓰지 않게
-  static const _maxSide = 4096.0;
-  static const _maxPixels = 14e6;
+  // 막 그린 그림 몇 장 — 넘기면서 비친 문항이 넘긴 뒤에 하얗게 비었다 나오지 않게
+  static final Map<String, (ui.Image, double)> _recent = {};
+  static const _recentPixels = 12e6;
+  String get _key => '${widget.doc}|${widget.page}|${widget.rect.x0},${widget.rect.y0},${widget.rect.x1},${widget.rect.y1}';
+
+  void _takeRecent() {
+    final had = _recent[_key];
+    if (had == null) return;
+    _img = had.$1.clone();
+    _scale = had.$2;
+  }
+
+  void _keepRecent(ui.Image img, double scale) {
+    _recent.remove(_key)?.$1.dispose();
+    _recent[_key] = (img.clone(), scale);
+    var sum = _recent.values.fold<int>(0, (n, e) => n + e.$1.width * e.$1.height);
+    while (_recent.isNotEmpty && (_recent.length > 4 || sum > _recentPixels)) {
+      final old = _recent.remove(_recent.keys.first)!.$1;
+      sum -= old.width * old.height;
+      old.dispose();
+    }
+  }
+
+  void _ready() {
+    final cache = widget.cache;
+    if (cache == null) return _takeRecent();
+    if (cache.take(widget.doc, widget.page, widget.rect) case (final img, final scale)) {
+      _img = img;
+      _scale = scale;
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    _ready();
     // 확대·축소는 부모의 변환으로만 바뀌어 다시 그려지지 않을 수 있어, 가끔 화면 배율을 살핀다
     _watch = Timer.periodic(const Duration(milliseconds: 350), (_) => _check());
     WidgetsBinding.instance.addPostFrameCallback((_) => _check());
@@ -125,6 +250,7 @@ class _PdfRegionViewState extends State<PdfRegionView> {
       _img = null;
       _scale = 0;
       _failed = false;
+      _ready();
       WidgetsBinding.instance.addPostFrameCallback((_) => _check());
     }
   }
@@ -144,10 +270,7 @@ class _PdfRegionViewState extends State<PdfRegionView> {
     final m = box.getTransformTo(null);
     final screen = m.getMaxScaleOnAxis() * box.size.width; // 논리 픽셀
     final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
-    var s = screen * dpr / widget.rect.width;
-    s = math.min(s, _maxSide / math.max(widget.rect.width, widget.rect.height));
-    s = math.min(s, math.sqrt(_maxPixels / (widget.rect.width * widget.rect.height)));
-    return s;
+    return PdfRegionView.scaleFor(widget.rect, screen, dpr);
   }
 
   void _check() {
@@ -177,6 +300,8 @@ class _PdfRegionViewState extends State<PdfRegionView> {
         _img = img;
         _scale = scale;
       });
+      final cache = widget.cache;
+      cache == null ? _keepRecent(img, scale) : cache.put(widget.doc, widget.page, widget.rect, img, scale);
     } catch (e) {
       debugPrint('pdf render: $e');
       if (mounted && _img == null) setState(() => _failed = true);

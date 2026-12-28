@@ -76,7 +76,7 @@ final class Shield {
   }
 
   private var captured: Bool {
-    #if DEBUG
+    #if targetEnvironment(simulator)
       if ProcessInfo.processInfo.arguments.contains("-SolvitPretendCaptured") { return true }  // 가상 기기 시험용
     #endif
     guard let scene = window.windowScene else { return false }

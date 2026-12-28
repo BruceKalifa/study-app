@@ -18,6 +18,8 @@ import 'package:study_app/core/problem_bank.dart';
 import 'package:study_app/pdf/pdf_view.dart';
 import 'package:study_app/screens/solve_screen.dart';
 
+import 'support/turn.dart';
+
 final GlobalKey _boundary = GlobalKey();
 
 Problem _p(String id, Map<String, dynamic> j) =>
@@ -171,7 +173,7 @@ Future<void> _open(WidgetTester tester, List<Problem> ps, {String mode = 'practi
   ));
   await tester.pump(const Duration(milliseconds: 500));
   for (var i = 0; i < at; i++) {
-    await tester.tap(find.byKey(const Key('next')));
+    await tapTurn(tester, 'next');
     await tester.pump(const Duration(milliseconds: 300));
   }
   await tester.pump(const Duration(milliseconds: 300));

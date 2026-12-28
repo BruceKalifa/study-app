@@ -10,9 +10,11 @@ import '../ink/ink_controller.dart';
 import '../services/handwriting.dart';
 import '../services/live_sync.dart';
 import '../services/pencil.dart';
+import '../services/updater.dart';
 import '../widgets/billing_parts.dart' show SoftFields, kFlushButton;
 import '../widgets/billing_settings.dart';
 import '../widgets/common.dart';
+import '../widgets/learning_consent.dart';
 import 'feedback_screen.dart';
 import 'invite_screen.dart';
 import 'onboarding_screen.dart';
@@ -223,11 +225,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 },
         ),
         const UpdateTile(),
+        if (Updater.supported)
+          _switch('자동 업데이트', '와이파이에서 받아 두고, 앱을 쓰지 않을 때 설치해요', s.autoUpdate, (v) => app.updateSettings((x) => x.autoUpdate = v)),
       ]),
 
       const FeedbackSection(),
 
       Section('데이터', children: [
+        const LearningSettings(),
         LedgerRow(
           '이 프로필의 기록 초기화',
           note: '${app.profile.name}님의 풀이 기록 ${app.totalSolved}개, 오답노트 ${app.wrongNote.length}개',

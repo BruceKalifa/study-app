@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../app/app_state.dart';
 import '../app/layout.dart';
+import '../app/records.dart' show Attempt;
 import '../app/theme.dart';
 import '../core/problem.dart';
 import '../ink/ink_canvas.dart';
@@ -13,7 +14,10 @@ import '../ink/ink_controller.dart';
 import '../ink/ink_model.dart';
 import '../ink/ink_rail.dart';
 import '../ink/shape_hint.dart';
+import '../ink/stroke_renderer.dart';
+import '../services/auto_update.dart';
 import '../services/handwriting.dart';
+import '../services/learning.dart';
 import '../services/live_sync.dart';
 import '../widgets/answer_math.dart';
 import '../widgets/answer_panel.dart';
@@ -41,7 +45,15 @@ class SolveScreen extends StatefulWidget {
     this.mode = 'practice',
     this.timeLimitMs,
     this.feed,
+    this.backLabel,
+    this.solutionAfterGrade = false,
   });
+
+  /// 읽던 곳(개념)에서 열었으면 그리로 돌아가는 글자 버튼 ('개념으로').
+  final String? backLabel;
+
+  /// 채점하면 해설을 바로 이어서 보여 준다 (개념의 '풀어 보기').
+  final bool solutionAfterGrade;
 
   /// 무한 풀기: more problems are drawn from this feed as the student goes.
   final EndlessFeed? feed;
@@ -79,7 +91,9 @@ class SolveScreen extends StatefulWidget {
       required List<Problem> problems,
       String mode = 'practice',
       int? timeLimitMs,
-      EndlessFeed? feed}) {
+      EndlessFeed? feed,
+      String? backLabel,
+      bool solutionAfterGrade = false}) {
     if (problems.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('풀 문제가 없어요')));
       return Future.value();
@@ -87,7 +101,14 @@ class SolveScreen extends StatefulWidget {
     return Navigator.of(context).push(PageRouteBuilder<void>(
       transitionDuration: const Duration(milliseconds: 320),
       pageBuilder: (_, __, ___) =>
-          SolveScreen(title: title, problems: problems, mode: mode, timeLimitMs: timeLimitMs, feed: feed),
+          SolveScreen(
+              title: title,
+              problems: problems,
+              mode: mode,
+              timeLimitMs: timeLimitMs,
+              feed: feed,
+              backLabel: backLabel,
+              solutionAfterGrade: solutionAfterGrade),
       transitionsBuilder: (_, a, __, child) => FadeTransition(
         opacity: CurvedAnimation(parent: a, curve: Curves.easeOut),
         child: SlideTransition(
@@ -127,6 +148,33 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
   final Map<int, List<String>> _cands = {};
   final Set<int> _typed = {}; // answers typed on the keypad (kept even when the box is empty)
   Timer? _recogTimer;
+
+  /// 문제마다 마지막으로 맡긴 읽기의 번호 — 늦게 온 옛 결과를 버린다.
+  final Map<int, int> _lastRead = {};
+  int _readNo = 0;
+
+  /// 답이 정해진 답칸 필기. 넘겼다 돌아와도 같은 필기면 다시 읽지 않아, 고르거나 고쳐 넣은 답이 남는다.
+  final Map<int, String> _settled = {};
+
+  /// 답칸 필기를 처음 읽은 것. 같은 필기면 뒤에 덮지 않는다. 답을 읽고 채점하는 데는 쓰지 않는다 ([LearningService]).
+  final Map<int, AnswerRead> _reads = {};
+  void Function()? _readNow;
+
+  /// 채점이 끝난 문제의 필기 (임시 저장은 채점하면 지워진다) — 넘겼다 돌아와도 보이게.
+  final Map<int, InkDocument> _gradedInk = {};
+
+  /// 채점 표시가 보인 뒤 이어서 할 일: 해설 열기 또는 다음 문제.
+  Timer? _afterGrade;
+
+  // 넘기는 동안 비치는 앞뒤 문제: 저장된 필기를 미리 읽어 둔다. 키는 지금 문제지와 따로 쓴다.
+  final Map<int, InkDocument?> _near = {};
+  final Map<int, ExamSheetKeys> _peekKeys = {-1: ExamSheetKeys(), 1: ExamSheetKeys()};
+
+  /// 떠날 때 답칸의 모습 (비었나, 필기가 놓인 자리).
+  final Map<int, (bool, (double, double)?)> _boxes = {};
+
+  /// 이 문제를 연 뒤에 채점했나 — 그때만 채점 표시를 그리는 움직임을 보인다.
+  bool _gradedHere = false;
   String _answerSig = '';
   bool _boxEmpty = true;
   bool _recognizing = false;
@@ -166,12 +214,12 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
 
   /// 가로 화면: 종이를 화면에 꼭 맞춰 풀이 공간이 문제 **아래**가 아니라 **옆**에 오게 한다.
   /// (오른쪽 단이 풀이 공간. 더 쓰면 autoExtend 가 아래로 늘려 준다.)
-  double _pageHeightFor(BuildContext context) {
+  double _pageHeightFor(BuildContext context, [Problem? of]) {
     final size = MediaQuery.maybeOf(context)?.size;
     if (size == null || _portraitSplit(context)) {
       return _portraitSplitPageHeight;
     }
-    if (_app.bank.passageOf(_p) != null) return _passagePageHeight;
+    if (_app.bank.passageOf(of ?? _p) != null) return _passagePageHeight;
     // 종이는 도구줄을 뺀 너비에 놓이므로 그 비율로 잡아야 화면 아래까지 찬다
     return math.max(620.0, kPageWidth * size.height / (size.width - InkSideTools.thickness));
   }
@@ -228,6 +276,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     _problems = List<Problem>.of(widget.problems);
+    if (_exam) AutoUpdate.exams++;
     WidgetsBinding.instance.addObserver(this);
     Handwriting.instance.status.addListener(_onHandwritingStatus);
     Handwriting.instance.prepare();
@@ -284,6 +333,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    if (_exam) AutoUpdate.exams--;
     WidgetsBinding.instance.removeObserver(this);
     Handwriting.instance.status.removeListener(_onHandwritingStatus);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -292,6 +342,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
     _app.watchDraft(_p.id);
     _draftTimer?.cancel();
     _recogTimer?.cancel();
+    _afterGrade?.cancel();
     _msgSub?.cancel();
     _app.live?.leavePage();
     final ink = _ink;
@@ -341,9 +392,13 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
 
   // ------------------------------------------------------------ navigation
   Future<void> _open(int i) async {
+    _afterGrade?.cancel();
+    if (_recogTimer?.isActive ?? false) _readNow?.call(); // 답을 쓰자마자 넘겨도 읽는다
     if (_ink != null) {
       _pauseTimer();
       _saveDraftNow();
+      if (_graded.containsKey(_index)) _gradedInk[_index] = _inkDoc()!;
+      _boxes[_index] = (_boxEmpty, _inkSpan);
       _app.watchDraft(_p.id);
       final old = _ink!;
       old.sink = null;
@@ -359,16 +414,22 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
       _ink = ink;
       _since = DateTime.now();
       _answerSig = '';
-      _boxEmpty = true;
+      _boxEmpty = _boxes[i]?.$1 ?? true;
       _recognizing = false;
-      _inkSpan = null;
+      _inkSpan = _boxes[i]?.$2;
+      _gradedHere = false;
       _oldSheet = false;
       _notAnswer = null;
       _written = null;
     });
+    if (_portraitSplit(context)) {
+      _canvasKey.currentState?.resetView(); // 새 문제는 왼쪽(문제 단)부터
+    } else {
+      _canvasKey.currentState?.scrollToTop();
+    }
     if (!_resting) _app.studyClock.touch(); // 새 문제를 읽기 시작했다
     final p = _problems[i];
-    final draft = await _app.loadDraft(p.id);
+    final draft = await _storedInk(i);
     if (!mounted || _ink != ink) return;
     if (draft != null) {
       // 읽는 사이에 쓴 획이 있으면 저장된 필기와 함께 둔다
@@ -404,11 +465,6 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
       ink.sink = live;
       live.sendPage(p, pageHeight: ink.pageHeight, strokes: () => ink.strokes);
     }
-    if (_portraitSplit(context)) {
-      _canvasKey.currentState?.resetView(); // 새 문제는 왼쪽(문제 단)부터
-    } else {
-      _canvasKey.currentState?.scrollToTop();
-    }
     // the answer box position is known after layout: re-read an answer written earlier
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _ink != ink) return;
@@ -416,6 +472,24 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
       _scheduleRecognize(force: true);
     });
     _fitPageSoon();
+    _loadNear(i);
+  }
+
+  /// 이 문제에 남아 있는 필기. 한 번 연 종이는 다음 화면이 그려지기 전에 온다 — 글씨가 사라졌다 나타나지 않는다.
+  Future<InkDocument?> _storedInk(int i) async =>
+      _graded.containsKey(i) ? _gradedInk[i] : await _app.loadDraft(_problems[i].id);
+
+  /// 앞뒤 문제의 필기를 미리 읽는다. 늦게 오면 비치던 문제지에 그때 나타난다.
+  Future<void> _loadNear(int i) async {
+    final ink = _ink;
+    _near.clear();
+    for (final j in [i + 1, i - 1]) {
+      if (j < 0 || j >= _problems.length) continue;
+      final doc = await _storedInk(j);
+      if (!mounted || _ink != ink) return;
+      _near[j] = doc;
+      if (doc != null) setState(() {});
+    }
   }
 
   /// 예전 답칸(330×104)에서 쓴 필기를 처음 열 때: 그 칸 밖에 쓴 것은 앞으로도 답이 아니다.
@@ -472,19 +546,58 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
     _open(i);
   }
 
-  void _next() {
+  /// 다음 문제로. 무한 풀기는 끝에서 새 문제를 뽑는다. 더 없으면 false.
+  bool _forward() {
     final feed = widget.feed;
     if (_index >= _problems.length - 1 && feed != null) {
       final more = _app.nextEndless(feed);
-      if (more != null) {
-        setState(() => _problems.add(more));
-        _goTo(_index + 1);
-        return;
-      }
+      if (more != null) setState(() => _problems.add(more));
     }
-    if (_index < _problems.length - 1) {
-      _goTo(_index + 1);
-    } else if (_exam) {
+    if (_index >= _problems.length - 1) return false;
+    _goTo(_index + 1);
+    return true;
+  }
+
+  /// 손가락으로 밀어 넘길 수 있나. 끝에서 더 밀어도 시험이 끝나거나 결과가 열리지 않는다.
+  bool _canTurn(int dir) {
+    if (_finishing) return false;
+    if (dir > 0) return _index < _problems.length - 1 || widget.feed != null;
+    return _index > 0 || (widget.backLabel != null && !_exam);
+  }
+
+  void _onTurn(int dir) {
+    if (!mounted || !_canTurn(dir)) return;
+    if (_canvasKey.currentState?.c != _ink) return; // 그 사이 버튼으로 이미 넘어갔다
+    if (dir > 0) {
+      _forward();
+    } else if (_index > 0) {
+      _goTo(_index - 1);
+    } else {
+      _backToReading();
+    }
+  }
+
+  /// 이 화면이 맨 위에 있나 (해설·번호판 같은 창이 덮지 않았나).
+  bool get _onTop => mounted && (ModalRoute.of(context)?.isCurrent ?? true);
+
+  void _backToReading() {
+    if (_onTop) Navigator.of(context).maybePop();
+  }
+
+  /// 버튼으로 앞뒤 문제로: 손으로 넘길 때와 같은 책장이 넘어간다. 끝에서 '다음' 은 결과·새 문제로 바로.
+  void _turnBy(int dir) {
+    final sheet = _canvasKey.currentState;
+    final inside = dir > 0 ? _index < _problems.length - 1 : _index > 0;
+    if (sheet != null && inside) {
+      sheet.turn(dir);
+    } else if (dir > 0) {
+      _next();
+    }
+  }
+
+  void _next() {
+    if (_forward()) return;
+    if (_exam) {
       _confirmFinish();
     } else {
       _finish();
@@ -504,13 +617,14 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
         final g = gradeAnswer(p, ans);
         _graded[i] = g;
         final doc = i == _index ? _inkDoc() : await _app.loadDraft(p.id);
-        await _app.record(p,
+        final done = await _app.record(p,
             answer: ans,
             expected: g.expectedDisplay,
             correct: g.correct,
             timeMs: _elapsed[i] ?? 0,
             mode: 'exam',
             inkDoc: doc);
+        _keepRead(i, p, done);
         await _app.deleteDraft(p.id);
       }
       if (!mounted) return;
@@ -584,7 +698,10 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
     _answerSig = sig;
     _recogTimer?.cancel();
     final i = _index;
+    if (!empty && _settled[i] == sig && _answers.containsKey(i)) return;
+    final no = _lastRead[i] = ++_readNo;
     if (empty) {
+      _reads.remove(i);
       if (!_typed.contains(i) && (_answers.containsKey(i) || _cands.containsKey(i))) {
         setState(() {
           _answers.remove(i);
@@ -594,32 +711,41 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
       return;
     }
     if (!_app.settings.handwritingAnswer) return;
-    _recogTimer = Timer(const Duration(milliseconds: 600), () => _recognize(i, sig, strokes));
+    void read() => _recognize(i, no, sig, strokes);
+    _readNow = read;
+    _recogTimer = Timer(const Duration(milliseconds: 600), read);
   }
 
-  Future<void> _recognize(int i, String sig, List<InkStroke> strokes) async {
+  /// 읽는 사이에 다른 문제로 넘어가도 결과는 쓴 문제에 남는다.
+  Future<void> _recognize(int i, int no, String sig, List<InkStroke> strokes) async {
     final r = _sheet.answerRect;
     if (r == null || !mounted) return;
+    final p = _problems[i];
     setState(() => _recognizing = true);
     final local = [for (final s in strokes) s.translated(-r.left, -r.top)];
     final List<String> cands;
     final fake = SolveScreen.recognizerForTest;
     if (fake != null) {
-      cands = await fake(_problems[i], local);
+      cands = await fake(p, local);
     } else {
       await Handwriting.instance.prepare();
       cands = await Handwriting.instance.recognize(local,
           width: r.width,
           height: r.height,
-          shape: Handwriting.shapeOf(_problems[i].answer),
-          list: Handwriting.isListAnswer(_problems[i].answer));
+          shape: Handwriting.shapeOf(p.answer),
+          list: Handwriting.isListAnswer(p.answer));
     }
     if (!mounted) return;
+    final had = _reads[i];
+    if (identical(_problems[i], p) && (had?.sig != sig || had!.cands.isEmpty) && (i != _index || _answerSig == sig)) {
+      _reads[i] = AnswerRead(sig: sig, strokes: local, width: r.width, height: r.height, cands: cands);
+    }
     setState(() {
-      _recognizing = false;
-      if (i != _index || sig != _answerSig || _locked) return;
+      if (i == _index) _recognizing = false;
+      if (_lastRead[i] != no || !identical(_problems[i], p) || _graded.containsKey(i)) return;
       _cands[i] = cands;
       if (cands.isNotEmpty) {
+        _settled[i] = sig;
         _answers[i] = cands.first;
         _typed.remove(i);
       }
@@ -686,12 +812,28 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
         _app.studyClock.touch();
         _answers[i] = res;
         _typed.add(i);
+        _settle(i);
       }
     });
     if (gradeNow) await _grade();
   }
 
+  /// 학생이 답을 정했다: 지금 답칸 필기는 다시 읽지 않는다.
+  void _settle(int i) {
+    if (_answerSig.isEmpty) return;
+    _recogTimer?.cancel();
+    _recognizing = false;
+    _lastRead[i] = ++_readNo;
+    _settled[i] = _answerSig;
+  }
+
   // ------------------------------------------------------------ grading
+  /// 동의한 학생의 단답형: 처음 읽은 것과 낸 답을 짝지어 남긴다. 낸 답이 그 필기의 답일 때만.
+  void _keepRead(int i, Problem p, Attempt a) {
+    final read = _reads[i];
+    if (read != null && p.isShort && _settled[i] == read.sig) unawaited(LearningService.of(_app).add(p, a, read));
+  }
+
   Future<void> _grade() async {
     final answer = _answers[_index];
     if (answer == null || answer.isEmpty || _exam || _locked) return;
@@ -703,8 +845,9 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
     HapticFeedback.mediumImpact();
     widget.feed?.report(g.correct);
     setState(() => _graded[i] = g);
+    _continueAfterGrade(p, g);
     if (!_retrying.contains(i)) {
-      await _app.record(
+      final done = await _app.record(
         p,
         answer: answer,
         expected: g.expectedDisplay,
@@ -713,13 +856,51 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
         mode: widget.mode,
         inkDoc: _inkDoc(),
       );
+      _keepRead(i, p, done);
       await _app.deleteDraft(p.id);
     }
-    if (g.correct && _app.settings.autoAdvance && mounted && _index == i) {
-      Future<void>.delayed(const Duration(milliseconds: 1400), () {
-        if (mounted && _index == i) _next();
+  }
+
+  /// 채점 표시(○ · ╱)를 보여 준 다음 이어서 할 일. 다른 문제로 넘기거나 화면을 닫으면 하지 않는다.
+  void _continueAfterGrade(Problem p, GradedAnswer g) {
+    _gradedHere = true;
+    _afterGrade?.cancel();
+    if (_exam) return;
+    if (widget.solutionAfterGrade && p.hasSolution) {
+      _afterGrade = Timer(const Duration(milliseconds: 700), () => _openSolutionSoon(p, g));
+    } else if (g.correct && !p.isEssay && _app.settings.autoAdvance) {
+      _afterGrade = Timer(const Duration(milliseconds: 1400), () {
+        if (_onTop) _turnBy(1);
       });
     }
+  }
+
+  void _openSolutionSoon(Problem p, GradedAnswer g) {
+    if (!_onTop) return;
+    if (_canvasKey.currentState?.turning ?? false) {
+      // 넘기는 중이다: 넘어가면 그만두고(_open 이 끈다), 제자리로 돌아오면 연다
+      _afterGrade = Timer(const Duration(milliseconds: 200), () => _openSolutionSoon(p, g));
+      return;
+    }
+    _showSolution(p, g);
+  }
+
+  Future<void> _showSolution(Problem p, GradedAnswer g) {
+    _afterGrade?.cancel();
+    return _whileReading(() => showSolutionSheet(context, p, g, fontSize: shownFont(p)));
+  }
+
+  /// 화면에 보이는 문제 글자 크기 (px, 확대하기 전). 해설을 같은 크기로 보이게 한다.
+  /// 원본 PDF 는 본문을 9.5pt 로 보고 1pt 가 화면에서 몇 px 인지로 셈한다.
+  @visibleForTesting
+  double? shownFont(Problem p) {
+    final canvas = _canvasKey.currentState;
+    if (canvas == null) return null;
+    final k = _layout;
+    final view = canvas.scale / canvas.zoom * k.viewZoom(_size); // 종이 1 이 처음 화면에서 몇 px
+    final pdf = p.pdf;
+    if (pdf == null) return 25 * k.perUnit * view;
+    return 9.5 * ProblemSheet.pdfPerPt(pdf, k, passage: _app.bank.passageOf(p) != null) * view;
   }
 
   /// 서술형 스스로 채점 → 기록 (만점이 아니면 오답노트로).
@@ -727,7 +908,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
     if (_locked && !exam) return;
     final p = _p;
     final i = _index;
-    final score = await _whileReading(() => showEssaySelfGrade(context, p));
+    final score = await _whileReading(() => showEssaySelfGrade(context, p, fontSize: shownFont(p)));
     if (score == null || !mounted) return;
     final max = p.essayMax;
     final time = _elapsedOf(i);
@@ -735,6 +916,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
     final g = GradedAnswer('$score/$max점', score >= max, expectedDisplay(p));
     HapticFeedback.mediumImpact();
     setState(() => _graded[i] = g);
+    _continueAfterGrade(p, g);
     if (!_retrying.contains(i)) {
       await _app.record(p,
           answer: g.given,
@@ -787,6 +969,11 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
       reset(_elapsed);
       reset(_answers);
       reset(_cands);
+      reset(_settled);
+      reset(_reads);
+      reset(_lastRead);
+      reset(_gradedInk);
+      reset(_boxes);
       final r = shiftSet(_retrying), t = shiftSet(_typed);
       _retrying
         ..clear()
@@ -799,6 +986,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
   }
 
   void _retry() {
+    _afterGrade?.cancel();
     setState(() {
       _graded.remove(_index);
       _retrying.add(_index);
@@ -839,7 +1027,10 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
   void _useCandidate(String v) {
     HapticFeedback.selectionClick();
     _app.studyClock.touch();
-    setState(() => _answers[_index] = v);
+    setState(() {
+      _answers[_index] = v;
+      _settle(_index);
+    });
   }
 
   String? _answerNote(AppState app) {
@@ -855,17 +1046,19 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
   }
 
   // ------------------------------------------------------------ UI
-  ProblemSheet _problemSheet(AppState app) {
-    final p = _p;
-    final graded = _exam ? null : _graded[_index];
-    final answer = _answers[_index] ?? '';
+  /// 지금 문제지. [peek] 을 주면 넘기는 동안 비칠 앞뒤 문제지 (보기만 한다).
+  ProblemSheet _problemSheet(AppState app, {({int index, SheetLayout layout, ExamSheetKeys keys, bool blank})? peek}) {
+    final i = peek?.index ?? _index;
+    final p = _problems[i];
+    final graded = _exam ? null : _graded[i];
+    final answer = _answers[i] ?? '';
     final has = answer.isNotEmpty;
-    final k = _layout;
+    final k = peek?.layout ?? _layout;
 
     final passage = app.bank.passageOf(p);
     String? passageLabel;
     if (passage != null) {
-      var a = _index, b = _index;
+      var a = i, b = i;
       while (a > 0 && _problems[a - 1].passageId == p.passageId) {
         a--;
       }
@@ -887,7 +1080,7 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
           ? '${graded.given}${graded.correct ? ' · 만점!' : ''}'
           : (graded.correct ? '정답이에요!' : '오답 · 정답 ${_expected(p, graded)}');
       actions = [
-        SheetAction('solution', '해설', () => showSolutionSheet(context, p, graded), color: AppColors.ink),
+        SheetAction('solution', '해설', () => _showSolution(p, graded), color: AppColors.ink),
         if (_app.hasVariant(p)) SheetAction('variant', '변형', _addVariant, color: AppColors.ink),
         if (_app.community != null || _app.signedIn) SheetAction('ask', '질문', _ask, color: AppColors.ink),
         if (!graded.correct) SheetAction('retry', '다시', _retry, color: AppColors.ink),
@@ -905,32 +1098,35 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
         if (has) statusColor = AppColors.ink;
       } else {
         edit = SheetAction('answer-edit', '직접 입력', _editAnswer, color: AppColors.inkSoft);
-        if (has && !_recognizing) {
+        if (has && (peek != null || !_recognizing)) {
           candidates = [
-            for (final (n, c) in (_cands[_index] ?? const <String>[]).where((c) => c != answer).take(3).indexed)
+            for (final (n, c) in (_cands[i] ?? const <String>[]).where((c) => c != answer).take(3).indexed)
               SheetAction('cand-$n', c, () => _useCandidate(c), color: AppColors.ink, math: true),
           ];
         }
       }
     }
-    _sheetActions = {
-      for (final a in [if (grade != null) grade, if (edit != null) edit, ...candidates, ...actions]) a.id: a
-    };
+    if (peek == null) {
+      _sheetActions = {
+        for (final a in [if (grade != null) grade, if (edit != null) edit, ...candidates, ...actions]) a.id: a
+      };
+    }
 
     return ProblemSheet(
       passage: passage,
       passageLabel: passageLabel,
       problem: p,
-      number: _index + 1,
-      keys: _sheet,
+      number: i + 1,
+      keys: peek?.keys ?? _sheet,
       selectedChoice: p.isChoice ? int.tryParse(graded?.given ?? answer) : null,
       revealAnswer: graded != null && !graded.correct,
       mark: graded?.correct,
+      markDrawn: peek != null || !_gradedHere,
       previous: _exam || graded != null ? null : app.lastResult(app.baseIdOf(p)),
       answerText: graded?.given ?? answer,
-      answerNote: _answerNote(app),
-      answerBoxEmpty: _boxEmpty,
-      answerInk: _inkSpan,
+      answerNote: peek == null ? _answerNote(app) : null,
+      answerBoxEmpty: peek == null ? _boxEmpty : _boxes[i]?.$1 ?? peek.blank,
+      answerInk: peek == null ? _inkSpan : _boxes[i]?.$2,
       candidates: candidates,
       gradeAction: grade,
       editAction: edit,
@@ -943,6 +1139,36 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
       compact: k.compact,
       dense: k.dense,
       serif: app.settings.examFont,
+    );
+  }
+
+  /// 그쪽으로 넘기면 보일 종이: 그 문제에 쓴 때의 배치로 놓은 문제지와 저장된 필기.
+  /// 개념으로 돌아가는 쪽과 아직 뽑지 않은 문제는 빈 종이다.
+  Widget? _peek(BuildContext context, int dir) {
+    final i = _index + dir;
+    if (i < 0 || i >= _problems.length) return null;
+    final p = _problems[i];
+    final doc = _near[i];
+    final blank = doc == null || doc.isEmpty;
+    final layout = blank
+        ? SheetLayout.fresh(_size, passage: _app.bank.passageOf(p) != null)
+        : SheetLayout.of(doc.sheet, _size);
+    final keys = _peekKeys[dir]!;
+    return ExcludeSemantics(
+      child: IgnorePointer(
+        child: SizedBox(
+          width: kPageWidth,
+          height: math.max(doc?.pageHeight ?? 0, _pageHeightFor(this.context, p)),
+          child: Stack(clipBehavior: Clip.none, children: [
+            Positioned(
+                left: 0,
+                top: 0,
+                width: kPageWidth,
+                child: _problemSheet(_app, peek: (index: i, layout: layout, keys: keys, blank: blank))),
+            if (!blank) Positioned.fill(child: CustomPaint(painter: _StoredInk(doc.strokes))),
+          ]),
+        ),
+      ),
     );
   }
 
@@ -971,6 +1197,9 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
             key: _canvasKey,
             controller: ink,
             onTapPage: _onTapPage,
+            onTurn: _onTurn,
+            canTurn: _canTurn,
+            peek: _peek,
             buttonAt: (pos) => _actionAt(pos) != null,
             // 모눈은 풀이 공간에만 있고 문제 쪽으로 오면서 서서히 사라진다
             look: PaperLook(fadeStart: right, fadeEnd: math.min(right + 190, kPageWidth)),
@@ -1045,7 +1274,16 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
         final gap = narrow ? 0.0 : 18.0;
         // 폰에서 '시험 종료'·'그만 풀기' 까지 한 줄에 놓을 때는 이전·다음을 화살표만
         final tight = narrow && (_exam || feed != null);
+        final back = widget.backLabel;
+        final arrow = tight || (narrow && back != null);
         final items = <Widget>[
+          if (back != null)
+            _FootButton(
+              key: const Key('back-to-reading'),
+              label: back,
+              before: Icons.arrow_back_rounded,
+              onTap: _backToReading,
+            ),
           _FootButton(
             key: const Key('jump'),
             label: feed != null ? '${_index + 1}번째' : '${_index + 1} / ${_problems.length}',
@@ -1059,21 +1297,23 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
               short: narrow,
             )
           else if (app.settings.showTimer)
-            _Elapsed(elapsed: () => _elapsedOf(_index)),
-          _FootButton(
-            key: const Key('prev'),
-            label: tight ? '' : '이전',
-            tooltip: tight ? '이전' : null,
-            before: Icons.chevron_left_rounded,
-            onTap: _index > 0 ? () => _goTo(_index - 1) : null,
-          ),
+            _Elapsed(elapsed: () => _elapsedOf(_index), icon: !(narrow && back != null)),
+          // 첫 문제에서는 돌아가기가 이전 자리를 대신한다
+          if (back == null || _index > 0)
+            _FootButton(
+              key: const Key('prev'),
+              label: arrow ? '' : '이전',
+              tooltip: arrow ? '이전' : null,
+              before: Icons.chevron_left_rounded,
+              onTap: _index > 0 ? () => _turnBy(-1) : null,
+            ),
           _FootButton(
             key: const Key('next'),
             label: last && !_exam ? '결과 보기' : (tight ? '' : '다음'),
             tooltip: tight ? '다음' : null,
             after: Icons.chevron_right_rounded,
             color: graded ? AppColors.accent : AppColors.ink,
-            onTap: last && _exam ? null : _next, // 시험의 마지막은 옆의 "시험 종료"
+            onTap: last && _exam ? null : () => _turnBy(1), // 시험의 마지막은 옆의 "시험 종료"
           ),
           if (_exam)
             _FootButton(
@@ -1326,6 +1566,18 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
   }
 }
 
+/// 저장된 필기를 그리기만 한다 (넘기는 동안 비치는 앞뒤 문제).
+class _StoredInk extends CustomPainter {
+  _StoredInk(this.strokes);
+  final List<InkStroke> strokes;
+
+  @override
+  void paint(Canvas canvas, Size size) => StrokeRenderer.paintAll(canvas, strokes);
+
+  @override
+  bool shouldRepaint(_StoredInk old) => !identical(old.strokes, strokes);
+}
+
 const _footStyle = TextStyle(
     fontSize: 16, height: 1.2, fontWeight: FontWeight.w500, color: AppColors.ink, fontFeatures: AppColors.tabular);
 
@@ -1356,6 +1608,7 @@ class _FootButton extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: pad),
             child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
               if (before != null) Icon(before, size: 22, color: c),
+              if (before == Icons.arrow_back_rounded) const SizedBox(width: 4), // 꺾쇠와 달리 그림이 칸에 꽉 찬다
               Text(label, style: _footStyle.copyWith(color: c)),
               if (after != null) Icon(after, size: 22, color: c),
             ]),
@@ -1368,16 +1621,16 @@ class _FootButton extends StatelessWidget {
 }
 
 class _ClockText extends StatelessWidget {
-  const _ClockText(this.text, {this.color = AppColors.ink});
+  const _ClockText(this.text, {this.color = AppColors.ink, this.icon = true});
   final String text;
+  final bool icon;
   final Color color;
 
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.schedule_rounded, size: 18, color: color),
-          const SizedBox(width: 6),
+          if (icon) ...[Icon(Icons.schedule_rounded, size: 18, color: color), const SizedBox(width: 6)],
           Text(text, style: _footStyle.copyWith(color: color)),
         ]),
       );
@@ -1385,8 +1638,9 @@ class _ClockText extends StatelessWidget {
 
 /// Ticks once a second on its own so the page (math, ink) is not rebuilt by the clock.
 class _Elapsed extends StatefulWidget {
-  const _Elapsed({required this.elapsed});
+  const _Elapsed({required this.elapsed, this.icon = true});
   final int Function() elapsed;
+  final bool icon;
 
   @override
   State<_Elapsed> createState() => _ElapsedState();
@@ -1411,7 +1665,7 @@ class _ElapsedState extends State<_Elapsed> {
 
   @override
   Widget build(BuildContext context) =>
-      _ClockText(fmtClock(widget.elapsed()));
+      _ClockText(fmtClock(widget.elapsed()), icon: widget.icon);
 }
 
 class _Countdown extends StatefulWidget {

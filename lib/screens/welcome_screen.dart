@@ -10,6 +10,7 @@ import '../core/problem.dart';
 import '../services/account_api.dart';
 import '../widgets/billing_parts.dart' show SoftFields;
 import '../widgets/common.dart';
+import '../widgets/learning_consent.dart';
 import '../widgets/logo.dart';
 import '../widgets/track_picker.dart';
 
@@ -26,6 +27,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   bool _open = false; // 가입·로그인 칸을 열었는지
   bool _signup = false;
   bool _busy = false;
+  bool _learning = false; // "AI 학습에 활용" 선택 동의 — 미리 켜 두지 않는다
   String? _error;
   /// 고른 학년·과정 (복수 선택, 고른 순서대로 — 첫 번째가 대표)
   final List<String> _grades = [];
@@ -132,6 +134,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           grades: _role == 'student' ? List<String>.of(_grades) : const <String>[],
           teacherCode: _role == 'teacher' ? _code.text : '',
           studentCode: _role == 'student' ? _studentCode.text : '',
+          learning: _role == 'student' && _learning,
         );
         if (_role == 'student') unawaited(app.billing.rememberIfInvite(_studentCode.text));
       } else {
@@ -328,6 +331,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             keyPrefix: 'auth-grade',
             onChanged: () => setState(() {}),
           ),
+          const SizedBox(height: 20),
+          LearningSignupRow(value: _learning, onChanged: (v) => setState(() => _learning = v)),
         ],
       ],
       const SizedBox(height: 20),

@@ -21,6 +21,8 @@ import 'package:study_app/widgets/answer_math.dart';
 import 'package:study_app/widgets/math_text.dart';
 import 'package:study_app/widgets/problem_card.dart';
 
+import 'support/turn.dart';
+
 Problem _p(String id, String stem, {Map<String, dynamic> more = const {}}) => Problem.fromJson(
     {'id': id, 'stem': stem, 'answer': '3', ...more},
     subjectId: 'em1', subjectName: '공업수학1');
@@ -186,7 +188,7 @@ void main() {
 
     testWidgets('쓰던 글씨와 답칸이 같은 자리에 있고, 답·문제 번호·시계가 이어진다', (tester) async {
       final app = await _open(tester, folded, [_b, _a]);
-      await tester.tap(find.byKey(const Key('next')));
+      await tapTurn(tester, 'next');
       await _settle(tester);
       final box = _keys(tester).answerRect!;
       await _pen(tester, [for (var i = 0; i < 8; i++) box.center + Offset(i * 4.0, 0)]);
@@ -342,7 +344,7 @@ void main() {
       expect(find.textContaining('영역', findRichText: true), findsNothing);
       expect(find.byIcon(Icons.auto_awesome), findsNothing);
       expect(find.byIcon(Icons.auto_awesome_rounded), findsNothing);
-      await tester.tap(find.byKey(const Key('next')));
+      await tapTurn(tester, 'next');
       await _settle(tester);
       expect(find.textContaining('[3점]', findRichText: true), findsOneWidget);
     });
@@ -419,7 +421,7 @@ void main() {
       await _pen(tester, [for (var i = 0; i < 8; i++) Offset(700.0 + i * 5, 300)]);
       await tester.tap(find.byKey(const Key('rail-undo')));
       await tester.tap(find.byKey(const Key('rail-eraser')));
-      await tester.tap(find.byKey(const Key('next')));
+      await tapTurn(tester, 'next');
       await tester.pump(const Duration(milliseconds: 300));
       expect(_ink(tester).strokes.length, 1);
       expect(_ink(tester).tool, InkTool.pen);

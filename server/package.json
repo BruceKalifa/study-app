@@ -20,7 +20,8 @@
     "test:books": "node tools/test-books.js",
     "test:notes": "node tools/test-notes.js",
     "test:records": "node tools/test-records.js",
-    "test:feedback": "node tools/test-feedback.js"
+    "test:feedback": "node tools/test-feedback.js",
+    "test:learning": "node tools/test-learning.js"
   },
   "dependencies": {
     "ws": "^8.18.0"

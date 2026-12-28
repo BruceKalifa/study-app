@@ -15,6 +15,7 @@ import '../services/account_api.dart';
 import '../services/community_api.dart';
 import '../services/content_import.dart';
 import '../services/content_sync.dart';
+import '../services/learning.dart';
 import '../services/live_sync.dart';
 import '../services/note_sync.dart';
 import 'analysis.dart';
@@ -22,6 +23,7 @@ import 'billing.dart';
 import 'book_shelf.dart';
 import 'goals.dart';
 import 'learner.dart';
+import 'learning_consent.dart';
 import 'record_sync.dart';
 import 'records.dart';
 import '../pdf/pdf_store.dart';
@@ -1306,6 +1308,7 @@ class AppState extends ChangeNotifier {
     List<String> grades = const <String>[],
     String teacherCode = '',
     String studentCode = '',
+    bool learning = false,
   }) async {
     final (token, info) = await AccountApi(server).signup(
         role: role,
@@ -1315,7 +1318,8 @@ class AppState extends ChangeNotifier {
         grade: grade,
         grades: grades,
         teacherCode: teacherCode,
-        studentCode: studentCode);
+        studentCode: studentCode,
+        learningVersion: learning ? LearningConsent.version : 0);
     await _signIn(server: server, token: token, info: info, fresh: true, grade: grade, grades: grades);
   }
 
@@ -1337,6 +1341,7 @@ class AppState extends ChangeNotifier {
       grade: info.grade,
       grades: info.grades,
       communityKey: info.communityKey,
+      learning: info.learning,
     );
     if (ready) await saveNow();
     final pid = Profile.idForAccount(info.userId);
@@ -1430,19 +1435,35 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Account details changed on the server (name, grade, teachers, counts).
-  Future<void> refreshMe() async {
+  /// "AI 학습에 활용" 을 켰나 (선택 동의). null = 선생님이거나 로그인하지 않았거나 서버가 모른다 → 스위치도 없고 모으지도 않는다.
+  bool? get learningOn => isTeacher ? null : account?.learning;
+
+  /// 서버에 먼저 적는다 — 켜고 끈 상태는 계정의 것이다. (설정은 [LearningService.set] 을 쓴다)
+  Future<void> setLearning(bool on) async {
     final a = account;
     if (a == null) return;
+    await _noteMe(a, await accountApi(a).setLearning(on, LearningConsent.version));
+  }
+
+  Future<void> _noteMe(Account a, MeInfo info) async {
+    if (!identical(account, a)) return; // 기다리는 사이 다른 계정으로 바꿨다
+    me = info;
+    if (info.name != a.name || info.learning != a.learning) {
+      a.name = info.name;
+      a.learning = info.learning;
+      profile.name = info.name;
+      await _saveProfiles();
+    }
+    notifyListeners();
+  }
+
+  /// Account details changed on the server (name, grade, teachers, counts). 서버의 답을 받았으면 true.
+  Future<bool> refreshMe() async {
+    final a = account;
+    if (a == null) return false;
     try {
-      final info = await AccountApi.of(a).me();
-      me = info;
-      if (info.name != a.name) {
-        a.name = info.name;
-        profile.name = info.name;
-        await _saveProfiles();
-      }
-      notifyListeners();
+      await _noteMe(a, await accountApi(a).me());
+      return true;
     } on ApiError catch (e) {
       if (e.unauthorized) {
         // 비밀번호를 바꾸는 등으로 로그인이 끊김 → 다시 로그인
@@ -1454,6 +1475,7 @@ class AppState extends ChangeNotifier {
         notifyListeners();
       }
     } catch (_) {}
+    return false;
   }
 
   Future<PersonRef> joinTeacher(String code) async {
@@ -1518,6 +1540,7 @@ class AppState extends ChangeNotifier {
     recordSync.resetAt(now);
     studyClock.forgetSolving(now);
     await notes.clearSolving();
+    await LearningService.of(this).clear();
     _changed();
     _scheduleRecordsSync();
   }
