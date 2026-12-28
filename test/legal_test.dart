@@ -62,6 +62,17 @@ Future<void> _settle(WidgetTester t) async {
   }
 }
 
+/// 서버의 답이 화면에 나타날 때까지 기다린다. 느린 기계에서는 답이 늦다.
+Future<void> _until(WidgetTester t, bool Function() ready) async {
+  for (var i = 0; i < 100 && !ready(); i++) {
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await t.pump(const Duration(milliseconds: 50));
+  }
+  await _settle(t);
+}
+
+bool _on(Finder f) => f.evaluate().isNotEmpty;
+
 Future<void> _shot(WidgetTester t, String name) async {
   if (_shots.isEmpty) return;
   await t.runAsync(() async {
@@ -126,6 +137,7 @@ void main() {
       await _shot(t, '가입_$name');
       for (final d in LegalDoc.values) {
         await _tap(t, find.byKey(Key('legal-${d.name}')));
+        await _until(t, () => _on(find.byKey(const Key('legal-text'))));
         expect(find.byKey(const Key('legal-text')), findsOneWidget);
         expect(find.text('솔빗 ${d.label}'), findsOneWidget);
         await _shot(t, '${d.name}_$name');
@@ -207,11 +219,13 @@ void main() {
       expect(find.text('비밀번호를 입력하세요'), findsOneWidget);
       await t.enterText(find.byKey(const Key('delete-account-pw')), 'nope-pass');
       await _tap(t, find.byKey(const Key('delete-account-go')));
+      await _until(t, () => _on(find.textContaining('비밀번호가')));
       expect(app.signedIn, isTrue);
       expect(find.textContaining('비밀번호가'), findsOneWidget);
       await _shot(t, '계정삭제');
       await t.enterText(find.byKey(const Key('delete-account-pw')), 'stud-pass');
       await _tap(t, find.byKey(const Key('delete-account-go')));
+      await _until(t, () => !app.signedIn);
       expect(app.signedIn, isFalse);
       expect(find.text('계정을 지웠어요'), findsOneWidget);
       expect(t.takeException(), isNull);
@@ -230,16 +244,19 @@ void main() {
       await t.pumpWidget(_host(me, PostScreen(postId: mine.id)));
       await _settle(t);
       final menu = find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('comment-menu-'));
+      await _until(t, () => _on(menu));
       await _tap(t, menu);
       await _shot(t, '댓글메뉴');
       await _tap(t, find.text('신고'));
       await _tap(t, find.text('욕설·비방'));
+      await _until(t, () => _on(find.text('신고했어요. 운영자가 확인할게요.')));
       expect(find.text('신고했어요. 운영자가 확인할게요.'), findsOneWidget);
       await t.pump(const Duration(seconds: 5));
       await _tap(t, menu);
       await _tap(t, find.text('이 사람 차단'));
       await _shot(t, '차단확인');
       await _tap(t, find.byKey(const Key('block-go')));
+      await _until(t, () => _on(find.text('댓글 0')));
       expect(find.text('그것도 몰라요?'), findsNothing);
       expect(find.text('댓글 0'), findsOneWidget);
 
@@ -257,18 +274,22 @@ void main() {
 
       await t.pumpWidget(_host(me, const BlocksScreen()));
       await _settle(t);
+      await _until(t, () => _on(find.text('불편한사람')));
       expect(find.text('불편한사람'), findsOneWidget);
       await _shot(t, '차단목록');
       await _tap(t, find.text('차단 풀기'));
+      await _until(t, () => _on(find.text('차단한 사람이 없어요')));
       expect(find.text('차단한 사람이 없어요'), findsOneWidget);
 
       // 글쓴이 차단: 글 화면이 닫힌다
       await t.pumpWidget(_host(me, Builder(builder: (c) => TextButton(
           onPressed: () => Navigator.of(c).push(MaterialPageRoute<void>(builder: (_) => PostScreen(postId: theirs.id))), child: const Text('열기')))));
       await _tap(t, find.text('열기'));
+      await _until(t, () => _on(find.byKey(const Key('post-menu'))));
       await _tap(t, find.byKey(const Key('post-menu')));
       await _tap(t, find.text('이 사람 차단'));
       await _tap(t, find.byKey(const Key('block-go')));
+      await _until(t, () => _on(find.text('열기')));
       expect(find.text('열기'), findsOneWidget);
       expect(t.takeException(), isNull);
     });
