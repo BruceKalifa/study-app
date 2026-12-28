@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show HttpClient;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -20,6 +21,7 @@ import '../services/live_sync.dart';
 import '../services/note_sync.dart';
 import 'analysis.dart';
 import 'billing.dart';
+import 'book_downloads.dart';
 import 'book_shelf.dart';
 import 'goals.dart';
 import 'learner.dart';
@@ -72,6 +74,13 @@ class AppState extends ChangeNotifier {
 
   /// 교재 파일로 넣은 교재 (설정 → 교재 파일).
   List<ImportedBook> importedBooks = [];
+
+  /// 마지막으로 받은 서버 교재 목록.
+  List<ServerBook> _serverBooks = const [];
+
+  /// 볼 수 있지만 아직 이 기기에 받지 않은 문제집들 (이름과 문항 수만 안다) — 문제집 id 별 서버 교재.
+  Map<String, ServerBook> _waitingFrom = const {};
+  List<Workbook> waitingWorkbooks = const [];
   final bool enableLive;
   ProblemBank bank;
 
@@ -179,6 +188,8 @@ class AppState extends ChangeNotifier {
     reviewConcepts = <String>{};
     recordSync = RecordSync();
     me = null;
+    _serverBooks = const [];
+    _hurried.clear();
     final raw = await storage.read(_pp('state.json'));
     if (raw != null) {
       try {
@@ -223,7 +234,32 @@ class AppState extends ChangeNotifier {
 
   void _composeContent() {
     _contentBank = billing.openBank(_baseBank.withPacks(_packs, workbooks: _packWorkbooks), _books);
+    final here = {for (final b in importedBooks) b.id};
+    final from = <String, ServerBook>{};
+    final books = <Workbook>[];
+    final names = <String, Subject>{};
+    for (final r in _serverBooks) {
+      if (r.locked && !billing.allowsAll([for (final s in r.subjects) s.id])) continue;
+      for (final b in r.outline) {
+        if (here.contains(b.id)) continue;
+        for (final w in b.workbooks) {
+          if (_contentBank.workbook(w.id) != null || from.containsKey(w.id)) continue;
+          from[w.id] = r;
+          // 책으로 묶이지 않은 문제집도 받기 전에는 한 권짜리 책으로 보인다
+          books.add(w.book.isEmpty ? w.copyWith(book: w.id, bookTitle: w.title) : w);
+        }
+        for (final c in b.courses) {
+          if (_contentBank.subject(c.id) == null) names.putIfAbsent(c.id, () => c);
+        }
+      }
+    }
+    _waitingFrom = from;
+    waitingWorkbooks = books;
+    _contentBank = _contentBank.withPacks(names.values.toList());
   }
+
+  bool isWaitingWorkbook(String id) => _waitingFrom.containsKey(id);
+  ServerBook? serverBookOf(String workbookId) => _waitingFrom[workbookId];
 
   /// 권한이 바뀌었다. [lock]: 열리거나 잠긴 교재가 달라졌다 → 교재를 다시 짜고, 새로 열린 교재를 받는다.
   void _billingChanged(bool lock) {
@@ -251,14 +287,25 @@ class AppState extends ChangeNotifier {
   /// Adds a `.pulinote` 교재 file (one book or a collection); a student also gets the book on the shelf.
   /// (서버에서 받은 과목 책은 목록에만 올리고 학생이 고르게 둔다 — [BookShelf.shelvesOnArrival])
   /// Throws [FormatException].
-  Future<List<BookBundle>> importBooks(List<int> bytes, {String sha = ''}) async {
+  Future<List<BookBundle>> importBooks(List<int> bytes, {String sha = ''}) {
+    // 기기의 교재 목록 파일을 함께 고치지 않게 한 번에 하나씩
+    final next = _importChain.then((_) => _importBooks(bytes, sha));
+    _importChain = next.then((_) {}, onError: (Object _) {});
+    return next;
+  }
+
+  Future<void> _importChain = Future.value();
+
+  Future<List<BookBundle>> _importBooks(List<int> bytes, String sha) async {
     final imports = ContentImport(storage);
     final added = await imports.add(bytes, sha: sha);
     importedBooks = await imports.list();
     final ids = {for (final b in added) b.id};
     _books = [..._books.where((b) => !ids.contains(b.id)), ...added]; // 받은 것만 바꾼다. 매번 모두 다시 읽으면 교재가 많을 때 멈춘다
+    final awaited = added.expand((b) => b.workbooks).any((w) => isWaitingWorkbook(w.id) && hasWorkbook(w.id));
     _composeContent();
     _rebuildBank();
+    if (awaited) _refreshDailyIfUntouched(); // 받기 전에 담아 둔 책이 왔다
     if (!isTeacher) {
       for (final w in added.expand((b) => b.workbooks)) {
         if (!hasWorkbook(w.id) && shelvesOnArrival(w, fromServer: sha.isNotEmpty)) addWorkbook(w.id);
@@ -298,29 +345,29 @@ class AppState extends ChangeNotifier {
     bookSyncMessage = '교재를 받는 중…';
     _changed(save: false);
     var msg = '';
+    final net = _bookNet = HttpClient()..connectionTimeout = const Duration(seconds: 6); // 책마다 새로 연결하지 않는다
     try {
+      final list = AccountApi.of(a).books()..ignore(); // 권한과 목록을 함께 묻는다
       await billing.refresh(close: true);
-      final api = AccountApi.of(a);
-      var got = 0;
-      final books = await api.books();
-      await billing.noteServerBooks(books, {for (final b in importedBooks) b.id});
-      for (final r in books) {
-        if (r.locked) continue; // 이용권이 없는 교재는 받지 않는다 (서버도 402 로 막는다)
+      final books = await list;
+      if (account?.userId == a.userId) {
+        await billing.noteServerBooks(books, {for (final b in importedBooks) b.id});
+        // 파일이 오기 전에 이름부터 모두 보여 준다
+        showServerBooks(books);
         final have = {for (final b in importedBooks) b.id: b.sha};
-        // 다 있고 서버 파일도 그대로면 건너뛴다 (교재를 다시 올리면 지문이 바뀌어 다시 받는다)
-        final same = r.bookIds.isNotEmpty &&
-            r.bookIds.every((id) => have.containsKey(id) && (r.sha.isEmpty || have[id] == r.sha));
-        if (same) continue;
-        final List<int> file;
-        try {
-          file = await api.bookBytes(r.id);
-        } on ApiError catch (e) {
-          if (e.status == 402) continue; // 그사이 이용권이 끝났다 — 나머지 교재는 계속 받는다
-          rethrow;
-        }
-        got += (await importBooks(file, sha: r.sha)).length;
+        _booksGot = 0;
+        await bookDownloads.run([
+          for (final r in books)
+            // 이용권이 없는 교재는 받지 않는다 (서버도 402 로 막는다).
+            // 다 있고 서버 파일도 그대로면 건너뛴다 (교재를 다시 올리면 지문이 바뀌어 다시 받는다)
+            if (!r.locked &&
+                _wants(r) &&
+                !(r.bookIds.isNotEmpty &&
+                    r.bookIds.every((id) => have.containsKey(id) && (r.sha.isEmpty || have[id] == r.sha))))
+              r
+        ]);
+        if (_booksGot > 0) msg = '교재 $_booksGot권을 받았어요';
       }
-      if (got > 0) msg = '교재 $got권을 받았어요';
     } on ApiError catch (e) {
       msg = e.message;
       debugPrint('book sync: ${e.message}');
@@ -328,10 +375,59 @@ class AppState extends ChangeNotifier {
       msg = '교재를 받지 못했어요';
       debugPrint('book sync: $e');
     }
+    net.close(force: true);
     bookSyncing = false;
     bookSyncMessage = msg;
     _changed(save: false);
     return msg;
+  }
+
+  /// 서버 목록을 받았다: 아직 없는 교재도 이름으로 보인다.
+  @visibleForTesting
+  void showServerBooks(List<ServerBook> books) {
+    _serverBooks = books;
+    _composeContent();
+    _rebuildBank();
+    _changed(save: false);
+  }
+
+  HttpClient? _bookNet;
+  int _booksGot = 0;
+
+  late final BookDownloads bookDownloads = BookDownloads(
+    fetch: (r, onBytes) {
+      final a = account;
+      if (a == null) throw const ApiError('로그아웃했어요', 401);
+      return AccountApi.of(a).bookBytes(r.id, client: _bookNet, onBytes: onBytes);
+    },
+    store: (r, file) async => _booksGot += (await importBooks(file, sha: r.sha)).length,
+    urgency: _bookUrgency,
+  );
+
+  /// 이 학생에게 보일 책만 받는다: 다른 학교 판은 받지 않는다. 속을 모르는 책(옛 서버)은 받는다.
+  bool _wants(ServerBook r) =>
+      r.outline.isEmpty || r.outline.any((b) => b.workbooks.isEmpty || b.workbooks.any(canSee));
+
+  /// 받는 차례: 담아 둔 책, 내 과정의 내 학교 판, 일반판, 다른 과정, 이미 있는 책의 고친 판.
+  int _bookUrgency(ServerBook r) {
+    final ws = [for (final w in waitingWorkbooks) if (_waitingFrom[w.id] == r) w];
+    if (ws.isEmpty) return 2000;
+    if (_hurried.contains(r.id)) return -1;
+    if (ws.any((w) => hasWorkbook(w.id))) return 0;
+    final mine = ws.any((w) => gradesOverlap(bank.subject(w.course)?.grades ?? const [], learner.grades));
+    return (mine ? 1 : 1000) + schoolRank({for (final w in ws) ...w.schools}, learner.grades);
+  }
+
+  /// 학생이 기다리고 있는 책들.
+  final Set<String> _hurried = {};
+
+  /// 학생이 연 책을 먼저 받는다. 받기가 멈춰 있으면 다시 시작한다.
+  void hurryBook(BookGroup g) {
+    for (final id in {for (final w in g.workbooks) if (_waitingFrom[w.id] case final r?) r.id}) {
+      _hurried.add(id);
+      bookDownloads.hurry(id);
+    }
+    if (!bookSyncing) unawaited(syncBooks());
   }
 
   /// 로그인 직후·앱 시작 때 (결과를 기다리지 않는다).
@@ -889,7 +985,7 @@ class AppState extends ChangeNotifier {
 
   /// Put a book on the shelf (내 교재에 담기).
   void addWorkbook(String id) {
-    if (learner.workbooks.contains(id) || bank.workbook(id) == null) return;
+    if (learner.workbooks.contains(id) || (bank.workbook(id) == null && !isWaitingWorkbook(id))) return;
     learner.workbooks = [...learner.workbooks, id];
     _refreshDailyIfUntouched();
     _changed();
@@ -946,7 +1042,7 @@ class AppState extends ChangeNotifier {
     }
     learner
       ..courses = courses
-      ..workbooks = [for (final w in workbooks) if (bank.workbook(w) != null || billing.isLockedWorkbook(w)) w]
+      ..workbooks = [for (final w in workbooks) if (bank.workbook(w) != null || isWaitingWorkbook(w) || billing.isLockedWorkbook(w)) w]
       ..onboarded = true;
     if (learner.examDate == 0) {
       // 고른 목표 중 처음으로 시험이 있는 것을 D-day 카드에 올린다. 날짜는 수능만 미리 채운다 (나머지는 직접 정함).
@@ -969,6 +1065,7 @@ class AppState extends ChangeNotifier {
     _configureLive();
     _changed();
     _scheduleRecordsSync();
+    if (arriving.isNotEmpty) syncBooksSoon(); // 학교를 바꿨으면 그 학교 판을 받는다
   }
 
   void updateLearner(void Function(Learner l) fn) {
@@ -1381,6 +1478,7 @@ class AppState extends ChangeNotifier {
       notes.start();
       syncRecords();
       if (autoSyncBooks) unawaited(billing.tick());
+      if (arriving.isNotEmpty && !bookSyncing) syncBooksSoon(); // 받다가 끊긴 교재
     });
     notes.start();
     // 서버 교재 창고에 있는 교재를 받아 온다 — 주소를 묻지 않고 저절로
@@ -1606,6 +1704,7 @@ class AppState extends ChangeNotifier {
       n.close();
     }
     billing.dispose();
+    bookDownloads.dispose();
     _live?.dispose();
     super.dispose();
   }

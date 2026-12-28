@@ -145,32 +145,35 @@ class _SchoolField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final options = [...schools, if (allowGeneric) kUnivGeneric];
     final shown = value == kUnivGeneric ? '' : value;
     return Autocomplete<String>(
       key: ValueKey('school-$value'),
       initialValue: TextEditingValue(text: shown),
       optionsBuilder: (v) {
-        final q = v.text.trim();
-        if (q.isEmpty) return options;
-        return options.where((o) => o.toLowerCase().contains(q.toLowerCase()));
+        // 고른 학교가 적혀 있을 때는 목록을 모두 보여 준다. 찾는 이름이 없으면 "목록에 없는 학교" 만 남는다
+        final q = v.text.trim() == shown ? '' : v.text;
+        final hits = searchUniversities(schools, q);
+        return [...hits, if (allowGeneric && (hits.isEmpty || q.trim().isEmpty)) kUnivGeneric];
       },
+      optionsMaxHeight: 320,
       displayStringForOption: (o) => o == kUnivGeneric ? '목록에 없는 학교' : o,
       onSelected: onPicked,
       fieldViewBuilder: (context, ctrl, focus, onSubmit) => TextField(
         controller: ctrl,
         focusNode: focus,
+        // 다시 누르면 적힌 이름을 통째로 골라 바로 새로 적게 한다
+        onTap: () => ctrl.selection = TextSelection(baseOffset: 0, extentOffset: ctrl.text.length),
         decoration: InputDecoration(
           labelText: '학교',
           hintText: '학교 이름',
           helperText: value == kUnivGeneric
               ? (allowGeneric ? '목록에 없으면 "목록에 없는 학교"를 고르세요 (모든 대학 공통 교재가 보여요)' : '학교를 골라 주세요')
-              : '$value 교재와 모든 대학 공통 교재가 보여요',
+              : '모든 대학 공통 교재가 보이고, $value 맞춤 교재가 있으면 함께 보여요',
           helperMaxLines: 2,
         ),
         onSubmitted: (t) {
-          final hit = options.where((o) => o == t.trim()).firstOrNull;
-          if (hit != null) onPicked(hit);
+          final hit = searchUniversities(schools, t).firstOrNull;
+          if (hit != null && t.trim().isNotEmpty) onPicked(hit);
           onSubmit();
         },
       ),

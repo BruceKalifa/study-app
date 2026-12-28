@@ -11,6 +11,7 @@ import '../core/subject_book.dart';
 import '../widgets/book_catalog.dart';
 import '../widgets/book_rows.dart' show ShelfButton, bookPagePadding, toggleBook;
 import '../widgets/common.dart';
+import 'book_wait.dart' show BooksArriving;
 import 'course_screen.dart' show CourseShortcuts;
 import 'open_book.dart';
 import 'series_screen.dart';
@@ -137,16 +138,16 @@ class _WorkbookCatalogState extends State<WorkbookCatalog> {
   }
 
   /// 이용권이 없어 잠긴 교재 (이름만 보인다).
-  static List<LockedBook> _locked(AppState app) => [
+  List<LockedBook> _locked(AppState app) => [
         for (final b in app.billing.lockedBooks)
-          if (b.workbook != null && b.workbook!.book.isEmpty) b // 과목 책은 위의 목록에 자물쇠로 보인다
+          if (b.workbook case final w? when w.book.isEmpty && app.canSee(w, widget.grades)) b // 과목 책은 위의 목록에 자물쇠로 보인다
       ];
 
   List<Subject> _courses(AppState app) {
     final withBooks = {
       for (final b in _locked(app)) b.subjectId,
       for (final w in app.bank.workbooks)
-        if (w.book.isEmpty) ...app.bank.coursesOf(w)
+        if (w.book.isEmpty && app.canSee(w, widget.grades)) ...app.bank.coursesOf(w)
     };
     return [
       for (final s in app.bank.subjects)
@@ -171,7 +172,7 @@ class _WorkbookCatalogState extends State<WorkbookCatalog> {
         : [
             for (final g in orderBooks([
               for (final w in app.workbooksForCourse(course.id))
-                if (w.book.isEmpty) BookGroup([w])
+                if (w.book.isEmpty && app.canSee(w, widget.grades)) BookGroup([w])
             ], app.bank, widget.grades))
               g.first
           ];
@@ -187,6 +188,7 @@ class _WorkbookCatalogState extends State<WorkbookCatalog> {
 
     final children = <Widget>[
       if (widget.head != null) widget.head!,
+      const BooksArriving(),
       if (subjectBooks.isNotEmpty)
         BookCatalog(
           books: subjectBooks,
@@ -199,7 +201,7 @@ class _WorkbookCatalogState extends State<WorkbookCatalog> {
       else if (widget.onOpen != null)
         const CourseShortcuts(heading: '학교 코스', padding: EdgeInsets.only(bottom: 24)),
       if (course == null) ...[
-        if (subjectBooks.isEmpty) const EmptyState(title: '아직 교재가 없어요'),
+        if (subjectBooks.isEmpty) EmptyState(title: app.bookSyncing ? '교재 목록을 불러오고 있어요' : '아직 교재가 없어요'),
         Align(alignment: Alignment.centerLeft, child: other),
       ] else ...[
         SectionHeader(subjectBooks.isEmpty ? '과목' : '다른 교재', trailing: other),

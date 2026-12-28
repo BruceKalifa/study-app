@@ -20,6 +20,10 @@ Future<void> openBook(BuildContext context, BookGroup g) async {
   if (app.isLockedBook(g)) {
     return SubscriptionScreen.open(context, subjectId: g.course);
   }
+  if (app.isWaitingBook(g)) {
+    app.hurryBook(g); // 같은 화면에서 기다리다가 다 받으면 열린다
+    if (g.id == g.first.id) return WorkbookScreen.open(context, g.first.id); // 받기 전이라 책처럼 보이던 문제집
+  }
   if (g.isBook) return SubjectBookScreen.open(context, g.id);
   if (g.isSeries) return SeriesScreen.open(context, g.title, onlyMine: false);
   return WorkbookScreen.open(context, g.first.id);

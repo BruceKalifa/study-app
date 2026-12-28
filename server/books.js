@@ -43,6 +43,34 @@ function subjectName(id, name) {
   return name || id;
 }
 
+/**
+ * 책의 겉모습: 앱이 파일을 받기 전에 이름과 구성을 보여 주는 데 쓴다. 문항이나 개념의 내용은 넣지 않고 개수만 센다.
+ * 앱의 ContentImport.outline 이 교재 파일과 같은 방법으로 읽는다.
+ */
+function outlineOf(b, id) {
+  const pick = (o, keys) => {
+    const out = {};
+    for (const k of keys) {
+      const v = o[k];
+      if (typeof v === 'string' && v.trim()) out[k] = charSlice(lineText(v), 120);
+      else if (Array.isArray(v)) out[k] = v.filter((x) => typeof x === 'string').slice(0, 40).map((x) => charSlice(lineText(x), 60));
+    }
+    return out;
+  };
+  const objects = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object' && !Array.isArray(x)) : []);
+  const count = (v) => (Array.isArray(v) ? v.length : 0);
+  return {
+    ...pick(b, ['title']),
+    id,
+    courses: objects(b.courses).map((c) => pick(c, ['subjectId', 'id', 'subject', 'name', 'color', 'group', 'level', 'grades', 'track', 'field'])),
+    workbooks: objects(b.workbooks).map((w) => ({
+      ...pick(w, ['id', 'title', 'course', 'level', 'desc', 'series', 'stage', 'scope', 'publisher', 'schools', 'book', 'bookTitle']),
+      problems: count(w.problems),
+      concepts: count(w.concepts),
+    })),
+  };
+}
+
 /** 올린 파일(gzip 또는 그냥 JSON) → { title, bookIds, titles, problems, subjects } (잘못된 파일이면 HttpError) */
 function readBundle(buf) {
   let raw = buf;
@@ -57,6 +85,7 @@ function readBundle(buf) {
   const bookIds = [];
   const titles = [];
   const subjects = new Map(); // id → 이름
+  const outline = [];
   let problems = 0;
   let concepts = 0;
   for (const b of list) {
@@ -73,11 +102,12 @@ function readBundle(buf) {
     }
     bookIds.push(id);
     titles.push(charSlice(lineText(b.title) || id, 80));
+    outline.push(outlineOf(b, id));
   }
   // 개념(3D 수업 포함)만 있는 교재도 올릴 수 있다
   if (problems === 0 && concepts === 0) throw new HttpError(400, '문항이 없습니다');
   const title = titles.length === 1 ? titles[0] : `${titles[0]} 외 ${titles.length - 1}권`;
-  return { title, bookIds, titles, problems, subjects: [...subjects].map(([id, name]) => ({ id, name })) };
+  return { title, bookIds, titles, problems, subjects: [...subjects].map(([id, name]) => ({ id, name })), outline };
 }
 
 /** 본문 전체를 Buffer 로 (너무 크면 413) */
@@ -125,11 +155,11 @@ function createBooksApi({ dataDir, accounts, covers, log }) {
 
   function filePath(id) { return path.join(fileDir, `${id}.pulinote`); }
 
-  // 과목 정보가 없던 때 올린 교재는 처음 켤 때 파일에서 한 번 채운다
+  // 과목이나 겉모습 정보가 없던 때 올린 교재는 처음 켤 때 파일에서 한 번 채운다
   {
     let filled = 0;
-    for (const b of list().filter((x) => !Array.isArray(x.subjects))) {
-      try { b.subjects = readBundle(fs.readFileSync(filePath(b.id))).subjects; filled++; } catch (e) { log(`교재 과목을 읽지 못함 (${b.id}): ${e.message}`); }
+    for (const b of list().filter((x) => !Array.isArray(x.subjects) || !Array.isArray(x.outline))) {
+      try { const info = readBundle(fs.readFileSync(filePath(b.id))); b.subjects = info.subjects; b.outline = info.outline; filled++; } catch (e) { log(`교재 과목을 읽지 못함 (${b.id}): ${e.message}`); }
     }
     if (filled) store.save().catch(() => {});
   }
@@ -169,6 +199,7 @@ function createBooksApi({ dataDir, accounts, covers, log }) {
       bookIds: b.bookIds || [],
       problems: b.problems || 0,
       subjects: subjectsOf(b),
+      outline: b.outline || [],
       locked: isLocked(u, b),
       bytes: b.bytes || 0,
       sha: b.sha || '',
@@ -212,6 +243,7 @@ function createBooksApi({ dataDir, accounts, covers, log }) {
       bookIds: info.bookIds,
       problems: info.problems,
       subjects: info.subjects,
+      outline: info.outline,
       bytes: buf.length,
       sha: crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16),
       at: Date.now(),

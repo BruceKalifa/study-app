@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
+import '../app/book_shelf.dart';
 import '../core/problem.dart';
 import '../widgets/common.dart';
 import 'solve_screen.dart';
@@ -39,7 +40,7 @@ class SeriesScreen extends StatelessWidget {
     final app = AppScope.of(context);
     final books = [
       for (final w in app.bank.workbooks)
-        if (w.series == series && w.book.isEmpty && (!onlyMine || app.hasWorkbook(w.id))) w,
+        if (w.series == series && w.book.isEmpty && (onlyMine ? app.hasWorkbook(w.id) : app.canSee(w))) w,
     ];
     final done = books.fold<int>(0, (n, w) => n + app.workbookProgress(w).$1);
     final total = books.fold<int>(0, (n, w) => n + app.workbookProgress(w).$2);

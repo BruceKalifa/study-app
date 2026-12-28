@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import '../app/records.dart';
 import '../app/theme.dart' show currentServer;
 import 'billing_api.dart' show SubjectRef;
+import 'content_import.dart';
 import 'content_sync.dart';
 
 /// Error with a message that can be shown as-is (Korean, from the server or the network layer).
@@ -388,6 +389,9 @@ class ServerBook {
   final bool locked;
   final List<SubjectRef> subjects;
 
+  /// 파일을 받기 전에 보여 줄 책의 겉모습 (이름, 학교, 문항 수). 옛 서버면 비어 있다.
+  final List<BookBundle> outline;
+
   const ServerBook({
     required this.id,
     required this.title,
@@ -402,6 +406,7 @@ class ServerBook {
     this.open = true,
     this.locked = false,
     this.subjects = const [],
+    this.outline = const [],
   });
 
   /// "1.2MB" — rough size for the download button.
@@ -425,6 +430,7 @@ class ServerBook {
       open: j['open'] != false,
       locked: j['locked'] == true,
       subjects: [for (final s in _lm(j['subjects'])) SubjectRef.fromJson(s)],
+      outline: [for (final b in _lm(j['outline'])) ContentImport.outline(b)],
     );
   }
 }
@@ -646,8 +652,9 @@ class AccountApi {
       [for (final b in _lm((await _req('GET', '/api/books'))['books'])) ServerBook.fromJson(b)];
 
   /// 교재 파일 그대로 (`ContentImport.decodeAll` 로 읽는다).
-  Future<Uint8List> bookBytes(String id) =>
-      _bytes('/api/books/${Uri.encodeComponent(id)}/file', '교재를 받지 못했어요');
+  /// [client] 를 주면 그 연결을 이어 쓴다 (닫지 않는다). [onBytes] 는 지금까지 받은 크기.
+  Future<Uint8List> bookBytes(String id, {HttpClient? client, void Function(int bytes)? onBytes}) =>
+      _bytes('/api/books/${Uri.encodeComponent(id)}/file', '교재를 받지 못했어요', shared: client, onBytes: onBytes);
 
   /// (선생님) 교재 올리기 — 같은 교재를 다시 올리면 서버에서 바꿔 끼운다.
   Future<ServerBook> uploadBook(Uint8List file, {String title = '', bool open = true}) async {
@@ -672,15 +679,17 @@ class AccountApi {
   Future<Uint8List> imageBytes(String path) => _bytes(path, '그림을 불러오지 못했어요');
 
   /// GET → bytes, with the login token.
-  Future<Uint8List> _bytes(String path, String failed) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+  Future<Uint8List> _bytes(String path, String failed, {HttpClient? shared, void Function(int bytes)? onBytes}) async {
+    final client = shared ?? (HttpClient()..connectionTimeout = const Duration(seconds: 6));
     try {
       final req = await client.getUrl(Uri.parse(url(path))).timeout(const Duration(seconds: 8));
       if (token.isNotEmpty) req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
       final res = await req.close().timeout(const Duration(minutes: 3));
       final bb = BytesBuilder(copy: false);
-      await for (final chunk in res) {
+      // 받다가 끊긴 채로 끝없이 기다리지 않는다
+      await for (final chunk in res.timeout(const Duration(seconds: 30))) {
         bb.add(chunk);
+        onBytes?.call(bb.length);
       }
       if (res.statusCode >= 400) {
         final j = () {
@@ -696,10 +705,12 @@ class AccountApi {
       return bb.takeBytes();
     } on SocketException {
       throw const ApiError('서버에 연결할 수 없어요');
+    } on HttpException {
+      throw const ApiError('서버 연결이 끊겼어요');
     } on TimeoutException {
       throw const ApiError('서버 응답이 없어요');
     } finally {
-      client.close(force: true);
+      if (shared == null) client.close(force: true);
     }
   }
 }

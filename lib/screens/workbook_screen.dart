@@ -8,6 +8,7 @@ import '../widgets/common.dart';
 import '../widgets/math_text.dart';
 import '../widgets/problem_card.dart' show showsOrigin;
 import 'answer_key_screen.dart';
+import 'book_wait.dart';
 import 'open_book.dart';
 import 'solve_screen.dart';
 import 'subject_book_screen.dart' show BookFrame;
@@ -33,7 +34,7 @@ class _WorkbookScreenState extends State<WorkbookScreen> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final w = app.bank.workbook(widget.workbookId);
-    if (w == null) return Scaffold(appBar: AppBar(), body: const Center(child: Text('교재를 찾을 수 없어요')));
+    if (w == null) return BookWait(bookId: widget.workbookId);
     final course = app.bank.subject(w.course);
     final color = Color(course?.color ?? 0xFF5B6475);
     final ps = app.bank.problemsOf(w);

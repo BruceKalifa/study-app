@@ -158,12 +158,13 @@ class BookCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!group.isBook) return WorkbookCard(workbook: group.first, brief: brief);
-    final (done, total) = AppScope.of(context).bookProgress(group);
+    final app = AppScope.of(context);
+    final (done, total) = app.bookProgress(group);
     return BookProgressRow(
       key: Key('bookcard-${group.id}'),
       title: group.name,
       tag: EditionBox.of(group),
-      note: brief ? '' : bookMeta(group),
+      note: app.isWaitingBook(group) ? '받는 중' : (brief ? '' : bookMeta(group)),
       done: done,
       total: total,
       onTap: () => openBook(context, group),

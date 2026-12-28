@@ -68,7 +68,10 @@ List<T> _stable<T>(List<T> list, int Function(T a, T b) compare) {
   return [for (final (_, x) in l) x];
 }
 
-// ---------------------------------------------------------------- 학교: 순서와 추천에만 쓴다
+// ---------------------------------------------------------------- 학교
+
+/// 이 학생에게 보일 판인지: 모든 대학 공통판이거나 내가 고른 학교 판. 다른 학교 판은 보이지 않는다 (2026-12-28 Une).
+bool editionFor(Iterable<String> schools, List<String> grades) => schools.isEmpty || schools.any(grades.contains);
 
 /// 같은 과목 안에서 먼저 보일 순서: 내 학교 판(고른 차례대로) → 일반판 → 다른 학교 판.
 int schoolRank(Iterable<String> schools, List<String> grades) {

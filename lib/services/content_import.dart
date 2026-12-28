@@ -139,6 +139,18 @@ class ContentImport {
     return BookBundle('${j['id']}', '${j['title'] ?? j['id']}', courses, wbs);
   }
 
+  /// 서버 목록의 겉모습(`outline`, server/books.js): 문항과 개념 자리에 개수만 있다.
+  static BookBundle outline(Map<String, dynamic> j) {
+    List<String> blanks(Object? n) => List.filled(n is num ? n.toInt() : 0, '?');
+    return parse({
+      ...j,
+      'workbooks': [
+        for (final w in (j['workbooks'] as List? ?? const []))
+          if (w is Map) {...w, 'problems': blanks(w['problems']), 'concepts': blanks(w['concepts'])},
+      ],
+    });
+  }
+
   Future<List<ImportedBook>> list() async {
     try {
       final raw = await storage.read(_indexPath);

@@ -13,6 +13,7 @@ import '../widgets/analysis_panels.dart' show AnswerTally;
 import '../widgets/book_rows.dart' show toggleBook;
 import '../widgets/common.dart';
 import 'answer_key_screen.dart';
+import 'book_wait.dart';
 import 'open_book.dart';
 import 'solution_screen.dart';
 import 'solve_screen.dart';
@@ -154,7 +155,7 @@ class _SubjectBookScreenState extends State<SubjectBookScreen> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final group = app.bookById(widget.bookId);
-    if (group == null) return Scaffold(appBar: AppBar(), body: const Center(child: Text('교재를 찾을 수 없어요')));
+    if (group == null) return BookWait(bookId: widget.bookId);
     final book = SubjectBook.of(app.bank, group);
     final next = app.nextInBook(book);
     // 본책에는 있는 갈래만, 해설에는 해설이 있는 갈래만

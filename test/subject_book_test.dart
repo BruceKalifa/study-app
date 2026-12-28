@@ -172,11 +172,28 @@ void main() {
     List<String> order(AppState s) =>
         [for (final g in orderBooks(groupBooks(s.catalog), s.bank, s.learner.grades)) g.id];
 
-    test('같은 과목이면 내 학교 판 → 일반판 → 다른 학교 판', () async {
+    test('같은 과목이면 내 학교 판 → 일반판. 다른 학교 판은 없다', () async {
       final books = [_physHyu, _calcInha, _calc, _calcHyu, _phys];
-      expect(order(await _state(books)), ['calc-hyu', 'calc', 'calc-inha', 'phys-hyu', 'phys']);
-      expect(order(await _state(books, grades: ['서울대'])).take(1), ['calc']);
+      expect(order(await _state(books)), ['calc-hyu', 'calc', 'phys-hyu', 'phys']);
+      expect(order(await _state(books, grades: ['서울대'])), ['calc', 'phys']);
+      expect(order(await _state(books, grades: [kUnivGeneric])), ['calc', 'phys'], reason: '목록에 없는 학교는 공통판만');
       expect(order(await _state(books, grades: ['인하대', '한양대'])), ['calc-inha', 'calc-hyu', 'calc', 'phys-hyu', 'phys']);
+    });
+
+    test('이미 담아 둔 책은 다른 학교 판이어도 남고, 그 학교 코스는 생기지 않는다', () async {
+      final s = await _state([_calc, _calcHyu]);
+      s.addBook(s.bookById('calc-hyu')!);
+      s.updateLearner((l) => l.setGrades(['인하대']));
+      expect(order(s), ['calc', 'calc-hyu']);
+      expect(s.myBooks.single.id, 'calc-hyu');
+      expect(s.courses, isEmpty);
+      s.removeBook(s.bookById('calc-hyu')!);
+      expect(order(s), ['calc']);
+    });
+
+    test('가입하며 고르는 중에는 아직 저장하지 않은 학교로 보인다', () async {
+      final s = await _state([_calc, _calcHyu, _calcInha], grades: ['서울대']);
+      expect({for (final g in groupBooks(s.catalogFor(['인하대']))) g.id}, {'calc', 'calc-inha'});
     });
 
     test('추천은 과목마다 한 권이고 학교에 따라 달라진다. 담은 과목은 빠진다', () async {
@@ -189,13 +206,13 @@ void main() {
       expect([for (final g in other.recommendedBooks()) g.id], ['calc', 'phys']);
     });
 
-    test('코스는 교재의 학교 표시에서 저절로 생기고, 내 학교가 맨 앞이다', () async {
+    test('코스는 교재의 학교 표시에서 저절로 생기고, 학생에게는 내 학교 것만 보인다', () async {
       final books = [_chemHyu, _physHyu, _calc, _calcHyu, _calcInha, subjectBookJson(id: 'new', subjectId: 'n', subject: '정역학', school: '새로운대')];
       final s = await _state(books, grades: ['인하대']);
-      expect([for (final c in s.courses) (c.title, c.mine)].first, ('인하대 코스', true));
-      expect({for (final c in s.courses) c.school}, {'인하대', '한양대', '새로운대'});
-      expect(s.courses.last.school, '새로운대', reason: '앱이 모르는 학교도 코스가 생긴다');
-      final hyu = s.courses.firstWhere((c) => c.school == '한양대');
+      expect([for (final c in s.courses) (c.title, c.mine)], [('인하대 코스', true)], reason: '학생에게는 내 학교 코스만');
+      final all = schoolCourses(s.bank, s.bank.workbooks, ['인하대']);
+      expect([for (final c in all) c.school], ['인하대', '한양대', '새로운대'], reason: '앱이 모르는 학교도 코스가 생긴다');
+      final hyu = all.firstWhere((c) => c.school == '한양대');
       expect([for (final g in hyu.books) g.id], ['calc-hyu', 'phys-hyu', 'chem-hyu']);
       expect((await _state([_calc])).courses, isEmpty);
     });
@@ -233,17 +250,17 @@ void main() {
 
   for (final phone in [false, true]) {
     group(phone ? '화면 (폰)' : '화면 (태블릿)', () {
-      testWidgets('교재 찾기: 다른 학교 판도 보이고, 한 권씩 담긴다', (t) async {
+      testWidgets('교재 찾기: 내 학교 판과 공통판만 보이고, 한 권씩 담긴다', (t) async {
         _size(t, phone: phone);
-        final s = (await t.runAsync(() => _state([_calc, _calcHyu, _phys], grades: ['인하대'])))!;
+        final s = (await t.runAsync(() => _state([_calc, _calcHyu, _calcInha, _phys], grades: ['인하대'])))!;
         await t.pumpWidget(_app(s, const WorkbookStoreScreen()));
         await t.pumpAndSettle();
-        expect(find.byKey(const Key('book-calc-hyu')), findsOneWidget);
-        expect(t.getTopLeft(find.byKey(const Key('book-calc'))).dy, lessThan(t.getTopLeft(find.byKey(const Key('book-calc-hyu'))).dy));
-        await t.ensureVisible(find.byKey(const Key('book-add-calc-hyu')));
-        await t.tap(find.byKey(const Key('book-add-calc-hyu')));
+        expect(find.byKey(const Key('book-calc-hyu')), findsNothing);
+        expect(t.getTopLeft(find.byKey(const Key('book-calc-inha'))).dy, lessThan(t.getTopLeft(find.byKey(const Key('book-calc'))).dy));
+        await t.ensureVisible(find.byKey(const Key('book-add-calc-inha')));
+        await t.tap(find.byKey(const Key('book-add-calc-inha')));
         await t.pumpAndSettle();
-        expect(s.myBooks.single.id, 'calc-hyu');
+        expect(s.myBooks.single.id, 'calc-inha');
         expect(find.text('담김'), findsOneWidget);
         expect(t.takeException(), isNull);
       });
@@ -279,7 +296,7 @@ void main() {
         await t.tap(find.byKey(const Key('course-한양대')).first);
         await t.pumpAndSettle();
         expect(find.byType(CourseScreen), findsOneWidget);
-        expect(find.byKey(const Key('course-인하대')), findsOneWidget);
+        expect(find.byKey(const Key('course-인하대')), findsNothing, reason: '다른 학교 코스로 가는 길은 없다');
         await t.ensureVisible(find.byKey(const Key('course-add-all')));
         await t.tap(find.byKey(const Key('course-add-all')));
         await t.pumpAndSettle();

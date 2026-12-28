@@ -100,7 +100,7 @@ function bundle(id, title, problems = 2) {
       twins: [],
       passages: [],
     }],
-    workbooks: [{ id: `wb-${id}`, title, scope: '수학', problemIds: [`${id}-p1`] }],
+    workbooks: [{ id: `wb-${id}`, title, scope: '수학', problems: [`${id}-p1`, `${id}-p2`] }],
   };
 }
 const gz = (obj) => zlib.gzipSync(Buffer.from(JSON.stringify(obj), 'utf8'));
@@ -179,6 +179,12 @@ async function main() {
   r = await get('/api/books', S2.token);
   ok(r.status === 200 && r.json.books.length === 2, '연결 안 된 학생도 공개한 교재는 본다 (공개 안 한 남의 교재는 안 보인다)', r.json.books.map((b) => b.title));
 
+  {
+    const o = r.json.books.find((b) => b.id === B1).outline;
+    ok(o.length === 1 && o[0].id === 'flow01' && o[0].workbooks[0].id === 'wb-flow01' && o[0].workbooks[0].problems === 2, '받기 전에 보여 줄 이름과 문항 수가 온다', o);
+    ok(!/문제 1|answer|stem/.test(JSON.stringify(r.json)), '잠긴 교재의 문항 내용은 목록에 없다');
+  }
+
   // ───────── 요금제 ─────────
   section('요금제 (자세한 것은 test-billing.js)');
   ok(r.json.books.every((b) => b.locked === true), '이용권이 없으면 공개한 교재가 잠겨 보인다', r.json.books);
@@ -244,9 +250,17 @@ async function main() {
   // ───────── 다시 켜도 남는지 ─────────
   section('서버를 껐다 켜도');
   await stopServer();
+  {
+    // 겉모습을 적지 않던 때 올린 교재
+    const f = path.join(env.DATA_DIR, 'books.json');
+    const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+    for (const b of j.books) delete b.outline;
+    fs.writeFileSync(f, JSON.stringify(j));
+  }
   await startServer(env);
   r = await get('/api/books', S.token);
   ok(r.status === 200 && r.json.books.length === 1 && r.json.books[0].title === '이름 바꾼 교재', '교재가 그대로 남는다', r.json.books);
+  ok(r.json.books[0].outline.length === 2, '예전에 올린 교재도 겉모습을 파일에서 채운다', r.json.books[0]);
   r = await get(`/api/books/${B2}/file`, S.token);
   ok(r.status === 200 && r.buf.length > 0, '파일도 그대로 받아진다');
 

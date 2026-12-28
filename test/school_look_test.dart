@@ -42,7 +42,8 @@ void main() {
     test('학교 이름은 모두 앱의 학교 목록에 있고, 목록의 모든 학교가 처리된다', () {
       expect(SchoolLook.known.toSet().difference(kUniversities.toSet()), isEmpty);
       final plain = [for (final u in kUniversities) if (SchoolLook.forSchool(u) == SchoolLook.base) u];
-      expect(plain, ['동국대', '한국항공대', 'DGIST'], reason: '상징색을 확인하지 못한 학교만 기본 파랑');
+      expect(plain, containsAll(['동국대', '한국항공대', 'DGIST']), reason: '상징색을 확인하지 못한 학교는 기본 파랑');
+      expect(plain.length + SchoolLook.known.length, kUniversities.length);
     });
 
     test('강조색은 흰 바탕·옅은 면·메뉴·고른 칸 어디서나 읽힌다 (4.5 이상)', () {

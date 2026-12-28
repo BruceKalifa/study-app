@@ -54,6 +54,12 @@ class FakeServer {
 
   /// 교재 id → (파일, 과목, 콕 집어 준 교재인지)
   final Map<String, (List<int>, String, bool)> books = {};
+
+  /// 교재 id → 파일을 받기 전에 보여 줄 겉모습 (없으면 옛 서버처럼).
+  final Map<String, Map<String, dynamic>> outlines = {};
+
+  /// 교재 파일을 내주기 전에 기다릴 것 (받는 동안의 화면을 볼 때).
+  Future<void> Function(String id)? beforeFile;
   final List<String> log = [];
   final List<Map<String, dynamic>> purchases = [];
   String? redeemed, chosenSubject, lastPhone;
@@ -105,6 +111,8 @@ class FakeServer {
               'id': e.key, 'title': e.key, 'titles': [e.key], 'bookIds': [e.key], 'sha': 's1',
               if (knowsBilling) 'subjects': [for (final s in e.value.$2.split('+')) {'id': s, 'name': s}],
               if (knowsBilling && !e.value.$3 && !_allowed(e.value.$2)) 'locked': true,
+              if (outlines[e.key] case final o?) 'outline': [o],
+              'bytes': e.value.$1.length,
             }
         ]
       });
@@ -223,6 +231,7 @@ class FakeServer {
       try {
         body = (jsonDecode(text) as Map).cast<String, dynamic>();
       } catch (_) {}
+      if (RegExp(r'^/api/books/([^/]+)/file$').firstMatch(req.uri.path)?.group(1) case final id?) await beforeFile?.call(id);
       final (status, out) = handle(req.method, req.uri.path, body);
       req.response.statusCode = status;
       if (out is List<int>) {

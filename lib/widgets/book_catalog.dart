@@ -193,6 +193,6 @@ class RecommendedBooks extends StatelessWidget {
 
 /// 이 과정의 학생에게 보일 과목 책 ([everyone] 이면 다른 과정 것까지).
 List<BookGroup> catalogBooks(AppState app, List<String> grades, {bool everyone = false}) => [
-      for (final g in groupBooks(app.catalog))
+      for (final g in groupBooks(app.catalogFor(grades)))
         if (g.isBook && (everyone || gradesOverlap(app.bank.subject(g.course)?.grades ?? const [], grades))) g
     ];
