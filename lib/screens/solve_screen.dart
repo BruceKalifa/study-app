@@ -1041,7 +1041,8 @@ class _SolveScreenState extends State<SolveScreen> with WidgetsBindingObserver {
     return switch (status) {
       HandwritingStatus.downloading => '필기 인식 준비 중… (처음 한 번만)',
       HandwritingStatus.unavailable => '필기 인식을 쓸 수 없어요 · 답칸을 톡 눌러 입력하세요',
-      _ => _boxEmpty ? null : (_answers[_index] == null ? '인식하지 못했어요 · 크게 다시 쓰거나 직접 입력하세요' : null),
+      // 읽어 보고 나서야 말한다 (쓰는 도중에는 아직 읽지 않았다)
+      _ => _boxEmpty || (_recogTimer?.isActive ?? false) || _cands[_index]?.isEmpty != true ? null : '인식하지 못했어요 · 크게 다시 쓰거나 직접 입력하세요',
     };
   }
 

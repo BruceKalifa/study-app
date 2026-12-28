@@ -308,6 +308,21 @@ void main() {
       expect(saved.notAnswer, {'풀이'}, reason: '다시 열어도 답이 아니다');
     });
 
+    testWidgets('인식하지 못했다는 말은 읽어 본 다음에만 나온다', (tester) async {
+      SolveScreen.recognizerForTest = (p, _) async => [];
+      await _open(tester, _wide, [_a]);
+      final box = _keys(tester).answerRect!;
+      final note = find.textContaining('인식하지 못했어요', findRichText: true);
+      await _pen(tester, [for (var i = 0; i < 10; i++) Offset(box.left + 40 + i * 4, box.top + 15 + i * 6)]);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(note, findsNothing, reason: '아직 쓰는 중이다');
+      await tester.pump(const Duration(seconds: 1));
+      await _settle(tester);
+      expect(note, findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      await _settle(tester);
+    });
+
     testWidgets('읽은 값은 수식으로, 필기를 가리지 않게. 다른 후보를 누르면 바뀐다', (tester) async {
       SolveScreen.recognizerForTest = (p, _) async => ['3/8', '3/3', '8/3', '8/8', '1'];
       final app = await _open(tester, _wide, [_a]);

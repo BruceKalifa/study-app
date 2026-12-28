@@ -368,7 +368,7 @@ class ProblemSheet extends StatelessWidget {
             fontFamily: AppTheme.font, fontSize: 15, fontWeight: FontWeight.w500, color: AppColors.inkMuted, height: 1.3),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Flexible(
-            child: Text([p.subjectName, p.unit, if (p.topic.isNotEmpty) p.topic].where((t) => t.isNotEmpty).join('  ·  '),
+            child: Text([p.subjectName, p.unit, if (p.topic.isNotEmpty && p.topic != p.unit) p.topic].where((t) => t.isNotEmpty).join('  ·  '),
                 maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
           if (origin && p.source != null && p.label == null) ...[
