@@ -11,6 +11,9 @@ IN=$1 OUT=$2
 KEYS="$(cd "$(dirname "$0")" && pwd)/keys"
 SIGNER=${APKSIGNER:-$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)}
 [ -n "${SOLVIT_SIGNING_KEY:-}" ] || { echo "ERROR: SOLVIT_SIGNING_KEY is not set"; exit 1; }
+# 옛 열쇠의 permission 이 꺼져 있으면 옛 앱 위에 깔리지 않는다 (빌드 144 가 그랬다)
+CAPS=$("$SIGNER" lineage --in "$KEYS/lineage.bin" --print-certs -v | grep -i 'permission capability' | head -1)
+[[ $CAPS == *true* ]] || { echo "ERROR: lineage.bin: old key has no permission capability"; exit 1; }
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 (umask 077 && printf %s "$SOLVIT_SIGNING_KEY" | base64 -d > "$T/release.pk8")
