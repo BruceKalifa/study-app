@@ -1,0 +1,7 @@
+
+::group::✅ Passing tests
+✅ 진짜 서버: 가입 → 쿠폰 → 잠긴 교재 → 쿠폰 쓰기 → 교재 받기 → 초대 화면
+✅ BILLING_SERVER
+::endgroup::
+
+🎉 2 tests passed.

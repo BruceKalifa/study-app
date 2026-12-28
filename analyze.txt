@@ -1,0 +1,19 @@
+Analyzing study-app...                                          
+
+   info • The import of 'package:flutter/foundation.dart' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/widgets.dart'. Try removing the import directive • lib/app/app_state.dart:6:8 • unnecessary_import
+   info • The import of 'dart:ui' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/material.dart'. Try removing the import directive • lib/app/theme.dart:1:8 • unnecessary_import
+   info • The import of 'dart:ui' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/material.dart'. Try removing the import directive • lib/ink/function_sheet.dart:2:8 • unnecessary_import
+   info • The parameter name 'old' doesn't match the name 'oldWidget' in the overridden method. Try changing the name to 'oldWidget' • lib/ink/ink_canvas.dart:217:44 • avoid_renaming_method_parameters
+   info • The parameter name 'child' doesn't match the name 'childSize' in the overridden method. Try changing the name to 'childSize' • lib/ink/ink_tool_panels.dart:1070:46 • avoid_renaming_method_parameters
+   info • The import of 'dart:typed_data' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/foundation.dart'. Try removing the import directive • lib/pdf/pdf_store.dart:2:8 • unnecessary_import
+   info • The import of 'package:flutter/foundation.dart' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/material.dart'. Try removing the import directive • lib/screens/lesson3d_screen.dart:1:8 • unnecessary_import
+   info • The import of 'dart:typed_data' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/foundation.dart'. Try removing the import directive • lib/services/content_import.dart:4:8 • unnecessary_import
+warning • A value for optional parameter 'limit' isn't ever given. Try removing the unused parameter • lib/widgets/ink_preview.dart:53:35 • unused_element_parameter
+   info • The parameter name 'old' doesn't match the name 'oldWidget' in the overridden method. Try changing the name to 'oldWidget' • lib/widgets/page_turn.dart:946:35 • avoid_renaming_method_parameters
+   info • The import of 'package:flutter/foundation.dart' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/material.dart'. Try removing the import directive • lib/widgets/track_picker.dart:1:8 • unnecessary_import
+   info • The import of 'dart:typed_data' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/services.dart'. Try removing the import directive • test/app_flow_test.dart:3:8 • unnecessary_import
+   info • The import of 'dart:typed_data' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/foundation.dart'. Try removing the import directive • test/fixtures/problem_bundle.dart:1:8 • unnecessary_import
+   info • The import of 'dart:typed_data' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/services.dart'. Try removing the import directive • test/screenshots_test.dart:7:8 • unnecessary_import
+warning • Unused import: 'package:study_app/app/learner.dart'. Try removing the import directive • test/screenshots_test.dart:33:8 • unused_import
+
+15 issues found. (ran in 15.2s)

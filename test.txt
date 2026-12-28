@@ -1,0 +1,1221 @@
+
+::group::⏭️ Skipped tests
+⏭️ /home/runner/work/study-app/study-app/test/subject_book_shots_test.dart: 코스·과목 책 화면 그림 (skipped)
+::endgroup::
+::group::✅ Passing tests
+✅ /home/runner/work/study-app/study-app/test/note_sync_test.dart: 종이 합치기 화면이 모르는 획은 화면에 없어도 지우지 않는다
+✅ /home/runner/work/study-app/study-app/test/note_sync_test.dart: 종이 합치기 지움 → 되돌리기 → 다시 지움이 순서대로 이긴다
+✅ /home/runner/work/study-app/study-app/test/note_sync_test.dart: 종이 합치기 다른 기기에서 지운 획을 이쪽에서 옮겨도 살아나지 않는다
+✅ /home/runner/work/study-app/study-app/test/note_sync_test.dart: 종이 합치기 보내는 사이에 또 바뀐 획은 다시 보낸다
+✅ /home/runner/work/study-app/study-app/test/note_sync_test.dart: 종이 합치기 큰 종이는 나눠 보낸다
+✅ /home/runner/work/study-app/study-app/test/note_sync_test.dart: 종이 합치기 파일: 예전 모양도 읽고, 계정이 없으면 예전 모양 그대로 적는다
+✅ /home/runner/work/study-app/study-app/test/note_sync_test.dart: 펜 화면에 합치기 쓰는 중에 받아도 쓰던 획이 그대로고, 되돌리기는 내 획만 되돌린다
+✅ /home/runner/work/study-app/study-app/test/note_sync_test.dart: 펜 화면에 합치기 다른 기기에서 지운 획은 되돌리기로도 안 살아난다
+✅ /home/runner/work/study-app/study-app/test/note_sync_test.dart: 기기 두 대 한쪽에서 쓴 것이 다른 쪽에 보인다: 개념 쪽, 풀던 종이, 채점된 풀이
+✅ /home/runner/work/study-app/study-app/test/note_sync_test.dart: 기기 두 대 동시에 쓴 것은 합쳐지고, 지운 것은 안 살아나고, 되돌린 것은 살아난다
+✅ /home/runner/work/study-app/study-app/test/note_sync_test.dart: 기기 두 대 채점해서 치운 종이는 다른 기기에서도 치워지고, 거기서만 쓴 획은 남는다
+::endgroup::
+::group::✅ /home/runner/work/study-app/study-app/test/note_sync_test.dart: 기기 두 대 인터넷이 없으면 쌓아 두고, 앱을 껐다 켜도 남아서 다시 이어지면 보낸다
+note sync: 서버에 연결할 수 없어요
+note sync: 서버에 연결할 수 없어요
+::endgroup::
+::group::✅ Passing tests
+✅ /home/runner/work/study-app/study-app/test/note_sync_test.dart: 기기 두 대 이 기능 이전에 기기에 있던 필기도 처음 한 번 올라간다
+✅ /home/runner/work/study-app/study-app/test/note_sync_test.dart: 기기 두 대 계정마다 따로: 로그인 없이 쓴 것은 안 보내고, 바꿔 로그인해도 안 섞인다
+✅ /home/runner/work/study-app/study-app/test/note_sync_test.dart: 기기 두 대 로그아웃한 뒤 저장된 필기는 다시 로그인하면 올라간다
+✅ /home/runner/work/study-app/study-app/test/note_sync_test.dart: 기기 두 대 서버가 새로 만들어지면 기기에 있는 것을 다시 올린다
+✅ /home/runner/work/study-app/study-app/test/note_sync_test.dart: 기기 두 대 기록 초기화: 풀던 종이는 다른 기기에서도 지워진다
+::endgroup::
+::group::✅ /home/runner/work/study-app/study-app/test/note_sync_test.dart: 저절로 맞추기
+note sync: 서버에 연결할 수 없어요
+::endgroup::
+::group::✅ Passing tests
+✅ /home/runner/work/study-app/study-app/test/note_sync_test.dart: 보내는 사이에 쓴 획도 잃지 않는다
+::endgroup::
+::group::✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 밀어서 넘기기 앞뒤로 넘기고, 양 끝에서는 결과도 시험 종료도 열리지 않는다 (Size(1480.0, 924.0))
+handwriting prepare failed: MissingPluginException(No implementation found for method vision#manageInkModels on channel google_mlkit_digital_ink_recognizer)
+::endgroup::
+::group::✅ Passing tests
+✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 밀어서 넘기기 앞뒤로 넘기고, 양 끝에서는 결과도 시험 종료도 열리지 않는다 (Size(823.0, 707.0))
+✅ /home/runner/work/study-app/study-app/test/note_sync_test.dart: 화면 개념책: 펼침·한 쪽을 오가도 id 가 그대로고, 보는 중에 온 획이 바로 보인다
+✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 밀어서 넘기기 앞뒤로 넘기고, 양 끝에서는 결과도 시험 종료도 열리지 않는다 (Size(707.0, 823.0))
+::endgroup::
+::group::✅ /home/runner/work/study-app/study-app/test/note_sync_test.dart: 화면 풀이 화면: 푸는 중에 온 획이 합쳐지고, 내 저장이 그것을 지우지 않는다
+handwriting prepare failed: MissingPluginException(No implementation found for method vision#manageInkModels on channel google_mlkit_digital_ink_recognizer)
+::endgroup::
+::group::✅ Passing tests
+✅ /home/runner/work/study-app/study-app/test/note_sync_test.dart: 진짜 서버: 가입한 두 기기가 합치고, 새 기기가 풀이 필기를 되살리고, 남의 계정은 못 본다
+✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 밀어서 넘기기 앞뒤로 넘기고, 양 끝에서는 결과도 시험 종료도 열리지 않는다 (Size(905.0, 369.0))
+✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 밀어서 넘기기 폰 세로: 오른쪽 풀이 공간을 먼저 보고, 그 끝에서 한 번 더 밀면 다음 문제
+✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 밀어서 넘기기 무한 풀기: 끝에서 밀면 새 문제, 더 없으면 그대로
+✅ /home/runner/work/study-app/study-app/test/grader_pi_test.dart: 붙여 쓴 π·i·e 를 곱으로 읽는다
+✅ /home/runner/work/study-app/study-app/test/grader_pi_test.dart: 값이 다르면 틀리다
+✅ /home/runner/work/study-app/study-app/test/grader_pi_test.dart: pi 로 시작하는 다른 말과 함수 이름은 쪼개지 않는다
+✅ /home/runner/work/study-app/study-app/test/grader_pi_test.dart: 예전에 맞던 답은 그대로 맞다
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 도형 자동 맞추기 비뚤게 그은 선은 직선이 된다
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 도형 자동 맞추기 거의 수평이면 완전한 수평으로 맞춘다
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 도형 자동 맞추기 동그라미는 원이 된다
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 도형 자동 맞추기 납작한 동그라미는 타원이 된다
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 도형 자동 맞추기 세모는 삼각형이 된다
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 도형 자동 맞추기 네모는 반듯한 직사각형이 된다
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 도형 자동 맞추기 삼각형은 어디서 그리기 시작해도 삼각형이다
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 도형 자동 맞추기 네모는 어디서 그리기 시작해도 사각형이다 (삼각형이 되지 않는다)
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 도형 자동 맞추기 비슷한 길이의 네모는 정사각형이 된다
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 도형 자동 맞추기 기울어진 네모는 기울어진 채로 반듯한 직사각형이 된다
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 도형 자동 맞추기 평행사변형·사다리꼴은 손으로 그린 꼭짓점을 따라 사각형이 된다
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 도형 자동 맞추기 직각삼각형은 직각으로 맞춘다
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 도형 자동 맞추기 반원은 호가 된다
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 도형 자동 맞추기 글씨처럼 작거나 복잡한 획은 그대로 둔다
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 도형 자동 맞추기 도형 이름
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 함수 식 읽기 사칙연산과 거듭제곱
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 함수 식 읽기 함수와 상수
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 함수 식 읽기 기호도 읽는다 (×, ÷, π, √, 유니코드 빼기)
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 함수 식 읽기 이상한 식은 읽지 않는다
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 함수 식 읽기 머리말을 떼어 낸다
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 함수 그리기 포물선은 한 획으로 그려진다
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 함수 그리기 1/x 는 점근선에서 끊어져 두 획이 된다
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 함수 그리기 정의되지 않는 곳은 건너뛴다
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 함수 그리기 좌표축과 눈금
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 자리 고르기 한 번 누른 자리를 가운데로 놓는다
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 자리 고르기 종이 밖으로 나가지 않게 안으로 밀어 넣는다
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 자리 고르기 취소하면 아무 일도 없다
+✅ /home/runner/work/study-app/study-app/test/ink_shapes_test.dart: 자리 고르기 만든 획을 그대로 넣는다
+✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 밀어서 넘기기 빨리 연달아 밀어도 필기가 섞이거나 지워지지 않는다
+✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 밀어서 넘기기 밀어 넘어가는 사이에 다음 버튼을 누르면 한 번씩, 모두 두 장만 넘어간다
+✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 밀어서 넘기기 답을 쓰자마자 넘겨도 읽고, 고르거나 고쳐 넣은 답은 돌아와도 그대로, 시간도 이어진다
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 개념책 밀어 넘기기 1480x924: 다음·이전, 처음에서는 안 넘어간다
+✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 밀어서 넘기기 시험: 밀어서 넘기며 답한 결과가 버튼으로 넘긴 것과 같다
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 개념책 밀어 넘기기 924x1480: 다음·이전, 처음에서는 안 넘어간다
+✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 밀어서 넘기기 채점한 문제로 돌아와도 필기와 채점 표시가 남아 있다
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 개념책 밀어 넘기기 823x707: 다음·이전, 처음에서는 안 넘어간다
+✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 넘기는 동안 비치는 문제지 넘긴 뒤 화면과 같은 자리에, 저장된 필기의 배치로
+✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 넘기는 동안 비치는 문제지 개념으로 돌아가는 쪽은 빈 종이, 지금 문제지와 키를 나눠 쓰지 않는다
+✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 개념에서 연 풀이 잘못 열었다 바로 돌아가면 아무 기록도 남지 않는다 (버튼 · 밀기)
+✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 개념에서 연 풀이 둘째 문제부터는 이전도 있고, 돌아가기는 바로 개념으로
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 개념책 밀어 넘기기 707x823: 다음·이전, 처음에서는 안 넘어간다
+✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 개념에서 연 풀이 결과 화면에서 뒤로 가면 개념
+✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 채점 뒤 해설 맞아도 틀려도 채점 표시가 보인 뒤 열리고, 보는 동안 공부시간은 멈춘다
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 개념책 밀어 넘기기 369x905: 다음·이전, 처음에서는 안 넘어간다
+✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 채점 뒤 해설 다시 풀어 채점해도 열린다
+✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 채점 뒤 해설 서술형은 스스로 채점을 마친 뒤
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 개념책 밀어 넘기기 905x369: 다음·이전, 처음에서는 안 넘어간다
+✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 채점 뒤 해설 해설이 없거나, 시험이거나, 그 사이 넘기거나 나가면 열지 않는다
+✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 채점 뒤 해설 넘기는 중이면 기다렸다가, 제자리로 돌아온 뒤 연다
+✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 막 그린 원본 PDF 문항은 다시 열 때 하얗게 비지 않는다
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 개념책 밀어 넘기기 마지막 쪽에서는 안 넘어간다 (홀수 쪽 펼침)
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 개념책 밀어 넘기기 쓰자마자 밀어도 필기가 남고, 헌 쪽이 다시 보이지 않고, 필기까지 한 번에 바뀐다
+✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 해설에 넘기는 글자 크기는 화면에 보이는 문제 글자 크기다
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 개념책 밀어 넘기기 빨리 연달아 밀거나 단추를 섞어도 쪽과 필기가 짝이 맞는다
+✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 개념에서 연 아래 줄: 넘치지 않고 글자도 거의 제 크기, 누르는 자리 44 (Size(1480.0, 924.0))
+✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 개념에서 연 아래 줄: 넘치지 않고 글자도 거의 제 크기, 누르는 자리 44 (Size(823.0, 707.0))
+✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 개념에서 연 아래 줄: 넘치지 않고 글자도 거의 제 크기, 누르는 자리 44 (Size(707.0, 823.0))
+✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 개념에서 연 아래 줄: 넘치지 않고 글자도 거의 제 크기, 누르는 자리 44 (Size(369.0, 905.0))
+✅ /home/runner/work/study-app/study-app/test/solve_turn_test.dart: 개념에서 연 아래 줄: 넘치지 않고 글자도 거의 제 크기, 누르는 자리 44 (Size(905.0, 369.0))
+✅ /home/runner/work/study-app/study-app/test/read_screens_test.dart: 개념책 접고 펴도 보던 쪽과 필기 자리가 그대로다
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 개념책 밀어 넘기기 필기를 읽는 데 오래 걸려도 끝내 맞는 쪽이 뜬다
+✅ /home/runner/work/study-app/study-app/test/read_screens_test.dart: 개념책 목차 서랍이 좁은 화면을 넘지 않는다
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 개념책 밀어 넘기기 확대해서 읽다가 넘기면 새 쪽은 처음 자리·배율이다
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 개념책 밀어 넘기기 이웃 쪽은 그림과 필기를 미리 준비해 두고, 없는 쪽은 비운다
+✅ /home/runner/work/study-app/study-app/test/read_screens_test.dart: 개념책 개념책: 도구 바는 풀이 화면과 같은 자리에 있고 종이를 가리지 않는다
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 개념책 밀어 넘기기 쪽 막대로 옮겨도 그 쪽이 뜬다
+✅ /home/runner/work/study-app/study-app/test/read_screens_test.dart: 개념책 개념: 도구 바는 풀이 화면과 같은 자리에 있고 종이를 가리지 않는다
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 한 쪽씩 보기 바꿔도 읽던 쪽과 필기 자리가 그대로고, 다음에도 기억한다
+✅ /home/runner/work/study-app/study-app/test/read_screens_test.dart: 개념책 연습장: 도구 바는 풀이 화면과 같은 자리에 있고 종이를 가리지 않는다
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 한 쪽씩 보기 두 쪽을 펼 수 없는 화면에는 고르는 글자가 없다
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 한 쪽씩 보기 세로로 든 태블릿에서는 한 쪽이 통째로 들어온다
+::endgroup::
+::group::✅ /home/runner/work/study-app/study-app/test/read_screens_test.dart: 푼 표시 풀고 돌아오면 다시 열지 않아도 맞음은 초록 체크, 틀림은 빨강 X
+handwriting prepare failed: MissingPluginException(No implementation found for method vision#manageInkModels on channel google_mlkit_digital_ink_recognizer)
+::endgroup::
+::group::✅ Passing tests
+✅ /home/runner/work/study-app/study-app/test/read_screens_test.dart: 푼 표시 앱을 다시 켜도 푼 표시가 남는다
+✅ /home/runner/work/study-app/study-app/test/read_screens_test.dart: 갈래 고르기 고르는 줄이 첫 화면에 보인다 369x905
+✅ /home/runner/work/study-app/study-app/test/read_screens_test.dart: 갈래 고르기 고르는 줄이 첫 화면에 보인다 905x369
+✅ /home/runner/work/study-app/study-app/test/read_screens_test.dart: 갈래 고르기 고르는 줄이 첫 화면에 보인다 707x823
+✅ /home/runner/work/study-app/study-app/test/read_screens_test.dart: 갈래 고르기 고르는 줄이 첫 화면에 보인다 823x707
+::endgroup::
+::group::✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 풀어 보기 1480x924: 예제를 가리지 않고 44 이상으로 눌린다
+handwriting prepare failed: MissingPluginException(No implementation found for method vision#manageInkModels on channel google_mlkit_digital_ink_recognizer)
+::endgroup::
+::group::✅ Passing tests
+✅ /home/runner/work/study-app/study-app/test/read_screens_test.dart: 갈래 고르기 고르는 줄이 첫 화면에 보인다 1480x924
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 풀어 보기 924x1480: 예제를 가리지 않고 44 이상으로 눌린다
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 풀어 보기 823x707: 예제를 가리지 않고 44 이상으로 눌린다
+✅ /home/runner/work/study-app/study-app/test/read_screens_test.dart: 갈래 고르기 개념 · N제 · 실전모의고사를 골라 들어가 푼다
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 풀어 보기 707x823: 예제를 가리지 않고 44 이상으로 눌린다
+✅ /home/runner/work/study-app/study-app/test/read_screens_test.dart: 갈래 고르기 N제 전체 이어서 풀기는 안 푼 문항부터
+✅ /home/runner/work/study-app/study-app/test/read_screens_test.dart: 갈래 고르기 교재에 없는 갈래는 보이지 않고, 하나뿐이면 고르는 줄이 없다
+✅ /home/runner/work/study-app/study-app/test/read_screens_test.dart: 갈래 고르기 마지막에 고른 갈래를 교재마다 기억한다 (앱을 다시 켜도)
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 풀어 보기 369x905: 예제를 가리지 않고 44 이상으로 눌린다
+✅ /home/runner/work/study-app/study-app/test/read_screens_test.dart: 갈래 고르기 해설도 같은 줄에서 고르고, 번호를 누르면 그 해설로 간다
+✅ /home/runner/work/study-app/study-app/test/read_screens_test.dart: 갈래 고르기 본책에서 고른 갈래와 단원 · 회차가 해설로 이어진다
+✅ /home/runner/work/study-app/study-app/test/read_screens_test.dart: 갈래 고르기 해설이 없는 갈래는 해설에서 숨기고, 하나뿐이면 고르는 줄이 없다
+✅ /home/runner/work/study-app/study-app/test/read_screens_test.dart: 예제만 모아 풀기 책에서 예제를 순서대로, 단원마다 모은다
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 풀어 보기 905x369: 예제를 가리지 않고 44 이상으로 눌린다
+✅ /home/runner/work/study-app/study-app/test/read_screens_test.dart: 예제만 모아 풀기 처음이면 책 전체의 예제를 처음부터
+✅ /home/runner/work/study-app/study-app/test/read_screens_test.dart: 예제만 모아 풀기 안 푼 예제부터 이어 풀기
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 풀어 보기 단추 위에서 밀면 넘어가기만 하고 풀이가 열리지 않는다
+✅ /home/runner/work/study-app/study-app/test/read_screens_test.dart: 예제만 모아 풀기 틀린 예제만 다시 풀기
+✅ /home/runner/work/study-app/study-app/test/read_screens_test.dart: 예제만 모아 풀기 단원을 골라 풀기
+✅ /home/runner/work/study-app/study-app/test/read_screens_test.dart: 예제만 모아 풀기 예제가 없는 책에는 버튼이 없다
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 풀어 보기 풀다 돌아오면 보던 쪽·확대·자리·필기가 그대로다
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 풀어 보기 푼 예제에는 맞음·틀림 표시가 붙고 그래도 예제를 가리지 않는다
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 풀어 보기 여백이 없으면 왼쪽 여백, 그것도 없으면 예제 바로 위 한 줄
+✅ /home/runner/work/study-app/study-app/test/ink_tools_test.dart: 지우개: 막대를 끌면 바로 커지고, 저장은 손을 뗄 때 한 번
+✅ /home/runner/work/study-app/study-app/test/ink_tools_test.dart: 막 쓰고 난 손바닥은 막대를 움직이지 못하고, 펜은 움직인다
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 글 개념 밀어 넘기기 1480x924: 필기와 함께 앞뒤로
+✅ /home/runner/work/study-app/study-app/test/ink_tools_test.dart: 펜 다섯 종류: 고르면 굵기가 그 펜의 것으로 돌아오고 그 펜으로 써진다
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 글 개념 밀어 넘기기 924x1480: 필기와 함께 앞뒤로
+✅ /home/runner/work/study-app/study-app/test/ink_tools_test.dart: 색 만들기: 만들면 바로 쓰이고 맨 앞에 남고, 고치고 지울 수 있다
+✅ /home/runner/work/study-app/study-app/test/ink_tools_test.dart: 형광펜: 막대로 굵기, 만든 색은 비치게 쓴다
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 글 개념 밀어 넘기기 823x707: 필기와 함께 앞뒤로
+✅ /home/runner/work/study-app/study-app/test/ink_tools_test.dart: 앱을 다시 켜도 펜·굵기·지우개·만든 색이 남는다
+✅ /home/runner/work/study-app/study-app/test/ink_tools_test.dart: 도구줄이 옆에서 아래로 옮겨 가면: 판만 닫히고 도구와 종이는 그대로
+✅ /home/runner/work/study-app/study-app/test/ink_tools_test.dart: 905×300: 도구가 모두 보이고 판은 화면 안에
+✅ /home/runner/work/study-app/study-app/test/ink_tools_test.dart: 905×369: 도구가 모두 보이고 판은 화면 안에
+✅ /home/runner/work/study-app/study-app/test/ink_tools_test.dart: 369×700: 도구가 모두 보이고 판은 화면 안에
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 글 개념 밀어 넘기기 707x823: 필기와 함께 앞뒤로
+✅ /home/runner/work/study-app/study-app/test/ink_tools_test.dart: 823×707: 도구가 모두 보이고 판은 화면 안에
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 글 개념 밀어 넘기기 369x905: 필기와 함께 앞뒤로
+✅ /home/runner/work/study-app/study-app/test/concept_turn_test.dart: 글 개념 밀어 넘기기 905x369: 필기와 함께 앞뒤로
+✅ /home/runner/work/study-app/study-app/test/ink_tools_test.dart: 위 도구줄: 같은 판이 아래로 열리고, 밖에 펜을 대면 닫히며 써진다
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 자를 자리 줄 사이의 빈 띠를 찾는다
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 자를 자리 긴 상자의 옆선은 지나가도 되고, 행렬 괄호와 그림의 축은 안 된다
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 자를 자리 분수 막대 옆은 자르지 않는다
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 자를 자리 쪽 높이 아래쪽의 띠에서 자르고, 조금 넘치면 나누지 않는다
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 자를 자리 글은 상자·나란히·그림·표·수식 줄을 통째로 둔다
+✅ /home/runner/work/study-app/study-app/test/essay_test.dart: 서술형: 형식·채점 기준을 읽고 쓴다, 만점은 기준의 합
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 화면에 올리지 않고 잰 높이가 실제 높이와 같다
+::endgroup::
+::group::✅ /home/runner/work/study-app/study-app/test/essay_test.dart: 서술형: 답칸 없이, 스스로 채점 → 점수 기록, 만점이 아니면 오답노트
+
+Warning: A call to tap() with finder "Found 1 widget with key [<'self-grade'>]: [
+  Semantics-[<'self-grade'>](container: false, properties: SemanticsProperties, renderObject: RenderSemanticsAnnotations#7f217 relayoutBoundary=up12),
+]" derived an Offset (Offset(168.2, 325.3)) that would not hit test on the specified widget.
+Maybe the widget is actually off-screen, or another widget is obscuring it, or the widget cannot receive pointer events.
+The finder corresponds to this RenderBox: RenderSemanticsAnnotations#7f217 relayoutBoundary=up12
+The hit test result at that offset is: HitTestResult(RenderCustomPaint#9281b@Offset(118.8, 227.6), RenderRepaintBoundary#8b2d0@Offset(118.8, 227.6), RenderStack#e9690@Offset(118.8, 227.6), RenderConstrainedBox#5d3dc@Offset(118.8, 227.6), RenderStack#9087d@Offset(168.2, 322.3), RenderRepaintBoundary#26db4@Offset(168.2, 322.3), _RenderStage#1280f@Offset(168.2, 322.3), RenderClipRect#00539@Offset(168.2, 322.3), RenderPointerListener#75976@Offset(168.2, 322.3), RenderStack#51968@Offset(168.2, 322.3), _RenderLayoutBuilder#e4986@Offset(168.2, 322.3), RenderRepaintBoundary#327c7@Offset(168.2, 322.3), RenderStack#dc60c@Offset(168.2, 322.3), RenderPointerListener#d4f3e@Offset(168.2, 322.3), RenderFlex#469bf@Offset(168.2, 322.3), RenderFlex#cdb1d@Offset(168.2, 322.3), RenderStack#b0488@Offset(168.2, 322.3), RenderPointerListener#c5c30@Offset(168.2, 322.3), RenderFlex#1d5a7@Offset(168.2, 325.3), RenderPadding#c9c9b@Offset(168.2, 325.3), RenderCustomMultiChildLayoutBox#cce19@Offset(168.2, 325.3), _RenderInkFeatures#6b980@Offset(168.2, 325.3), RenderPhysicalModel#7af2a@Offset(168.2, 325.3), RenderRepaintBoundary#cc898@Offset(168.2, 325.3), RenderIgnorePointer#d2371@Offset(168.2, 325.3), RenderAnimatedOpacity#6dd8b@Offset(168.2, 325.3), RenderRepaintBoundary#42eb1@Offset(168.2, 325.3), RenderSemanticsAnnotations#e3ad3@Offset(168.2, 325.3), RenderOffstage#6b7da@Offset(168.2, 325.3), RenderSemanticsAnnotations#b0fe9@Offset(168.2, 325.3), _RenderTheater#82e57@Offset(168.2, 325.3), RenderAbsorbPointer#23839@Offset(168.2, 325.3), RenderPointerListener#fc5b0@Offset(168.2, 325.3), RenderSemanticsAnnotations#3b88c@Offset(168.2, 325.3), RenderCustomPaint#9fd28@Offset(168.2, 325.3), RenderSemanticsAnnotations#5df18@Offset(168.2, 325.3), RenderSemanticsAnnotations#b64eb@Offset(168.2, 325.3), RenderSemanticsAnnotations#ee485@Offset(168.2, 325.3), RenderTapRegionSurface#7c8a4@Offset(168.2, 325.3), RenderSemanticsAnnotations#d18fd@Offset(168.2, 325.3), RenderSemanticsAnnotations#80fe8@Offset(168.2, 325.3), HitTestEntry<HitTestTarget>#aa70e(_ReusableRenderView#4f2d7), HitTestEntry<HitTestTarget>#aefc9(<AutomatedTestWidgetsFlutterBinding>))
+#0      WidgetController._getElementPoint (package:flutter_test/src/controller.dart:2165:25)
+#1      WidgetController.getCenter (package:flutter_test/src/controller.dart:1947:12)
+#2      WidgetController.tap (package:flutter_test/src/controller.dart:1080:7)
+#3      main.<anonymous closure> (file:///home/runner/work/study-app/study-app/test/essay_test.dart:73:18)
+<asynchronous suspension>
+#4      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#5      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+#6      StackZoneSpecification._registerCallback.<anonymous closure> (package:stack_trace/src/stack_zone_specification.dart:114:42)
+<asynchronous suspension>
+To silence this warning, pass "warnIfMissed: false" to "tap()".
+To make this warning fatal, set WidgetController.hitTestWarningShouldBeFatal to true.
+
+::endgroup::
+::group::⏭️ Skipped tests
+⏭️ /home/runner/work/study-app/study-app/test/concept_shots_test.dart: 개념책 화면 그림 (skipped)
+::endgroup::
+::group::✅ Passing tests
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 1480×924 문제와 해설이 같은 크기로 보인다
+✅ /home/runner/work/study-app/study-app/test/quiz_screen_test.dart: 영역마다 정해진 시험 시간이 회차에 붙는다
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 1480×924 긴 해설은 쪽으로 나뉘고, 밀면 해설 쪽 → 다음 문항 순으로 넘어간다
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 1480×924 조금 넘치는 해설은 나누지 않고 내려 본다
+✅ /home/runner/work/study-app/study-app/test/quiz_screen_test.dart: 폰 세로: 고르고 채점하면 해설이 이어지고 다음으로 간다
+✅ /home/runner/work/study-app/study-app/test/quiz_screen_test.dart: 폰 가로: 고르고 채점하면 해설이 이어지고 다음으로 간다
+✅ /home/runner/work/study-app/study-app/test/quiz_screen_test.dart: 폴드 접음: 고르고 채점하면 해설이 이어지고 다음으로 간다
+✅ /home/runner/work/study-app/study-app/test/quiz_screen_test.dart: 누르는 자리가 모두 엄지에 넉넉하고, 선지 수는 문제에 있는 그대로다
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 1480×924 글 해설도 덩어리 단위로 나뉘고, 안 푼 문항에서도 밀어 넘긴다
+✅ /home/runner/work/study-app/study-app/test/quiz_screen_test.dart: 옆으로 밀면 다음 문제, 돌아와도 고른 답이 남는다
+✅ /home/runner/work/study-app/study-app/test/quiz_screen_test.dart: 시험: 나갔다 와도 답과 보던 문제가 남고, 마치면 한꺼번에 채점한다
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 1480×924 해설 창: 준 글자 크기로 보이고, 넘기고, 닫힌다
+✅ /home/runner/work/study-app/study-app/test/quiz_screen_test.dart: 글자 크기를 키워도 넘치지 않고, 태블릿과 전공 문제는 필기 화면 그대로다
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 823×707 문제와 해설이 같은 크기로 보인다
+✅ /home/runner/work/study-app/study-app/test/ink_canvas_test.dart: 펜 옆 버튼 지우개 버튼을 먼저 놓고 펜을 떼도 글씨가 써지지 않고, 한 번에 되돌린다
+✅ /home/runner/work/study-app/study-app/test/ink_canvas_test.dart: 펜 옆 버튼 지우개 버튼을 놓고 움직이는 동안에도 닿는 것을 계속 지운다
+✅ /home/runner/work/study-app/study-app/test/ink_canvas_test.dart: 펜 옆 버튼 지우개 쓰다가 버튼을 누르면 그때부터 지우개, 쓴 획은 남는다
+✅ /home/runner/work/study-app/study-app/test/ink_canvas_test.dart: 펜 옆 버튼 지우개 버튼 신호가 닿은 뒤에 와도 점을 남기지 않는다
+✅ /home/runner/work/study-app/study-app/test/ink_canvas_test.dart: 펜 옆 버튼 지우개 떼면서 튀어 다시 닿은 것은 점도 선도 아니다
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 823×707 긴 해설은 쪽으로 나뉘고, 밀면 해설 쪽 → 다음 문항 순으로 넘어간다
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 823×707 조금 넘치는 해설은 나누지 않고 내려 본다
+✅ /home/runner/work/study-app/study-app/test/ink_canvas_test.dart: 펜 옆 버튼 지우개 보통 필기의 점(i 의 점, 소수점)은 남는다 — 지운 직후라도 다른 자리면
+✅ /home/runner/work/study-app/study-app/test/ink_canvas_test.dart: 두 손가락으로 확대하는 동안과 직후에도 지우개가 화면에서 같은 크기
+✅ /home/runner/work/study-app/study-app/test/ink_canvas_test.dart: 펜을 뗀 자리까지 획이 이어진다
+::endgroup::
+::group::✅ /home/runner/work/study-app/study-app/test/billing_test.dart: 권한이 끝나면 받아 둔 교재도 모든 길에서 잠기고, 다시 열리면 필기·기록이 그대로 돌아온다
+settle: OS Error: Connection reset by peer, errno = 104
+::endgroup::
+::group::✅ Passing tests
+✅ /home/runner/work/study-app/study-app/test/billing_test.dart: 한 과목 이용권은 그 과목만 연다
+✅ /home/runner/work/study-app/study-app/test/billing_test.dart: 잠긴 교재가 섞여 있어도 나머지는 받는다
+✅ /home/runner/work/study-app/study-app/test/billing_test.dart: 과목이 섞인 교재는 그 과목이 모두 열려야 열린다
+✅ /home/runner/work/study-app/study-app/test/billing_test.dart: 선생님이 콕 집어 준 교재는 요금제와 상관없이 열리고, 껐다 켜도 열린다
+✅ /home/runner/work/study-app/study-app/test/billing_test.dart: 서버가 구독을 모르면(404) 지금처럼 모두 연다
+✅ /home/runner/work/study-app/study-app/test/billing_test.dart: 구독을 알던 서버 자리에서 엉뚱한 404 가 와도 잠금이 풀리지 않는다
+✅ /home/runner/work/study-app/study-app/test/billing_test.dart: 선생님은 권한을 묻지도 잠그지도 않는다
+✅ /home/runner/work/study-app/study-app/test/billing_test.dart: 로그인 없이 쓰는 사용자는 그대로
+✅ /home/runner/work/study-app/study-app/test/billing_test.dart: 인터넷이 없으면 offlineUntil 까지만 열린다
+::endgroup::
+settle: 서버에 연결할 수 없어요 · 인터넷 연결을 확인하세요
+::group::✅ Passing tests
+✅ /home/runner/work/study-app/study-app/test/billing_test.dart: 기기 시계를 뒤로 돌려도 기간이 늘지 않는다
+::endgroup::
+settle: 서버에 연결할 수 없어요 · 인터넷 연결을 확인하세요
+::group::✅ Passing tests
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 823×707 글 해설도 덩어리 단위로 나뉘고, 안 푼 문항에서도 밀어 넘긴다
+✅ /home/runner/work/study-app/study-app/test/billing_test.dart: 이용 기간이 끝나는 시각이 지나면 서버에 못 물어도 잠긴다
+✅ /home/runner/work/study-app/study-app/test/billing_test.dart: 앱을 켜 둔 채 끝나면 바로 닫지 않고, 돌아올 때 닫는 신호를 준다
+✅ /home/runner/work/study-app/study-app/test/billing_test.dart: 쿠폰을 쓰면 전 과목이 열리고, 끝나면 잠기면서 한 번만 알린다
+✅ /home/runner/work/study-app/study-app/test/billing_test.dart: 쿠폰 거절: 날이 지난 쿠폰·없는 쿠폰·이미 이용 중
+✅ /home/runner/work/study-app/study-app/test/billing_test.dart: 결제 서버가 확인한 뒤에만 스토어에 끝났다고 알린다
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 823×707 해설 창: 준 글자 크기로 보이고, 넘기고, 닫힌다
+✅ /home/runner/work/study-app/study-app/test/billing_test.dart: 결제 스토어가 결제를 다시 주지 않아도 적어 둔 것으로 서버에 다시 보낸다
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 707×823 문제와 해설이 같은 크기로 보인다
+✅ /home/runner/work/study-app/study-app/test/billing_test.dart: 결제 서버가 거절한 결제는 끝내지 않는다 (구글이 저절로 환불한다)
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 707×823 긴 해설은 쪽으로 나뉘고, 밀면 해설 쪽 → 다음 문항 순으로 넘어간다
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 707×823 조금 넘치는 해설은 나누지 않고 내려 본다
+✅ /home/runner/work/study-app/study-app/test/billing_test.dart: 결제 대기 중인 결제로는 아무것도 열지 않는다
+✅ /home/runner/work/study-app/study-app/test/billing_test.dart: 결제 서버가 아직 결제 대기라고 하면 버리지 않고 다음에 다시 보낸다
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 707×823 글 해설도 덩어리 단위로 나뉘고, 안 푼 문항에서도 밀어 넘긴다
+✅ /home/runner/work/study-app/study-app/test/billing_test.dart: 결제 다른 솔빗 계정의 결제는 이 계정으로 보내지 않는다
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 707×823 해설 창: 준 글자 크기로 보이고, 넘기고, 닫힌다
+✅ /home/runner/work/study-app/study-app/test/billing_test.dart: 결제 한 학기권은 다시 살 수 있게 비운다, 한 과목은 고른 과목을 함께 보낸다
+✅ /home/runner/work/study-app/study-app/test/billing_test.dart: 결제 요금제를 바꿀 때는 쓰던 구독을 넘기고, 못 찾으면 사지 않는다
+✅ /home/runner/work/study-app/study-app/test/billing_test.dart: 결제 구매 복원
+✅ /home/runner/work/study-app/study-app/test/billing_test.dart: 결제 스토어가 없는 기기에서도 멀쩡하고 가격은 비어 있다
+✅ /home/runner/work/study-app/study-app/test/billing_test.dart: 초대 코드 읽기: 코드·앱 주소·웹 링크, 그 밖은 거절
+✅ /home/runner/work/study-app/study-app/test/billing_test.dart: 달력으로 개월 더하기 (한국 시간, 말일 맞춤)
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 369×905 문제와 해설이 같은 크기로 보인다
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 369×905 긴 해설은 쪽으로 나뉘고, 밀면 해설 쪽 → 다음 문항 순으로 넘어간다
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 369×905 조금 넘치는 해설은 나누지 않고 내려 본다
+✅ /home/runner/work/study-app/study-app/test/ink_engine_test.dart: 끝 예측 꺾이는 글씨에서 꼬리가 길 밖으로 튀지 않는다
+✅ /home/runner/work/study-app/study-app/test/ink_engine_test.dart: 끝 예측 길게 곧은 선에서는 여전히 앞을 그린다, 확대해도 화면에서 같은 만큼
+✅ /home/runner/work/study-app/study-app/test/ink_engine_test.dart: 획 모양 점은 들어온 그대로 저장하고, 획의 처음과 끝은 펜 자리다
+✅ /home/runner/work/study-app/study-app/test/ink_engine_test.dart: 획 모양 글씨의 모서리가 뭉개지지 않는다
+✅ /home/runner/work/study-app/study-app/test/ink_engine_test.dart: 획 모양 간격이 들쭉날쭉한 점과 겹친 점에서도 부풀거나 깨지지 않는다
+✅ /home/runner/work/study-app/study-app/test/ink_engine_test.dart: 획 모양 맞춘 다각형의 변은 곧고 굵기가 고르다
+✅ /home/runner/work/study-app/study-app/test/ink_engine_test.dart: 획 모양 천천히 쓴 줄의 잔떨림이 준다
+✅ /home/runner/work/study-app/study-app/test/ink_engine_test.dart: 획 모양 만년필: 그리는 중과 다 그린 뒤가 같다
+✅ /home/runner/work/study-app/study-app/test/ink_engine_test.dart: 획 모양 볼펜: 그리는 중과 다 그린 뒤가 같다
+✅ /home/runner/work/study-app/study-app/test/ink_engine_test.dart: 획 모양 연필: 그리는 중과 다 그린 뒤가 같다
+✅ /home/runner/work/study-app/study-app/test/ink_engine_test.dart: 획 모양 붓펜: 그리는 중과 다 그린 뒤가 같다
+✅ /home/runner/work/study-app/study-app/test/ink_engine_test.dart: 획 모양 사인펜: 그리는 중과 다 그린 뒤가 같다
+✅ /home/runner/work/study-app/study-app/test/ink_engine_test.dart: 펜 다섯 볼펜·사인펜은 고르고, 만년필은 변하고, 붓펜은 크게 변하며 끝이 뾰족하다
+✅ /home/runner/work/study-app/study-app/test/ink_engine_test.dart: 펜 다섯 필압을 모르는 손가락: 붓펜·만년필은 빠르기로 변하고 볼펜은 고르다. 필압을 끄면 만년필도 고르다
+✅ /home/runner/work/study-app/study-app/test/ink_engine_test.dart: 펜 다섯 예전 필기(펜 이름 없음)는 만년필로, 가운데 굵기가 예전과 거의 같다
+✅ /home/runner/work/study-app/study-app/test/ink_engine_test.dart: 펜 다섯 점 하나도 보인다
+✅ /home/runner/work/study-app/study-app/test/ink_engine_test.dart: 펜 다섯 펜 종류가 저장·복사·지문에 남는다
+✅ /home/runner/work/study-app/study-app/test/ink_engine_test.dart: 지우개 확대해도 화면에서 같은 크기
+✅ /home/runner/work/study-app/study-app/test/ink_engine_test.dart: 지우개 부분 지우개: 지우개 테두리에서 매끈하게 잘리고, 펜 종류가 남고, 한 번에 되돌린다
+✅ /home/runner/work/study-app/study-app/test/ink_engine_test.dart: 지우개 부분 지우개: 점이 둘뿐인 긴 직선도 가운데를 자른다, 스치지 않은 획은 그대로
+✅ /home/runner/work/study-app/study-app/test/ink_engine_test.dart: 확대해서 쓰면 더 촘촘히 받는다
+✅ /home/runner/work/study-app/study-app/test/pencil_test.dart: 묶인 샘플은 시각 순서대로 그 움직임 앞에 들어가고, 움직인 거리의 합은 같다
+✅ /home/runner/work/study-app/study-app/test/pencil_test.dart: 새 획이 시작되면 앞 획에서 남은 샘플은 버린다
+✅ /home/runner/work/study-app/study-app/test/pencil_test.dart: 필압: 보통 세기는 0.46 근처, 끝은 0 과 1. 손가락은 건드리지 않는다
+✅ /home/runner/work/study-app/study-app/test/pencil_test.dart: Swift 가 보낸 바이트를 읽는다
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 369×905 글 해설도 덩어리 단위로 나뉘고, 안 푼 문항에서도 밀어 넘긴다
+✅ /home/runner/work/study-app/study-app/test/pencil_test.dart: 두 번 톡 치면 지우개, 다시 치면 쓰던 도구
+✅ /home/runner/work/study-app/study-app/test/pencil_test.dart: 아이패드: 왼쪽 끝을 미는 뒤로 가기는 손가락만 (stylus)
+✅ /home/runner/work/study-app/study-app/test/pencil_test.dart: 아이패드: 왼쪽 끝을 미는 뒤로 가기는 손가락만 (touch)
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 369×905 해설 창: 준 글자 크기로 보이고, 넘기고, 닫힌다
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 합성 손그림으로 잰 정확도 (확인용 시드) 직선 알아보기
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 합성 손그림으로 잰 정확도 (확인용 시드) 원 알아보기
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 합성 손그림으로 잰 정확도 (확인용 시드) 타원 알아보기
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 합성 손그림으로 잰 정확도 (확인용 시드) 삼각형 알아보기
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 합성 손그림으로 잰 정확도 (확인용 시드) 직사각형 알아보기
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 합성 손그림으로 잰 정확도 (확인용 시드) 정사각형 알아보기
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 합성 손그림으로 잰 정확도 (확인용 시드) 평행사변형 알아보기
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 합성 손그림으로 잰 정확도 (확인용 시드) 사다리꼴 알아보기
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 합성 손그림으로 잰 정확도 (확인용 시드) 오각형 알아보기
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 합성 손그림으로 잰 정확도 (확인용 시드) 육각형 알아보기
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 합성 손그림으로 잰 정확도 (확인용 시드) 화살표 알아보기
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 합성 손그림으로 잰 정확도 (확인용 시드) 호 알아보기
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 905×369 문제와 해설이 같은 크기로 보인다
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 합성 손그림으로 잰 정확도 (확인용 시드) 꺾은선 알아보기
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 합성 손그림으로 잰 정확도 (확인용 시드) 포물선 알아보기
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 합성 손그림으로 잰 정확도 (확인용 시드) 사인 알아보기
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 합성 손그림으로 잰 정확도 (확인용 시드) 자유 곡선 알아보기
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 905×369 긴 해설은 쪽으로 나뉘고, 밀면 해설 쪽 → 다음 문항 순으로 넘어간다
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 905×369 조금 넘치는 해설은 나누지 않고 내려 본다
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 합성 손그림으로 잰 정확도 (확인용 시드) 글씨는 멈춰도 도형이 되지 않는다 — 어느 확대 배율에서나
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 합성 손그림으로 잰 정확도 (확인용 시드) 분수 줄은 길면 보통 멈춤, 짧으면 길게 멈춤으로 곧게 펴진다
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 합성 손그림으로 잰 정확도 (확인용 시드) 한 획을 맞추는 데 몇 ms 를 넘지 않는다
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 도형 다듬기 직선은 끝의 갈고리를 버리고 전체 점에 맞춘다
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 도형 다듬기 기울어진 선을 억지로 수평으로 눕히지 않는다
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 도형 다듬기 다각형의 변은 종이에서도 곧고 모서리는 뾰족하다
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 도형 다듬기 이름과 토씨
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 멈춰서 맞추기 글씨만 한 획은 더 오래 멈춰야 한다
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 멈춰서 맞추기 화면에서의 크기로 가른다 — 확대해서 쓴 글씨, 축소해서 그린 도형
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 멈춰서 맞추기 맞춘 뒤 끌면 직선의 끝이 펜을 따라오고, 수평 근처에서 부드럽게 붙는다
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 멈춰서 맞추기 원은 끌면 가운데를 두고 커지고, 다시 되돌리면 손그림이 나온다
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 멈춰서 맞추기 맞춘 획은 필압이 한 값이고(렌더러가 고른 굵기로 그린다) 펜 종류를 그대로 둔다
+✅ /home/runner/work/study-app/study-app/test/shape_accuracy_test.dart: 멈춰서 맞추기 도형 맞추기를 끄면 직선만 맞춘다
+✅ /home/runner/work/study-app/study-app/test/answer_functions_test.dart: ° 를 적으면 도, 안 적으면 라디안
+✅ /home/runner/work/study-app/study-app/test/answer_functions_test.dart: 함수 이름은 곧은 글자
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 905×369 글 해설도 덩어리 단위로 나뉘고, 안 푼 문항에서도 밀어 넘긴다
+✅ /home/runner/work/study-app/study-app/test/answer_functions_test.dart: 자판으로 2ln(3) 을 쓴다 · 369
+✅ /home/runner/work/study-app/study-app/test/answer_functions_test.dart: 자판으로 2ln(3) 을 쓴다 · 905
+✅ /home/runner/work/study-app/study-app/test/answer_functions_test.dart: 자판으로 2ln(3) 을 쓴다 · 1480
+✅ /home/runner/work/study-app/study-app/test/handwriting_test.dart: 필기 읽기: 정답 모양에 맞게 정답이 어떻게 생겼는지 (값이 아니라 모양만)
+✅ /home/runner/work/study-app/study-app/test/handwriting_test.dart: 필기 읽기: 정답 모양에 맞게 문자가 든 짧은 식 / 낱말 · 한글
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 905×369 해설 창: 준 글자 크기로 보이고, 넘기고, 닫힌다
+✅ /home/runner/work/study-app/study-app/test/handwriting_test.dart: 필기 읽기: 정답 모양에 맞게 허수단위 i 가 숫자 1 로 바뀌지 않는다
+✅ /home/runner/work/study-app/study-app/test/handwriting_test.dart: 필기 읽기: 정답 모양에 맞게 복소수 후보를 채점기가 읽는다
+✅ /home/runner/work/study-app/study-app/test/handwriting_test.dart: 필기 읽기: 정답 모양에 맞게 숫자 답은 글자로 읽힌 것을 숫자로
+✅ /home/runner/work/study-app/study-app/test/handwriting_test.dart: 필기 읽기: 정답 모양에 맞게 후보 순서: 정답 모양에 맞는 후보가 앞
+✅ /home/runner/work/study-app/study-app/test/handwriting_test.dart: 필기 읽기: 정답 모양에 맞게 글자 답(그 밖)은 건드리지 않는다
+✅ /home/runner/work/study-app/study-app/test/handwriting_test.dart: 필기 읽기: 정답 모양에 맞게 쉼표: 여러 값 답이면 그대로, 아니면 소수점
+✅ /home/runner/work/study-app/study-app/test/handwriting_test.dart: 필기 읽기: 정답 모양에 맞게 군더더기: 끝 마침표·앞의 = 는 뺀다
+✅ /home/runner/work/study-app/study-app/test/handwriting_test.dart: 필기 읽기: 정답 모양에 맞게 위아래로 쓴 분수를 나눈다 (− 부호 포함)
+✅ /home/runner/work/study-app/study-app/test/handwriting_test.dart: 필기 읽기: 정답 모양에 맞게 + · − · i 는 획 모양으로 찾고 숫자 덩어리만 따로 읽는다 (-3i+45)
+✅ /home/runner/work/study-app/study-app/test/handwriting_test.dart: 필기 읽기: 정답 모양에 맞게 − 로 착각하지 않는 수평 획: 5 의 윗줄, 7 의 가로줄, √ 지붕, 밑줄 / = 는 =
+✅ /home/runner/work/study-app/study-app/test/handwriting_test.dart: 필기 읽기: 정답 모양에 맞게 분수 후보가 한 줄로 읽은 것보다 앞
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 손을 따라 움직이고, 조금만 밀면 돌아온다. 마우스로도 된다
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 서술형 채점 창의 모범 답안도 준 글자 크기로
+✅ /home/runner/work/study-app/study-app/test/solution_pages_test.dart: 화면을 돌리거나 접어도 보던 언저리에 있다
+✅ /home/runner/work/study-app/study-app/test/math_fix_test.dart: 수식 고치기 ^(…) 는 위첨자 묶음으로 (tan^(-1) → \tan^{-1})
+✅ /home/runner/work/study-app/study-app/test/math_fix_test.dart: 수식 고치기 $ 밖에 글자로 쓴 첨자 수식도 수식으로
+✅ /home/runner/work/study-app/study-app/test/math_fix_test.dart: 수식 고치기 목록·미리보기 글자: 함수 이름은 남기고 첨자는 위·아래 글자
+✅ /home/runner/work/study-app/study-app/test/math_fix_test.dart: 수식 고치기 고친 수식은 실제로 그려진다
+✅ /home/runner/work/study-app/study-app/test/subject_book_lock_test.dart: 한 과목 이용자: 열린 책은 열리고, 받아 둔 책·안 받은 책은 잠긴 줄로 보인다
+✅ /home/runner/work/study-app/study-app/test/study_clock_test.dart: StudyClock 공부 화면이 앞에 있는 동안만 재고, 나가면 멈춘다
+✅ /home/runner/work/study-app/study-app/test/study_clock_test.dart: StudyClock 손을 대지 않으면 몇 분 뒤 멈추고, 다시 만지면 이어서 잰다
+✅ /home/runner/work/study-app/study-app/test/study_clock_test.dart: StudyClock 똑딱임이 없던 사이(기기가 잠듦)에도 한도를 넘겨 세지 않는다
+✅ /home/runner/work/study-app/study-app/test/study_clock_test.dart: StudyClock 앱이 뒤로 가면 멈춘다
+✅ /home/runner/work/study-app/study-app/test/study_clock_test.dart: StudyClock 개념을 읽는 시간은 세지 않고, 푼 시간만 과목별로 나뉜다
+✅ /home/runner/work/study-app/study-app/test/study_clock_test.dart: StudyClock 예전 앱이 재 둔 읽은 구간도 푼 시간에 넣지 않는다
+✅ /home/runner/work/study-app/study-app/test/study_clock_test.dart: StudyClock 채점이 끝난 문제를 보는 동안은 멈춘다
+✅ /home/runner/work/study-app/study-app/test/study_clock_test.dart: StudyClock 순공 타이머를 켜 둔 시간은 푼 시간에 더하지 않는다
+✅ /home/runner/work/study-app/study-app/test/study_clock_test.dart: StudyClock 재기 시작한 뒤 푼 문제에 적힌 시간은 더하지 않는다 (저절로 잰 구간에 이미 있다)
+✅ /home/runner/work/study-app/study-app/test/study_clock_test.dart: StudyClock 자정을 넘기면 날짜별로 나눈다 (저절로 잰 것도 타이머도)
+✅ /home/runner/work/study-app/study-app/test/study_clock_test.dart: StudyClock 재기 전 기록은 문제마다 적힌 풀이 시간을 그대로 더한다
+✅ /home/runner/work/study-app/study-app/test/study_clock_test.dart: StudyClock 저장했다 읽어도 같고, 망가진 값은 건너뛴다
+✅ /home/runner/work/study-app/study-app/test/study_clock_test.dart: 화면 풀이 화면이 앞에 있으면 재고, 뒤로 가거나 나가면 멈춘다
+✅ /home/runner/work/study-app/study-app/test/study_clock_test.dart: 화면 잰 시간은 껐다 켜도 남고, 홈·학습관리·순위에 보내는 값이 같은 셈을 쓴다
+✅ /home/runner/work/study-app/study-app/test/ink_turn_test.dart: 왼쪽으로 밀면 다음, 오른쪽으로 밀면 이전
+✅ /home/runner/work/study-app/study-app/test/ink_turn_test.dart: 첫 쪽에서 이전, 세로로 밀기는 넘기지 않는다
+✅ /home/runner/work/study-app/study-app/test/ink_turn_test.dart: 펜으로 그은 가로줄은 넘기지 않고 글씨로 남는다
+✅ /home/runner/work/study-app/study-app/test/feedback_test.dart: 보내기 보낸 신고가 목록에 남고, 정해 둔 것만 간다
+✅ /home/runner/work/study-app/study-app/test/feedback_test.dart: 보내기 인터넷이 없으면 두었다가, 앱을 다시 켜도 이어서 한 번만 보낸다
+✅ /home/runner/work/study-app/study-app/test/feedback_test.dart: 보내기 서버는 받았는데 답이 끊겨도 같은 id 로 다시 보내 하나만 남는다
+✅ /home/runner/work/study-app/study-app/test/feedback_test.dart: 보내기 잠깐의 거절은 남겨 두고, 받을 수 없는 것은 까닭을 보이고 지울 수 있다
+✅ /home/runner/work/study-app/study-app/test/feedback_test.dart: 보내기 다른 계정으로 바꿔 로그인하면 앞 계정의 신고가 보이지도, 그 이름으로 가지도 않는다
+✅ /home/runner/work/study-app/study-app/test/ink_turn_test.dart: 두 손가락으로 함께 밀어도 넘어간다 (손가락으로 쓰는 사람)
+✅ /home/runner/work/study-app/study-app/test/feedback_test.dart: 보내기 상태와 답장을 받고, 새 답장은 볼 때까지 표시한다
+✅ /home/runner/work/study-app/study-app/test/feedback_test.dart: 오류 자동으로 보내기 기본은 꺼짐: 오류가 나도 아무것도 가지 않는다
+✅ /home/runner/work/study-app/study-app/test/feedback_test.dart: 오류 자동으로 보내기 켠 뒤 이 프로필에서 난 것만, 늘어난 만큼 다시 보내고, 끄면 멈춘다
+✅ /home/runner/work/study-app/study-app/test/feedback_test.dart: 오류 기록 쓰던 글·답·계정 정보가 남지 않는다
+✅ /home/runner/work/study-app/study-app/test/feedback_test.dart: 오류 기록 스택은 코드 자리만, 열두 줄까지
+✅ /home/runner/work/study-app/study-app/test/feedback_test.dart: 오류 기록 서른 개까지만, 같은 오류는 횟수만 늘고, 저장했다가 읽는다
+✅ /home/runner/work/study-app/study-app/test/feedback_test.dart: 오류 기록 전에 있던 오류 처리를 이어서 부른다
+✅ /home/runner/work/study-app/study-app/test/ink_turn_test.dart: 종이가 화면보다 넓으면 먼저 종이를 끝까지 옮기고, 그다음에 넘긴다
+✅ /home/runner/work/study-app/study-app/test/ink_turn_test.dart: 책장 중간에 멈추면 그 자리에 있고, 다시 밀거나 되돌리면 바로 따라온다
+✅ /home/runner/work/study-app/study-app/test/ink_turn_test.dart: 책장 넉넉히 밀고 놓으면 넘어가고, 조금 밀고 놓으면 돌아온다
+✅ /home/runner/work/study-app/study-app/test/ink_turn_test.dart: 책장 짧아도 빠르게 튕기면 넘어가고, 끝까지 밀었다가 뒤로 튕기면 돌아온다
+✅ /home/runner/work/study-app/study-app/test/ink_turn_test.dart: 책장 놓은 뒤 넘어가던 책장을 다시 짚으면 그 자리에서 잡힌다
+✅ /home/runner/work/study-app/study-app/test/ink_turn_test.dart: 책장 쉬지 않고 연달아 밀면 민 만큼 넘어간다
+✅ /home/runner/work/study-app/study-app/test/ink_turn_test.dart: 책장 밀고 있거나 넘어가는 중에 펜이 닿으면 바로 제자리, 펜은 써진다
+✅ /home/runner/work/study-app/study-app/test/feedback_test.dart: 화면 글이 있어야 보내지고, 사진은 기본 꺼짐, 오류 기록은 뺄 수 있다
+✅ /home/runner/work/study-app/study-app/test/ink_turn_test.dart: 책장 넘길 것이 없는 쪽은 살짝 들렸다 돌아온다
+✅ /home/runner/work/study-app/study-app/test/ink_turn_test.dart: 책장 비치는 종이는 손짓이 정해진 뒤에 한 번만 만들고, 새 종이가 그려질 때까지 덮는다
+✅ /home/runner/work/study-app/study-app/test/ink_turn_test.dart: 책장 밀고 있는 동안 종이는 다시 만들지도 다시 그리지도 않는다
+✅ /home/runner/work/study-app/study-app/test/feedback_test.dart: 화면 사진을 켜면 미리 보이고, 여는 순간의 화면이 PNG 로 간다
+✅ /home/runner/work/study-app/study-app/test/ink_turn_test.dart: 책장 두 쪽 펼침: 책등은 종이 가운데, 앞뒤로 넘어간다
+✅ /home/runner/work/study-app/study-app/test/ink_turn_test.dart: 책장 늦게 그려진 내용(원본 PDF 등)도 붙잡고 있는 책장 뒷면에 나온다
+✅ /home/runner/work/study-app/study-app/test/feedback_test.dart: 화면 쓰던 글이 있으면 나갈 때 묻는다
+✅ /home/runner/work/study-app/study-app/test/ink_turn_test.dart: 책장 비칠 내용이 없으면 빈 종이로 넘어간다
+✅ /home/runner/work/study-app/study-app/test/feedback_test.dart: 화면 로그인하지 않으면 보내는 화면을 열지 않는다
+✅ /home/runner/work/study-app/study-app/test/ink_turn_test.dart: 책장 새 종이가 안 오면 지금 종이로 돌아온다
+✅ /home/runner/work/study-app/study-app/test/feedback_test.dart: 화면 이름 없이 연 화면도 이름을 안다
+✅ /home/runner/work/study-app/study-app/test/ink_turn_test.dart: 책장 넘어가는 사이에 다른 길로 종이가 바뀌면 두 장 넘어가지 않는다
+✅ /home/runner/work/study-app/study-app/test/ink_turn_test.dart: 책장 움직임 줄이기: 책장 없이 짧게 바뀐다
+✅ /home/runner/work/study-app/study-app/test/ink_turn_test.dart: 책장 turn(dir): 버튼으로도 같은 책장, 잇달아 누르면 이어서, 없는 쪽은 아무것도 안 한다
+✅ /home/runner/work/study-app/study-app/test/ink_turn_test.dart: PageTurner 가로로 밀면 넘어가고, 세로 스크롤과 누르기는 그대로
+✅ /home/runner/work/study-app/study-app/test/feedback_test.dart: 화면 넘치지 않는다 · 폰세로
+✅ /home/runner/work/study-app/study-app/test/ink_turn_test.dart: PageTurner 붙잡고 있으면 멈춰 있고, 되돌리면 안 넘어간다
+✅ /home/runner/work/study-app/study-app/test/ink_turn_test.dart: PageTurner 마우스와 트랙패드로도 넘어간다
+✅ /home/runner/work/study-app/study-app/test/feedback_test.dart: 화면 넘치지 않는다 · 폰가로
+✅ /home/runner/work/study-app/study-app/test/ink_turn_test.dart: PageTurner turn(dir) 과 연달아 넘기기
+✅ /home/runner/work/study-app/study-app/test/feedback_test.dart: 화면 넘치지 않는다 · 폴드세로
+✅ /home/runner/work/study-app/study-app/test/feedback_test.dart: 화면 넘치지 않는다 · 폴드가로
+✅ /home/runner/work/study-app/study-app/test/feedback_test.dart: 화면 넘치지 않는다 · 태블릿
+::endgroup::
+::group::⏭️ Skipped tests
+⏭️ /home/runner/work/study-app/study-app/test/billing_server_test.dart: 진짜 서버: 가입 → 쿠폰 → 잠긴 교재 → 쿠폰 쓰기 → 교재 받기 → 초대 화면 (skipped)
+⏭️ /home/runner/work/study-app/study-app/test/billing_server_test.dart: BILLING_SERVER (skipped)
+Skip: BILLING_SERVER not set
+::endgroup::
+::group::✅ Passing tests
+✅ /home/runner/work/study-app/study-app/test/auto_update_test.dart: 조용히 받아 두고, 앱을 닫을 때만 설치를 맡긴다. 같은 버전은 한 번만 받는다
+✅ /home/runner/work/study-app/study-app/test/auto_update_test.dart: 조용히 할 수 없으면 창으로 묻는다
+✅ /home/runner/work/study-app/study-app/test/auto_update_test.dart: 시험을 보는 중에는 자리를 비워도 설치하지 않는다
+✅ /home/runner/work/study-app/study-app/test/auto_update_test.dart: 받는 사이에 앱을 닫으면 다 받은 뒤 맡기고, 끊기면 다음에 다시 받는다
+✅ /home/runner/work/study-app/study-app/test/auto_update_test.dart: 자동 업데이트 설정은 처음에 켜져 있고, 끈 것은 남는다
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 쿠폰: 맨 위에서 권하고, 끝나는 날을 확인받은 뒤에 쓴다 · 태블릿
+::endgroup::
+::group::✅ /home/runner/work/study-app/study-app/test/learning_test.dart: 남기기 켜지 않으면 아무것도 남지 않는다 (꺼짐 · 옛 서버 · 로그인 없음 · 선생님)
+handwriting prepare failed: MissingPluginException(No implementation found for method vision#manageInkModels on channel google_mlkit_digital_ink_recognizer)
+::endgroup::
+::group::✅ Passing tests
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 쿠폰: 맨 위에서 권하고, 끝나는 날을 확인받은 뒤에 쓴다 · 폰
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 쿠폰: 취소하면 쓰지 않고, 거절되면 쉬운 말로 알린다
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 쿠폰: 이용 중이면 단추 없이 나중에 쓰라고만 알린다
+✅ /home/runner/work/study-app/study-app/test/learning_test.dart: 남기기 읽은 그대로: 처음 읽은 것과 낸 답, 답칸 안의 획만
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 쿠폰: 번호 확인이 필요하면 동의 → 인증번호 → 확인 뒤에 쓴다
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 요금제 셋: 스토어 가격만, 한 학기권은 자동 갱신 없음 · 태블릿
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 요금제 셋: 스토어 가격만, 한 학기권은 자동 갱신 없음 · 폰
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 스토어 가격을 못 받으면 준비 중이고 살 수 없다
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 전체 무료 기간: 결제 단추 없이 끝나는 날만 · 태블릿
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 전체 무료 기간: 결제 단추 없이 끝나는 날만 · 폰
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 친구 초대: 초대권·기간·상태·보상, 보내기 · 태블릿
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 친구 초대: 초대권·기간·상태·보상, 보내기 · 폰
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 초대 보내기: 번호 확인이 안 됐으면 확인하고 하던 보내기로 돌아온다 · 태블릿
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 초대 보내기: 번호 확인이 안 됐으면 확인하고 하던 보내기로 돌아온다 · 폰
+✅ /home/runner/work/study-app/study-app/test/learning_test.dart: 남기기 후보에서 고름과 직접 고침 — 처음 읽은 것이 그대로 남는다
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 초대 보내기: 문자 업체가 없으면 준비 중으로 보인다
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 결제 전에 지금 로그인한 계정을 보여 준다
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 보낼 수 있는 기간이 아니면 단추가 꺼지고 까닭을 알린다
+✅ /home/runner/work/study-app/study-app/test/learning_test.dart: 남기기 필기 없이 키패드로만 답하면 남기지 않는다
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 초대 받기: 코드 → 번호 확인 → 과목 → 시작 · 태블릿
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 초대 받기: 코드 → 번호 확인 → 과목 → 시작 · 폰
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 초대 받기: 쓸 수 없는 사람에게는 번호를 묻기 전에 까닭부터
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 앱 전체 잠긴 교재는 자물쇠로 남고 누르면 구독 안내로 · 태블릿
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 앱 전체 잠긴 교재는 자물쇠로 남고 누르면 구독 안내로 · 폰
+::endgroup::
+::group::✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 앱 전체 기록에서도 정답·해설이 나오지 않는다
+note sync: 요청 실패 (400)
+::endgroup::
+::group::✅ Passing tests
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 앱 전체 열어 둔 교재는 앱으로 돌아왔을 때 닫힌다
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 앱 전체 쿠폰이 들어오면 한 번만 조용히 알린다
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 앱 전체 무료 이용이 끝나면 구독 안내를 한 번만 연다
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 앱 전체 초대 링크로 앱을 열면 로그인한 학생은 바로 이어서 한다
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 앱 전체 로그인 전이면 학생 가입의 추천코드 칸을 채워 둔다
+✅ /home/runner/work/study-app/study-app/test/billing_screens_test.dart: 앱 전체 설정에 구독·친구 초대가 있고, 선생님과 로그인 없는 사용자에게는 없다
+✅ /home/runner/work/study-app/study-app/test/learning_test.dart: 남기기 시험은 끝나고 채점할 때 문제마다 하나씩
+✅ /home/runner/work/study-app/study-app/test/learning_test.dart: 보내기 작은 묶음으로 보내고, 보내기 직전에 동의를 다시 본다
+✅ /home/runner/work/study-app/study-app/test/learning_test.dart: 보내기 끊기면 두었다가 다음에. 앱을 다시 켜도 남아 있다
+✅ /home/runner/work/study-app/study-app/test/learning_test.dart: 보내기 줄은 300건까지, 오래된 것부터 버린다. 서버가 못 받는 것은 다시 보내지 않는다
+✅ /home/runner/work/study-app/study-app/test/learning_test.dart: 보내기 거두면 서버와 이 기기에서 지우고, 다른 기기에서 거둔 것도 따라간다
+✅ /home/runner/work/study-app/study-app/test/learning_test.dart: 보내기 기록을 초기화하면 안 보낸 것도 지운다
+✅ /home/runner/work/study-app/study-app/test/learning_test.dart: 보내기 가입할 때 켠 것만 문구 판과 함께 보내고, 모르는 서버면 null
+✅ /home/runner/work/study-app/study-app/test/learning_test.dart: 가입 화면: 꺼진 채로 있고, 넘침이 없다 (폰세로)
+✅ /home/runner/work/study-app/study-app/test/record_sync_test.dart: 복습 규칙 1일, 3일, 7일 뒤에 맞히면 졸업한다. 밤에 틀린 문제도 다음 날 아침부터 복습할 수 있다
+✅ /home/runner/work/study-app/study-app/test/record_sync_test.dart: 복습 규칙 날이 되기 전에 맞히면 단계도 날짜도 그대로, 틀리면 처음부터
+✅ /home/runner/work/study-app/study-app/test/record_sync_test.dart: 복습 규칙 예전 앱에서 푼 기록은 예전 규칙으로 센다: 졸업한 문제가 되돌아오지 않는다
+✅ /home/runner/work/study-app/study-app/test/record_sync_test.dart: 복습 규칙 굳혀 둔 상태에 없던 오답이 다른 기기에서 오면 거기서부터 다시 센다
+✅ /home/runner/work/study-app/study-app/test/record_sync_test.dart: 복습 규칙 저장된 상태는 그대로 읽고, 다시 셈해도 바뀌지 않는다
+✅ /home/runner/work/study-app/study-app/test/record_sync_test.dart: 풀이와 오답노트 번갈아 쓴 두 기기의 풀이가 합쳐지고, 여러 번 맞춰도 늘어나지 않는다
+✅ /home/runner/work/study-app/study-app/test/record_sync_test.dart: 풀이와 오답노트 바뀐 것만 오간다
+✅ /home/runner/work/study-app/study-app/test/record_sync_test.dart: 풀이와 오답노트 손으로 졸업 · 되돌리기 · 북마크 · 메모는 나중 것이 이기고, 다시 셈해도 남는다
+✅ /home/runner/work/study-app/study-app/test/record_sync_test.dart: 풀이와 오답노트 졸업하기 전에 다른 기기에서 틀린 것이 늦게 와도 되돌아오지 않고, 졸업한 뒤 틀리면 돌아온다
+✅ /home/runner/work/study-app/study-app/test/record_sync_test.dart: 풀이와 오답노트 예전 앱을 쓰던 두 기기: 저마다의 졸업 · 오답 · 북마크가 남는다
+✅ /home/runner/work/study-app/study-app/test/record_sync_test.dart: 풀이와 오답노트 기록 초기화: 다른 기기에서도 지워지고 되살아나지 않는다. 그 뒤에 푼 것은 남는다
+✅ /home/runner/work/study-app/study-app/test/record_sync_test.dart: 풀이와 오답노트 답을 기다리는 사이에 초기화해도 받은 것이 되살아나지 않는다
+✅ /home/runner/work/study-app/study-app/test/record_sync_test.dart: 풀이와 오답노트 계정이 다르면 섞이지 않고, 답을 기다리는 사이에 프로필을 바꿔도 섞이지 않는다
+✅ /home/runner/work/study-app/study-app/test/learning_test.dart: 설정: 읽고 켜고, 물어보고 끈다 (폰세로)
+✅ /home/runner/work/study-app/study-app/test/learning_test.dart: 가입 화면: 꺼진 채로 있고, 넘침이 없다 (폰가로)
+✅ /home/runner/work/study-app/study-app/test/record_sync_test.dart: 풀이와 오답노트 아무렇게나 쓰고 아무 때나 맞춰도 세 기기가 같아진다
+✅ /home/runner/work/study-app/study-app/test/record_sync_test.dart: 풀이와 오답노트 끊겼다 이어지면 다시 보낸다 (껐다 켜도 남는다)
+✅ /home/runner/work/study-app/study-app/test/record_sync_test.dart: 풀이와 오답노트 서버가 새로 만들어졌거나 되돌아갔으면 가진 것을 모두 다시 올린다
+✅ /home/runner/work/study-app/study-app/test/record_sync_test.dart: 공부시간 두 기기의 구간을 모으고, 같은 때 쓴 시간은 한 번만 센다
+✅ /home/runner/work/study-app/study-app/test/record_sync_test.dart: 공부시간 재고 있는 구간은 끝난 뒤에 올리고, 이어서 늘어나면 고쳐 올린다
+✅ /home/runner/work/study-app/study-app/test/record_sync_test.dart: 공부시간 옛 앱을 쓰는 기기에서 푼 시간은 구간으로 셈해 겹치면 한 번만, 예전 날의 숫자는 그대로
+✅ /home/runner/work/study-app/study-app/test/record_sync_test.dart: 공부시간 서버가 줄인 오래된 날은 합계로 본다
+✅ /home/runner/work/study-app/study-app/test/record_sync_test.dart: 공부시간 기록 초기화: 푼 시간은 모든 기기에서 지우고 읽은 시간은 남긴다
+✅ /home/runner/work/study-app/study-app/test/record_sync_test.dart: 옛 서버 풀이만 오가고 탈이 없다. 서버가 새것이 되면 밀린 것을 올린다
+✅ /home/runner/work/study-app/study-app/test/record_sync_test.dart: 옛 서버 새 기기에서 되살리기: 옛 앱의 오답 목록에 없는 문제는 졸업한 것으로 본다
+✅ /home/runner/work/study-app/study-app/test/learning_test.dart: 설정: 읽고 켜고, 물어보고 끈다 (폰가로)
+✅ /home/runner/work/study-app/study-app/test/record_sync_test.dart: 진짜 서버: 두 기기의 풀이 · 졸업 · 공부시간이 합쳐지고, 초기화가 전해지고, 남의 계정은 못 본다
+✅ /home/runner/work/study-app/study-app/test/learning_test.dart: 가입 화면: 꺼진 채로 있고, 넘침이 없다 (폴드세로)
+✅ /home/runner/work/study-app/study-app/test/learning_test.dart: 설정: 읽고 켜고, 물어보고 끈다 (폴드세로)
+✅ /home/runner/work/study-app/study-app/test/learning_test.dart: 가입 화면: 꺼진 채로 있고, 넘침이 없다 (폴드가로)
+✅ /home/runner/work/study-app/study-app/test/legal_test.dart: 앱에 든 글과 서버의 글이 같다
+✅ /home/runner/work/study-app/study-app/test/legal_test.dart: 앱에 든 글은 빈칸을 채워 보여 준다
+✅ /home/runner/work/study-app/study-app/test/learning_test.dart: 설정: 읽고 켜고, 물어보고 끈다 (폴드가로)
+✅ /home/runner/work/study-app/study-app/test/learning_test.dart: 가입 화면: 꺼진 채로 있고, 넘침이 없다 (태블릿)
+✅ /home/runner/work/study-app/study-app/test/learning_test.dart: 설정: 읽고 켜고, 물어보고 끈다 (태블릿)
+✅ /home/runner/work/study-app/study-app/test/learning_test.dart: 옛 서버 · 선생님 · 로그인 없음: 설정에 보이지 않는다. 인터넷이 끊겼으면 그대로 두고 알린다
+✅ /home/runner/work/study-app/study-app/test/screenshots_test.dart: screenshots
+✅ /home/runner/work/study-app/study-app/test/answer_reader_test.dart: Python 학습 코드와 같은 그림 · 같은 확률이 나온다
+✅ /home/runner/work/study-app/study-app/test/answer_reader_test.dart: 손으로 정한 획들을 읽고 채점기가 맞다고 한다
+✅ /home/runner/work/study-app/study-app/test/answer_reader_test.dart: 쓴 순서와 크기가 달라도 같은 답
+✅ /home/runner/work/study-app/study-app/test/answer_reader_test.dart: 식의 괄호를 다르게 적은 정답도 같은 답으로 본다
+✅ /home/runner/work/study-app/study-app/test/answer_reader_test.dart: 빈 획 · 획이 너무 많은 것은 읽지 않는다
+✅ /home/runner/work/study-app/study-app/test/answer_reader_test.dart: 자리로 식 읽기 분수: 앞의 − 부호, 분자의 식, 앞 숫자
+✅ /home/runner/work/study-app/study-app/test/answer_reader_test.dart: 자리로 식 읽기 루트: 안에 든 것만
+✅ /home/runner/work/study-app/study-app/test/answer_reader_test.dart: 자리로 식 읽기 지수: 위로 올라간 작은 것만, n−1 은 지수가 아니다
+✅ /home/runner/work/study-app/study-app/test/answer_reader_test.dart: 자리로 식 읽기 어색한 식은 벌점
+✅ /home/runner/work/study-app/study-app/test/answer_reader_test.dart: ML Kit 과 합치기 확신이 높으면 모델 것만
+✅ /home/runner/work/study-app/study-app/test/answer_reader_test.dart: ML Kit 과 합치기 확신이 낮으면 둘이 같게 읽은 것이 앞, 나머지는 번갈아
+✅ /home/runner/work/study-app/study-app/test/answer_reader_test.dart: ML Kit 과 합치기 한쪽이 비면 다른 쪽
+::endgroup::
+::group::✅ /home/runner/work/study-app/study-app/test/answer_reader_test.dart: ML Kit 과 합치기 ML Kit 을 못 쓰는 기기에서도 숫자 · 복소수 · 식을 읽는다
+handwriting prepare failed: MissingPluginException(No implementation found for method vision#manageInkModels on channel google_mlkit_digital_ink_recognizer)
+handwriting prepare failed: MissingPluginException(No implementation found for method vision#manageInkModels on channel google_mlkit_digital_ink_recognizer)
+::endgroup::
+::group::✅ Passing tests
+✅ /home/runner/work/study-app/study-app/test/core_test.dart: Expr vectors
+✅ /home/runner/work/study-app/study-app/test/core_test.dart: Expr numbers and unary
+✅ /home/runner/work/study-app/study-app/test/core_test.dart: Expr errors
+✅ /home/runner/work/study-app/study-app/test/core_test.dart: format fmtNum
+✅ /home/runner/work/study-app/study-app/test/core_test.dart: format roundTo
+✅ /home/runner/work/study-app/study-app/test/core_test.dart: variants deterministic for the same seed
+✅ /home/runner/work/study-app/study-app/test/core_test.dart: variants short answer matches parameters
+✅ /home/runner/work/study-app/study-app/test/core_test.dart: variants choice variant: 5 unique choices, answer index points at choiceExprs[0]
+✅ /home/runner/work/study-app/study-app/test/core_test.dart: variants generateVariants gives distinct problems
+✅ /home/runner/work/study-app/study-app/test/core_test.dart: variants no template throws
+✅ /home/runner/work/study-app/study-app/test/core_test.dart: grader choice
+✅ /home/runner/work/study-app/study-app/test/core_test.dart: grader short numeric
+✅ /home/runner/work/study-app/study-app/test/core_test.dart: grader short non-numeric falls back to string compare
+✅ /home/runner/work/study-app/study-app/test/core_test.dart: grader 복소수 답
+✅ /home/runner/work/study-app/study-app/test/core_test.dart: grader ± 와 쉼표로 이은 여러 값
+✅ /home/runner/work/study-app/study-app/test/core_test.dart: grader 구간·집합 답은 괄호 모양까지 비교한다
+✅ /home/runner/work/study-app/study-app/test/core_test.dart: grader 고등학교 수학 과목은 고등수학으로 보인다
+✅ /home/runner/work/study-app/study-app/test/core_test.dart: grader normalize / parseNumber
+✅ /home/runner/work/study-app/study-app/test/core_test.dart: model Problem JSON round-trip
+✅ /home/runner/work/study-app/study-app/test/core_test.dart: model Subject.fromJson
+✅ /home/runner/work/study-app/study-app/test/core_test.dart: model ProblemBank byId resolves variants and withExtra
+✅ /home/runner/work/study-app/study-app/test/universities_test.dart: 학교 목록은 네 곳이 똑같고 겹치는 이름이 없다
+✅ /home/runner/work/study-app/study-app/test/universities_test.dart: 예전부터 있던 이름은 그대로다 (가입한 학생의 학년 값)
+✅ /home/runner/work/study-app/study-app/test/universities_test.dart: 학교 찾기: 온전한 이름, 줄인 이름, 분교 이름으로도 맨 앞에 나온다
+✅ /home/runner/work/study-app/study-app/test/universities_test.dart: 책 이름에서 학교를 읽을 때 비슷한 이름에 속지 않는다
+✅ /home/runner/work/study-app/study-app/test/legal_test.dart: 가입 화면: 약관은 꺼진 채로 있고 읽을 수 있다 (폰세로)
+✅ /home/runner/work/study-app/study-app/test/universities_test.dart: 가입 화면에서 학교를 찾아 고른다
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 분야 과목 이름으로 분야를 정하고, 모르는 과목은 교재 파일의 field 를 따른다
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 분야 수학 → 물리 → 화학 순서, 그 안에서는 배우는 순서
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 묶기 개념·N제·모의고사가 한 권이 되고 1권·2권 차례가 선다
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 묶기 번호가 없으면 N제는 이어서, 모의고사는 회마다 1부터 매긴다
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 묶기 book 을 적지 않아도 한 파일에 개념과 문제집이 함께면 한 권이다
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 묶기 예전 교재는 묶이지 않고 그대로다
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 묶기 학교 판은 이름에서 떼어 박스로, 나머지는 대학공통
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 묶기 새 값(book·bookTitle·no·field)은 저장했다 읽어도 남고, 없어도 된다
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 학교 같은 과목이면 내 학교 판 → 일반판. 다른 학교 판은 없다
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 학교 이미 담아 둔 책은 다른 학교 판이어도 남고, 그 학교 코스는 생기지 않는다
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 학교 가입하며 고르는 중에는 아직 저장하지 않은 학교로 보인다
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 학교 추천은 과목마다 한 권이고 학교에 따라 달라진다. 담은 과목은 빠진다
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 학교 코스는 교재의 학교 표시에서 저절로 생기고, 학생에게는 내 학교 것만 보인다
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 내 교재 서버에서 받은 과목 책은 담지 않고 두고, 파일로 넣으면 바로 담는다
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 내 교재 담은 책에 새 부분이 더해지면 그 부분도 담긴다
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 내 교재 한 번에 담고 한 번에 빼며, 풀이 기록은 남는다
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 화면 (태블릿) 교재 찾기: 내 학교 판과 공통판만 보이고, 한 권씩 담긴다
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 화면 (태블릿) 교재 찾기: 37권에서 검색과 분야로 좁힌다
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 화면 (태블릿) 홈에서 한양대 코스로 가서 모두 담고 이어서 푼다
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 화면 (태블릿) 과목 책: 1권에서 이어서 풀고 개념을 편다
+✅ /home/runner/work/study-app/study-app/test/legal_test.dart: 가입 화면: 약관은 꺼진 채로 있고 읽을 수 있다 (폰가로)
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 화면 (태블릿) 2권: 안 푼 문항은 한 번 묻고, 푼 문항은 바로 보인다
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 화면 (태블릿) 내 교재에는 책 한 권으로 보이고 누르면 그 책이 열린다
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 화면 (폰) 교재 찾기: 내 학교 판과 공통판만 보이고, 한 권씩 담긴다
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 화면 (폰) 교재 찾기: 37권에서 검색과 분야로 좁힌다
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 화면 (폰) 홈에서 한양대 코스로 가서 모두 담고 이어서 푼다
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 화면 (폰) 과목 책: 1권에서 이어서 풀고 개념을 편다
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 화면 (폰) 2권: 안 푼 문항은 한 번 묻고, 푼 문항은 바로 보인다
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: 화면 (폰) 내 교재에는 책 한 권으로 보이고 누르면 그 책이 열린다
+✅ /home/runner/work/study-app/study-app/test/subject_book_test.dart: openBook: 예전 교재는 예전 화면으로, 잠긴 교재는 열리지 않는다
+✅ /home/runner/work/study-app/study-app/test/instant_grade_test.dart: 설정: 고르면 바로 채점은 기본이 꺼짐이고 저장된다
+::endgroup::
+::group::✅ /home/runner/work/study-app/study-app/test/instant_grade_test.dart: 직접 입력 창의 "바로 채점" 은 한 번에 채점한다 (1480)
+
+Warning: A call to tap() with finder "Found 1 widget with key [<'answer-edit'>]: [
+  Semantics-[<'answer-edit'>](container: false, properties: SemanticsProperties, renderObject: RenderSemanticsAnnotations#a676e relayoutBoundary=up15),
+]" derived an Offset (Offset(149.5, 405.7)) that would not hit test on the specified widget.
+Maybe the widget is actually off-screen, or another widget is obscuring it, or the widget cannot receive pointer events.
+The finder corresponds to this RenderBox: RenderSemanticsAnnotations#a676e relayoutBoundary=up15
+The hit test result at that offset is: HitTestResult(RenderCustomPaint#e02d6@Offset(105.6, 284.4), RenderRepaintBoundary#1a22c@Offset(105.6, 284.4), RenderStack#bdb29@Offset(105.6, 284.4), RenderConstrainedBox#d0c1d@Offset(105.6, 284.4), RenderStack#5b4d1@Offset(149.5, 402.7), RenderRepaintBoundary#43a68@Offset(149.5, 402.7), _RenderStage#41772@Offset(149.5, 402.7), RenderClipRect#4f422@Offset(149.5, 402.7), RenderPointerListener#87810@Offset(149.5, 402.7), RenderStack#40f64@Offset(149.5, 402.7), _RenderLayoutBuilder#782da@Offset(149.5, 402.7), RenderRepaintBoundary#21142@Offset(149.5, 402.7), RenderStack#0d852@Offset(149.5, 402.7), RenderPointerListener#be140@Offset(149.5, 402.7), RenderFlex#c7df8@Offset(149.5, 402.7), RenderFlex#2f1db@Offset(149.5, 402.7), RenderStack#c0c70@Offset(149.5, 402.7), RenderPointerListener#af3cb@Offset(149.5, 402.7), RenderFlex#0cefc@Offset(149.5, 405.7), RenderPadding#a16fb@Offset(149.5, 405.7), RenderCustomMultiChildLayoutBox#a7b6d@Offset(149.5, 405.7), _RenderInkFeatures#93277@Offset(149.5, 405.7), RenderPhysicalModel#00627@Offset(149.5, 405.7), RenderSemanticsAnnotations#8b8b0@Offset(149.5, 405.7), RenderRepaintBoundary#fdf55@Offset(149.5, 405.7), RenderIgnorePointer#ceac2@Offset(149.5, 405.7), RenderAnimatedOpacity#2027b@Offset(149.5, 405.7), RenderAnimatedOpacity#b2a0e@Offset(149.5, 405.7), _RenderColoredBox#f8726@Offset(149.5, 405.7), RenderAnimatedOpacity#df9b4@Offset(149.5, 405.7), RenderIgnorePointer#59c55@Offset(149.5, 405.7), RenderAnimatedOpacity#d9aac@Offset(149.5, 405.7), RenderRepaintBoundary#b4915@Offset(149.5, 405.7), RenderSemanticsAnnotations#57f43@Offset(149.5, 405.7), RenderOffstage#dacc2@Offset(149.5, 405.7), RenderSemanticsAnnotations#a4777@Offset(149.5, 405.7), _RenderTheater#64f37@Offset(149.5, 405.7), RenderAbsorbPointer#29cf2@Offset(149.5, 405.7), RenderPointerListener#23e6a@Offset(149.5, 405.7), RenderSemanticsAnnotations#76df4@Offset(149.5, 405.7), RenderCustomPaint#4b26d@Offset(149.5, 405.7), RenderSemanticsAnnotations#06af4@Offset(149.5, 405.7), RenderSemanticsAnnotations#4a267@Offset(149.5, 405.7), RenderSemanticsAnnotations#63781@Offset(149.5, 405.7), RenderTapRegionSurface#42cfb@Offset(149.5, 405.7), RenderSemanticsAnnotations#a2394@Offset(149.5, 405.7), RenderSemanticsAnnotations#3116f@Offset(149.5, 405.7), HitTestEntry<HitTestTarget>#89c96(_ReusableRenderView#d57dc), HitTestEntry<HitTestTarget>#ca37f(<AutomatedTestWidgetsFlutterBinding>))
+#0      WidgetController._getElementPoint (package:flutter_test/src/controller.dart:2165:25)
+#1      WidgetController.getCenter (package:flutter_test/src/controller.dart:1947:12)
+#2      WidgetController.tap (package:flutter_test/src/controller.dart:1080:7)
+#3      main.<anonymous closure> (file:///home/runner/work/study-app/study-app/test/instant_grade_test.dart:61:20)
+<asynchronous suspension>
+#4      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#5      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+#6      StackZoneSpecification._registerCallback.<anonymous closure> (package:stack_trace/src/stack_zone_specification.dart:114:42)
+<asynchronous suspension>
+To silence this warning, pass "warnIfMissed: false" to "tap()".
+To make this warning fatal, set WidgetController.hitTestWarningShouldBeFatal to true.
+
+::endgroup::
+::group::✅ /home/runner/work/study-app/study-app/test/instant_grade_test.dart: 직접 입력 창의 "바로 채점" 은 한 번에 채점한다 (360)
+
+Warning: A call to tap() with finder "Found 1 widget with key [<'answer-edit'>]: [
+  Semantics-[<'answer-edit'>](container: false, properties: SemanticsProperties, renderObject: RenderSemanticsAnnotations#30174 relayoutBoundary=up16),
+]" derived an Offset (Offset(45.3, 222.9)) that would not hit test on the specified widget.
+Maybe the widget is actually off-screen, or another widget is obscuring it, or the widget cannot receive pointer events.
+The finder corresponds to this RenderBox: RenderSemanticsAnnotations#30174 relayoutBoundary=up16
+The hit test result at that offset is: HitTestResult(RenderCustomPaint#d9c17@Offset(62.9, 305.4), RenderRepaintBoundary#f41ff@Offset(62.9, 305.4), RenderStack#b4612@Offset(62.9, 305.4), RenderConstrainedBox#549ed@Offset(62.9, 305.4), RenderStack#9e791@Offset(45.3, 219.9), RenderRepaintBoundary#25f86@Offset(45.3, 219.9), _RenderStage#2df45@Offset(45.3, 219.9), RenderClipRect#f45de@Offset(45.3, 219.9), RenderPointerListener#1a7bf@Offset(45.3, 219.9), RenderStack#e2ce5@Offset(45.3, 219.9), _RenderLayoutBuilder#cc873@Offset(45.3, 219.9), RenderRepaintBoundary#cf9f8@Offset(45.3, 219.9), RenderStack#45494@Offset(45.3, 219.9), RenderPointerListener#b1d8a@Offset(45.3, 219.9), RenderFlex#7d37d@Offset(45.3, 219.9), RenderStack#9fce1@Offset(45.3, 219.9), RenderPointerListener#94439@Offset(45.3, 219.9), RenderFlex#e844e@Offset(45.3, 222.9), RenderPadding#9e668@Offset(45.3, 222.9), RenderCustomMultiChildLayoutBox#a4266@Offset(45.3, 222.9), _RenderInkFeatures#66917@Offset(45.3, 222.9), RenderPhysicalModel#eb0e1@Offset(45.3, 222.9), RenderSemanticsAnnotations#d89a8@Offset(45.3, 222.9), RenderRepaintBoundary#d1ede@Offset(45.3, 222.9), RenderIgnorePointer#3291c@Offset(45.3, 222.9), RenderAnimatedOpacity#58530@Offset(45.3, 222.9), RenderAnimatedOpacity#45887@Offset(45.3, 222.9), _RenderColoredBox#5896a@Offset(45.3, 222.9), RenderAnimatedOpacity#e1295@Offset(45.3, 222.9), RenderIgnorePointer#f7965@Offset(45.3, 222.9), RenderAnimatedOpacity#b8cca@Offset(45.3, 222.9), RenderRepaintBoundary#4d25b@Offset(45.3, 222.9), RenderSemanticsAnnotations#3a546@Offset(45.3, 222.9), RenderOffstage#2ae06@Offset(45.3, 222.9), RenderSemanticsAnnotations#6f7a4@Offset(45.3, 222.9), _RenderTheater#ff391@Offset(45.3, 222.9), RenderAbsorbPointer#4ba5f@Offset(45.3, 222.9), RenderPointerListener#d1ba8@Offset(45.3, 222.9), RenderSemanticsAnnotations#59f3c@Offset(45.3, 222.9), RenderCustomPaint#5cd1c@Offset(45.3, 222.9), RenderSemanticsAnnotations#16b48@Offset(45.3, 222.9), RenderSemanticsAnnotations#09f48@Offset(45.3, 222.9), RenderSemanticsAnnotations#86cb9@Offset(45.3, 222.9), RenderTapRegionSurface#78c51@Offset(45.3, 222.9), RenderSemanticsAnnotations#80ca8@Offset(45.3, 222.9), RenderSemanticsAnnotations#21a8f@Offset(45.3, 222.9), HitTestEntry<HitTestTarget>#3dd45(_ReusableRenderView#d57dc), HitTestEntry<HitTestTarget>#ee0d5(<AutomatedTestWidgetsFlutterBinding>))
+#0      WidgetController._getElementPoint (package:flutter_test/src/controller.dart:2165:25)
+#1      WidgetController.getCenter (package:flutter_test/src/controller.dart:1947:12)
+#2      WidgetController.tap (package:flutter_test/src/controller.dart:1080:7)
+#3      main.<anonymous closure> (file:///home/runner/work/study-app/study-app/test/instant_grade_test.dart:61:20)
+<asynchronous suspension>
+#4      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#5      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+#6      StackZoneSpecification._registerCallback.<anonymous closure> (package:stack_trace/src/stack_zone_specification.dart:114:42)
+<asynchronous suspension>
+To silence this warning, pass "warnIfMissed: false" to "tap()".
+To make this warning fatal, set WidgetController.hitTestWarningShouldBeFatal to true.
+
+::endgroup::
+::group::✅ Passing tests
+✅ /home/runner/work/study-app/study-app/test/legal_test.dart: 가입 화면: 약관은 꺼진 채로 있고 읽을 수 있다 (폴드세로)
+::endgroup::
+::group::✅ /home/runner/work/study-app/study-app/test/instant_grade_test.dart: "이 답으로 할게요" 는 답만 넣고, 채점 단추가 또렷해진다 (자리는 그대로)
+
+Warning: A call to tap() with finder "Found 1 widget with key [<'answer-edit'>]: [
+  Semantics-[<'answer-edit'>](container: false, properties: SemanticsProperties, renderObject: RenderSemanticsAnnotations#0e1c3 relayoutBoundary=up15),
+]" derived an Offset (Offset(149.5, 405.7)) that would not hit test on the specified widget.
+Maybe the widget is actually off-screen, or another widget is obscuring it, or the widget cannot receive pointer events.
+The finder corresponds to this RenderBox: RenderSemanticsAnnotations#0e1c3 relayoutBoundary=up15
+The hit test result at that offset is: HitTestResult(RenderCustomPaint#6b359@Offset(105.6, 284.4), RenderRepaintBoundary#bda95@Offset(105.6, 284.4), RenderStack#b18d1@Offset(105.6, 284.4), RenderConstrainedBox#05518@Offset(105.6, 284.4), RenderStack#0846b@Offset(149.5, 402.7), RenderRepaintBoundary#24fdc@Offset(149.5, 402.7), _RenderStage#6877c@Offset(149.5, 402.7), RenderClipRect#e01aa@Offset(149.5, 402.7), RenderPointerListener#219b3@Offset(149.5, 402.7), RenderStack#8c2e2@Offset(149.5, 402.7), _RenderLayoutBuilder#defc4@Offset(149.5, 402.7), RenderRepaintBoundary#d9ebc@Offset(149.5, 402.7), RenderStack#c0fcd@Offset(149.5, 402.7), RenderPointerListener#021f5@Offset(149.5, 402.7), RenderFlex#27a7a@Offset(149.5, 402.7), RenderFlex#9cd91@Offset(149.5, 402.7), RenderStack#aae5a@Offset(149.5, 402.7), RenderPointerListener#f316e@Offset(149.5, 402.7), RenderFlex#fbb6f@Offset(149.5, 405.7), RenderPadding#de9d3@Offset(149.5, 405.7), RenderCustomMultiChildLayoutBox#5bcb5@Offset(149.5, 405.7), _RenderInkFeatures#a04c2@Offset(149.5, 405.7), RenderPhysicalModel#d6e2a@Offset(149.5, 405.7), RenderSemanticsAnnotations#2baf6@Offset(149.5, 405.7), RenderRepaintBoundary#8ba3b@Offset(149.5, 405.7), RenderIgnorePointer#77d09@Offset(149.5, 405.7), RenderAnimatedOpacity#841db@Offset(149.5, 405.7), RenderAnimatedOpacity#4ef1d@Offset(149.5, 405.7), _RenderColoredBox#d799d@Offset(149.5, 405.7), RenderAnimatedOpacity#e7a91@Offset(149.5, 405.7), RenderIgnorePointer#f0b26@Offset(149.5, 405.7), RenderAnimatedOpacity#af9c8@Offset(149.5, 405.7), RenderRepaintBoundary#483f5@Offset(149.5, 405.7), RenderSemanticsAnnotations#c7bf3@Offset(149.5, 405.7), RenderOffstage#d80bc@Offset(149.5, 405.7), RenderSemanticsAnnotations#d4a90@Offset(149.5, 405.7), _RenderTheater#013b8@Offset(149.5, 405.7), RenderAbsorbPointer#18efa@Offset(149.5, 405.7), RenderPointerListener#a87ec@Offset(149.5, 405.7), RenderSemanticsAnnotations#f2cc7@Offset(149.5, 405.7), RenderCustomPaint#4d382@Offset(149.5, 405.7), RenderSemanticsAnnotations#2f0aa@Offset(149.5, 405.7), RenderSemanticsAnnotations#58d79@Offset(149.5, 405.7), RenderSemanticsAnnotations#be497@Offset(149.5, 405.7), RenderTapRegionSurface#5db17@Offset(149.5, 405.7), RenderSemanticsAnnotations#d9b5d@Offset(149.5, 405.7), RenderSemanticsAnnotations#e16b7@Offset(149.5, 405.7), HitTestEntry<HitTestTarget>#9d639(_ReusableRenderView#d57dc), HitTestEntry<HitTestTarget>#ab9f8(<AutomatedTestWidgetsFlutterBinding>))
+#0      WidgetController._getElementPoint (package:flutter_test/src/controller.dart:2165:25)
+#1      WidgetController.getCenter (package:flutter_test/src/controller.dart:1947:12)
+#2      WidgetController.tap (package:flutter_test/src/controller.dart:1080:7)
+#3      main.<anonymous closure> (file:///home/runner/work/study-app/study-app/test/instant_grade_test.dart:79:18)
+<asynchronous suspension>
+#4      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#5      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+#6      StackZoneSpecification._registerCallback.<anonymous closure> (package:stack_trace/src/stack_zone_specification.dart:114:42)
+<asynchronous suspension>
+To silence this warning, pass "warnIfMissed: false" to "tap()".
+To make this warning fatal, set WidgetController.hitTestWarningShouldBeFatal to true.
+
+::endgroup::
+::group::✅ /home/runner/work/study-app/study-app/test/instant_grade_test.dart: 객관식: 기본은 고르기만, 설정을 켜면 고르는 순간 채점
+
+Warning: A call to tap() with finder "Found 1 widget with key [<'choice-3'>]: [
+  Container-[<'choice-3'>],
+]" derived an Offset (Offset(367.7, 257.5)) that would not hit test on the specified widget.
+Maybe the widget is actually off-screen, or another widget is obscuring it, or the widget cannot receive pointer events.
+The finder corresponds to this RenderBox: RenderPadding#6c78b relayoutBoundary=up15
+The hit test result at that offset is: HitTestResult(RenderCustomPaint#a67ab@Offset(259.7, 179.8), RenderRepaintBoundary#7d07f@Offset(259.7, 179.8), RenderStack#97669@Offset(259.7, 179.8), RenderConstrainedBox#f3510@Offset(259.7, 179.8), RenderStack#db4ed@Offset(367.7, 254.5), RenderRepaintBoundary#08e1b@Offset(367.7, 254.5), _RenderStage#14b57@Offset(367.7, 254.5), RenderClipRect#146bf@Offset(367.7, 254.5), RenderPointerListener#f263f@Offset(367.7, 254.5), RenderStack#4872c@Offset(367.7, 254.5), _RenderLayoutBuilder#89bb2@Offset(367.7, 254.5), RenderRepaintBoundary#6bfb4@Offset(367.7, 254.5), RenderStack#fb1c0@Offset(367.7, 254.5), RenderPointerListener#18375@Offset(367.7, 254.5), RenderFlex#da7d4@Offset(367.7, 254.5), RenderFlex#f64b8@Offset(367.7, 254.5), RenderStack#cbded@Offset(367.7, 254.5), RenderPointerListener#cb771@Offset(367.7, 254.5), RenderFlex#fcd0c@Offset(367.7, 257.5), RenderPadding#0c45c@Offset(367.7, 257.5), RenderCustomMultiChildLayoutBox#2bb24@Offset(367.7, 257.5), _RenderInkFeatures#231e2@Offset(367.7, 257.5), RenderPhysicalModel#e3698@Offset(367.7, 257.5), RenderSemanticsAnnotations#d341e@Offset(367.7, 257.5), RenderRepaintBoundary#1393f@Offset(367.7, 257.5), RenderIgnorePointer#1487f@Offset(367.7, 257.5), RenderAnimatedOpacity#dcdc1@Offset(367.7, 257.5), RenderAnimatedOpacity#bc79e@Offset(367.7, 257.5), _RenderColoredBox#f798f@Offset(367.7, 257.5), RenderAnimatedOpacity#c83eb@Offset(367.7, 257.5), RenderIgnorePointer#7789c@Offset(367.7, 257.5), RenderAnimatedOpacity#e940e@Offset(367.7, 257.5), RenderRepaintBoundary#091d0@Offset(367.7, 257.5), RenderSemanticsAnnotations#42b77@Offset(367.7, 257.5), RenderOffstage#fe601@Offset(367.7, 257.5), RenderSemanticsAnnotations#fd85b@Offset(367.7, 257.5), _RenderTheater#2215c@Offset(367.7, 257.5), RenderAbsorbPointer#f8f3f@Offset(367.7, 257.5), RenderPointerListener#abeb5@Offset(367.7, 257.5), RenderSemanticsAnnotations#385e9@Offset(367.7, 257.5), RenderCustomPaint#bc1b8@Offset(367.7, 257.5), RenderSemanticsAnnotations#a7f0e@Offset(367.7, 257.5), RenderSemanticsAnnotations#beb55@Offset(367.7, 257.5), RenderSemanticsAnnotations#6baef@Offset(367.7, 257.5), RenderTapRegionSurface#7bef7@Offset(367.7, 257.5), RenderSemanticsAnnotations#999df@Offset(367.7, 257.5), RenderSemanticsAnnotations#6545f@Offset(367.7, 257.5), HitTestEntry<HitTestTarget>#3601a(_ReusableRenderView#d57dc), HitTestEntry<HitTestTarget>#b5d3d(<AutomatedTestWidgetsFlutterBinding>))
+#0      WidgetController._getElementPoint (package:flutter_test/src/controller.dart:2165:25)
+#1      WidgetController.getCenter (package:flutter_test/src/controller.dart:1947:12)
+#2      WidgetController.tap (package:flutter_test/src/controller.dart:1080:7)
+#3      main.<anonymous closure> (file:///home/runner/work/study-app/study-app/test/instant_grade_test.dart:92:18)
+<asynchronous suspension>
+#4      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#5      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+#6      StackZoneSpecification._registerCallback.<anonymous closure> (package:stack_trace/src/stack_zone_specification.dart:114:42)
+<asynchronous suspension>
+To silence this warning, pass "warnIfMissed: false" to "tap()".
+To make this warning fatal, set WidgetController.hitTestWarningShouldBeFatal to true.
+
+
+Warning: A call to tap() with finder "Found 1 widget with key [<'submit'>]: [
+  Semantics-[<'submit'>](container: false, properties: SemanticsProperties, renderObject: RenderSemanticsAnnotations#1777f relayoutBoundary=up12),
+]" derived an Offset (Offset(256.4, 326.2)) that would not hit test on the specified widget.
+Maybe the widget is actually off-screen, or another widget is obscuring it, or the widget cannot receive pointer events.
+The finder corresponds to this RenderBox: RenderSemanticsAnnotations#1777f relayoutBoundary=up12
+The hit test result at that offset is: HitTestResult(RenderCustomPaint#a67ab@Offset(181.0, 228.2), RenderRepaintBoundary#7d07f@Offset(181.0, 228.2), RenderStack#97669@Offset(181.0, 228.2), RenderConstrainedBox#f3510@Offset(181.0, 228.2), RenderStack#db4ed@Offset(256.4, 323.2), RenderRepaintBoundary#08e1b@Offset(256.4, 323.2), _RenderStage#14b57@Offset(256.4, 323.2), RenderClipRect#146bf@Offset(256.4, 323.2), RenderPointerListener#f263f@Offset(256.4, 323.2), RenderStack#4872c@Offset(256.4, 323.2), _RenderLayoutBuilder#89bb2@Offset(256.4, 323.2), RenderRepaintBoundary#6bfb4@Offset(256.4, 323.2), RenderStack#fb1c0@Offset(256.4, 323.2), RenderPointerListener#18375@Offset(256.4, 323.2), RenderFlex#da7d4@Offset(256.4, 323.2), RenderFlex#f64b8@Offset(256.4, 323.2), RenderStack#cbded@Offset(256.4, 323.2), RenderPointerListener#cb771@Offset(256.4, 323.2), RenderFlex#fcd0c@Offset(256.4, 326.2), RenderPadding#0c45c@Offset(256.4, 326.2), RenderCustomMultiChildLayoutBox#2bb24@Offset(256.4, 326.2), _RenderInkFeatures#231e2@Offset(256.4, 326.2), RenderPhysicalModel#e3698@Offset(256.4, 326.2), RenderSemanticsAnnotations#d341e@Offset(256.4, 326.2), RenderRepaintBoundary#1393f@Offset(256.4, 326.2), RenderIgnorePointer#1487f@Offset(256.4, 326.2), RenderAnimatedOpacity#dcdc1@Offset(256.4, 326.2), RenderAnimatedOpacity#bc79e@Offset(256.4, 326.2), _RenderColoredBox#f798f@Offset(256.4, 326.2), RenderAnimatedOpacity#c83eb@Offset(256.4, 326.2), RenderIgnorePointer#7789c@Offset(256.4, 326.2), RenderAnimatedOpacity#e940e@Offset(256.4, 326.2), RenderRepaintBoundary#091d0@Offset(256.4, 326.2), RenderSemanticsAnnotations#42b77@Offset(256.4, 326.2), RenderOffstage#fe601@Offset(256.4, 326.2), RenderSemanticsAnnotations#fd85b@Offset(256.4, 326.2), _RenderTheater#2215c@Offset(256.4, 326.2), RenderAbsorbPointer#f8f3f@Offset(256.4, 326.2), RenderPointerListener#abeb5@Offset(256.4, 326.2), RenderSemanticsAnnotations#385e9@Offset(256.4, 326.2), RenderCustomPaint#bc1b8@Offset(256.4, 326.2), RenderSemanticsAnnotations#a7f0e@Offset(256.4, 326.2), RenderSemanticsAnnotations#beb55@Offset(256.4, 326.2), RenderSemanticsAnnotations#6baef@Offset(256.4, 326.2), RenderTapRegionSurface#7bef7@Offset(256.4, 326.2), RenderSemanticsAnnotations#999df@Offset(256.4, 326.2), RenderSemanticsAnnotations#6545f@Offset(256.4, 326.2), HitTestEntry<HitTestTarget>#86773(_ReusableRenderView#d57dc), HitTestEntry<HitTestTarget>#0abb7(<AutomatedTestWidgetsFlutterBinding>))
+#0      WidgetController._getElementPoint (package:flutter_test/src/controller.dart:2165:25)
+#1      WidgetController.getCenter (package:flutter_test/src/controller.dart:1947:12)
+#2      WidgetController.tap (package:flutter_test/src/controller.dart:1080:7)
+#3      main.<anonymous closure> (file:///home/runner/work/study-app/study-app/test/instant_grade_test.dart:96:18)
+<asynchronous suspension>
+#4      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#5      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+#6      StackZoneSpecification._registerCallback.<anonymous closure> (package:stack_trace/src/stack_zone_specification.dart:114:42)
+<asynchronous suspension>
+To silence this warning, pass "warnIfMissed: false" to "tap()".
+To make this warning fatal, set WidgetController.hitTestWarningShouldBeFatal to true.
+
+
+Warning: A call to tap() with finder "Found 1 widget with key [<'choice-2'>]: [
+  Container-[<'choice-2'>],
+]" derived an Offset (Offset(262.8, 257.5)) that would not hit test on the specified widget.
+Maybe the widget is actually off-screen, or another widget is obscuring it, or the widget cannot receive pointer events.
+The finder corresponds to this RenderBox: RenderPadding#af733 relayoutBoundary=up15
+The hit test result at that offset is: HitTestResult(RenderCustomPaint#4bc10@Offset(185.6, 179.8), RenderRepaintBoundary#23b15@Offset(185.6, 179.8), RenderStack#f69a5@Offset(185.6, 179.8), RenderConstrainedBox#c5602@Offset(185.6, 179.8), RenderStack#ed1d2@Offset(262.8, 254.5), RenderRepaintBoundary#f03c5@Offset(262.8, 254.5), _RenderStage#40fe4@Offset(262.8, 254.5), RenderClipRect#fb5f6@Offset(262.8, 254.5), RenderPointerListener#a1a13@Offset(262.8, 254.5), RenderStack#11235@Offset(262.8, 254.5), _RenderLayoutBuilder#62f07@Offset(262.8, 254.5), RenderRepaintBoundary#35b8f@Offset(262.8, 254.5), RenderStack#94816@Offset(262.8, 254.5), RenderPointerListener#ec0eb@Offset(262.8, 254.5), RenderFlex#e676f@Offset(262.8, 254.5), RenderFlex#74ff0@Offset(262.8, 254.5), RenderStack#c8c6a@Offset(262.8, 254.5), RenderPointerListener#dd94a@Offset(262.8, 254.5), RenderFlex#5f70e@Offset(262.8, 257.5), RenderPadding#91848@Offset(262.8, 257.5), RenderCustomMultiChildLayoutBox#679d6@Offset(262.8, 257.5), _RenderInkFeatures#75925@Offset(262.8, 257.5), RenderPhysicalModel#5faf7@Offset(262.8, 257.5), RenderSemanticsAnnotations#11049@Offset(262.8, 257.5), RenderRepaintBoundary#f031c@Offset(262.8, 257.5), RenderIgnorePointer#1af7a@Offset(262.8, 257.5), RenderAnimatedOpacity#b3499@Offset(262.8, 257.5), RenderAnimatedOpacity#1e72c@Offset(262.8, 257.5), _RenderColoredBox#7932f@Offset(262.8, 257.5), RenderAnimatedOpacity#118af@Offset(262.8, 257.5), RenderIgnorePointer#17c27@Offset(262.8, 257.5), RenderAnimatedOpacity#1ec70@Offset(262.8, 257.5), RenderRepaintBoundary#e0d4e@Offset(262.8, 257.5), RenderSemanticsAnnotations#a6cef@Offset(262.8, 257.5), RenderOffstage#1ad9e@Offset(262.8, 257.5), RenderSemanticsAnnotations#19d6d@Offset(262.8, 257.5), _RenderTheater#6c85d@Offset(262.8, 257.5), RenderAbsorbPointer#53a57@Offset(262.8, 257.5), RenderPointerListener#2ee99@Offset(262.8, 257.5), RenderSemanticsAnnotations#7f691@Offset(262.8, 257.5), RenderCustomPaint#e6654@Offset(262.8, 257.5), RenderSemanticsAnnotations#f351b@Offset(262.8, 257.5), RenderSemanticsAnnotations#b5b92@Offset(262.8, 257.5), RenderSemanticsAnnotations#8295f@Offset(262.8, 257.5), RenderTapRegionSurface#a5cc1@Offset(262.8, 257.5), RenderSemanticsAnnotations#0fff9@Offset(262.8, 257.5), RenderSemanticsAnnotations#7f84e@Offset(262.8, 257.5), HitTestEntry<HitTestTarget>#a36a8(_ReusableRenderView#d57dc), HitTestEntry<HitTestTarget>#cc4b8(<AutomatedTestWidgetsFlutterBinding>))
+#0      WidgetController._getElementPoint (package:flutter_test/src/controller.dart:2165:25)
+#1      WidgetController.getCenter (package:flutter_test/src/controller.dart:1947:12)
+#2      WidgetController.tap (package:flutter_test/src/controller.dart:1080:7)
+#3      main.<anonymous closure> (file:///home/runner/work/study-app/study-app/test/instant_grade_test.dart:103:18)
+<asynchronous suspension>
+#4      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#5      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+#6      StackZoneSpecification._registerCallback.<anonymous closure> (package:stack_trace/src/stack_zone_specification.dart:114:42)
+<asynchronous suspension>
+To silence this warning, pass "warnIfMissed: false" to "tap()".
+To make this warning fatal, set WidgetController.hitTestWarningShouldBeFatal to true.
+
+::endgroup::
+::group::✅ /home/runner/work/study-app/study-app/test/instant_grade_test.dart: 시험에서는 설정을 켜도 고르는 순간 채점하지 않고, 입력 창에도 "바로 채점" 이 없다
+
+Warning: A call to tap() with finder "Found 1 widget with key [<'choice-3'>]: [
+  Container-[<'choice-3'>],
+]" derived an Offset (Offset(367.7, 257.5)) that would not hit test on the specified widget.
+Maybe the widget is actually off-screen, or another widget is obscuring it, or the widget cannot receive pointer events.
+The finder corresponds to this RenderBox: RenderPadding#5316a relayoutBoundary=up15
+The hit test result at that offset is: HitTestResult(RenderCustomPaint#4bc79@Offset(259.7, 179.8), RenderRepaintBoundary#0e597@Offset(259.7, 179.8), RenderStack#9cafe@Offset(259.7, 179.8), RenderConstrainedBox#54338@Offset(259.7, 179.8), RenderStack#1e162@Offset(367.7, 254.5), RenderRepaintBoundary#3f111@Offset(367.7, 254.5), _RenderStage#cb522@Offset(367.7, 254.5), RenderClipRect#eb0d4@Offset(367.7, 254.5), RenderPointerListener#93cbe@Offset(367.7, 254.5), RenderStack#e4b28@Offset(367.7, 254.5), _RenderLayoutBuilder#6d35a@Offset(367.7, 254.5), RenderRepaintBoundary#0ddc1@Offset(367.7, 254.5), RenderStack#37342@Offset(367.7, 254.5), RenderPointerListener#a5c33@Offset(367.7, 254.5), RenderFlex#c2b79@Offset(367.7, 254.5), RenderFlex#4f4ea@Offset(367.7, 254.5), RenderStack#bfe58@Offset(367.7, 254.5), RenderPointerListener#abd28@Offset(367.7, 254.5), RenderFlex#01eab@Offset(367.7, 257.5), RenderPadding#51625@Offset(367.7, 257.5), RenderCustomMultiChildLayoutBox#7348f@Offset(367.7, 257.5), _RenderInkFeatures#3a0ff@Offset(367.7, 257.5), RenderPhysicalModel#d6d44@Offset(367.7, 257.5), RenderSemanticsAnnotations#3d016@Offset(367.7, 257.5), RenderRepaintBoundary#7665b@Offset(367.7, 257.5), RenderIgnorePointer#8c4b6@Offset(367.7, 257.5), RenderAnimatedOpacity#9b20c@Offset(367.7, 257.5), RenderAnimatedOpacity#cd048@Offset(367.7, 257.5), _RenderColoredBox#f7dad@Offset(367.7, 257.5), RenderAnimatedOpacity#10dd7@Offset(367.7, 257.5), RenderIgnorePointer#30c6c@Offset(367.7, 257.5), RenderAnimatedOpacity#2bd32@Offset(367.7, 257.5), RenderRepaintBoundary#6d85c@Offset(367.7, 257.5), RenderSemanticsAnnotations#04206@Offset(367.7, 257.5), RenderOffstage#e0d23@Offset(367.7, 257.5), RenderSemanticsAnnotations#f6f7d@Offset(367.7, 257.5), _RenderTheater#e9d67@Offset(367.7, 257.5), RenderAbsorbPointer#d5988@Offset(367.7, 257.5), RenderPointerListener#44514@Offset(367.7, 257.5), RenderSemanticsAnnotations#f219c@Offset(367.7, 257.5), RenderCustomPaint#83c8e@Offset(367.7, 257.5), RenderSemanticsAnnotations#472e4@Offset(367.7, 257.5), RenderSemanticsAnnotations#fa063@Offset(367.7, 257.5), RenderSemanticsAnnotations#63f55@Offset(367.7, 257.5), RenderTapRegionSurface#a0738@Offset(367.7, 257.5), RenderSemanticsAnnotations#8813b@Offset(367.7, 257.5), RenderSemanticsAnnotations#b3be9@Offset(367.7, 257.5), HitTestEntry<HitTestTarget>#e5f0e(_ReusableRenderView#d57dc), HitTestEntry<HitTestTarget>#f895c(<AutomatedTestWidgetsFlutterBinding>))
+#0      WidgetController._getElementPoint (package:flutter_test/src/controller.dart:2165:25)
+#1      WidgetController.getCenter (package:flutter_test/src/controller.dart:1947:12)
+#2      WidgetController.tap (package:flutter_test/src/controller.dart:1080:7)
+#3      main.<anonymous closure> (file:///home/runner/work/study-app/study-app/test/instant_grade_test.dart:111:18)
+<asynchronous suspension>
+#4      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#5      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+#6      StackZoneSpecification._registerCallback.<anonymous closure> (package:stack_trace/src/stack_zone_specification.dart:114:42)
+<asynchronous suspension>
+To silence this warning, pass "warnIfMissed: false" to "tap()".
+To make this warning fatal, set WidgetController.hitTestWarningShouldBeFatal to true.
+
+
+Warning: A call to tap() with finder "Found 1 widget with key [<'answer-edit'>]: [
+  Semantics-[<'answer-edit'>](container: false, properties: SemanticsProperties, renderObject: RenderSemanticsAnnotations#fb6d2 relayoutBoundary=up15),
+]" derived an Offset (Offset(149.5, 405.7)) that would not hit test on the specified widget.
+Maybe the widget is actually off-screen, or another widget is obscuring it, or the widget cannot receive pointer events.
+The finder corresponds to this RenderBox: RenderSemanticsAnnotations#fb6d2 relayoutBoundary=up15
+The hit test result at that offset is: HitTestResult(RenderCustomPaint#1b3d2@Offset(105.6, 284.4), RenderRepaintBoundary#08381@Offset(105.6, 284.4), RenderStack#97c8b@Offset(105.6, 284.4), RenderConstrainedBox#38edb@Offset(105.6, 284.4), RenderStack#cea5f@Offset(149.5, 402.7), RenderRepaintBoundary#a6dd6@Offset(149.5, 402.7), _RenderStage#28b8d@Offset(149.5, 402.7), RenderClipRect#75e7a@Offset(149.5, 402.7), RenderPointerListener#ea1ff@Offset(149.5, 402.7), RenderStack#2cad8@Offset(149.5, 402.7), _RenderLayoutBuilder#bf7dc@Offset(149.5, 402.7), RenderRepaintBoundary#52097@Offset(149.5, 402.7), RenderStack#4038f@Offset(149.5, 402.7), RenderPointerListener#e8974@Offset(149.5, 402.7), RenderFlex#d58cf@Offset(149.5, 402.7), RenderFlex#f5d57@Offset(149.5, 402.7), RenderStack#75792@Offset(149.5, 402.7), RenderPointerListener#6f2bd@Offset(149.5, 402.7), RenderFlex#07e1b@Offset(149.5, 405.7), RenderPadding#8ca64@Offset(149.5, 405.7), RenderCustomMultiChildLayoutBox#1bdb7@Offset(149.5, 405.7), _RenderInkFeatures#ad607@Offset(149.5, 405.7), RenderPhysicalModel#31496@Offset(149.5, 405.7), RenderSemanticsAnnotations#7cbdb@Offset(149.5, 405.7), RenderRepaintBoundary#b852d@Offset(149.5, 405.7), RenderIgnorePointer#0b9dc@Offset(149.5, 405.7), RenderAnimatedOpacity#fbfdc@Offset(149.5, 405.7), RenderAnimatedOpacity#f0000@Offset(149.5, 405.7), _RenderColoredBox#8dc1f@Offset(149.5, 405.7), RenderAnimatedOpacity#ffa1d@Offset(149.5, 405.7), RenderIgnorePointer#88013@Offset(149.5, 405.7), RenderAnimatedOpacity#8e401@Offset(149.5, 405.7), RenderRepaintBoundary#3a5fc@Offset(149.5, 405.7), RenderSemanticsAnnotations#cc15a@Offset(149.5, 405.7), RenderOffstage#ceedd@Offset(149.5, 405.7), RenderSemanticsAnnotations#a7ad5@Offset(149.5, 405.7), _RenderTheater#6f158@Offset(149.5, 405.7), RenderAbsorbPointer#3861c@Offset(149.5, 405.7), RenderPointerListener#e5486@Offset(149.5, 405.7), RenderSemanticsAnnotations#97474@Offset(149.5, 405.7), RenderCustomPaint#8d33a@Offset(149.5, 405.7), RenderSemanticsAnnotations#eb3d4@Offset(149.5, 405.7), RenderSemanticsAnnotations#398af@Offset(149.5, 405.7), RenderSemanticsAnnotations#31185@Offset(149.5, 405.7), RenderTapRegionSurface#d5ca5@Offset(149.5, 405.7), RenderSemanticsAnnotations#4260f@Offset(149.5, 405.7), RenderSemanticsAnnotations#d8215@Offset(149.5, 405.7), HitTestEntry<HitTestTarget>#0a627(_ReusableRenderView#d57dc), HitTestEntry<HitTestTarget>#13dac(<AutomatedTestWidgetsFlutterBinding>))
+#0      WidgetController._getElementPoint (package:flutter_test/src/controller.dart:2165:25)
+#1      WidgetController.getCenter (package:flutter_test/src/controller.dart:1947:12)
+#2      WidgetController.tap (package:flutter_test/src/controller.dart:1080:7)
+#3      main.<anonymous closure> (file:///home/runner/work/study-app/study-app/test/instant_grade_test.dart:119:18)
+<asynchronous suspension>
+#4      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#5      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+#6      StackZoneSpecification._registerCallback.<anonymous closure> (package:stack_trace/src/stack_zone_specification.dart:114:42)
+<asynchronous suspension>
+To silence this warning, pass "warnIfMissed: false" to "tap()".
+To make this warning fatal, set WidgetController.hitTestWarningShouldBeFatal to true.
+
+::endgroup::
+::group::✅ Passing tests
+✅ /home/runner/work/study-app/study-app/test/instant_grade_test.dart: 손글씨 답은 설정을 켜도 저절로 채점하지 않는다
+✅ /home/runner/work/study-app/study-app/test/server_move_test.dart: 저장된 옛 주소는 새 서버로, 직접 넣은 주소는 그대로
+✅ /home/runner/work/study-app/study-app/test/legal_test.dart: 가입 화면: 약관은 꺼진 채로 있고 읽을 수 있다 (폴드가로)
+✅ /home/runner/work/study-app/study-app/test/legal_test.dart: 가입 화면: 약관은 꺼진 채로 있고 읽을 수 있다 (태블릿)
+✅ /home/runner/work/study-app/study-app/test/server_move_test.dart: 실시간 연결: 토큰을 보내고, 다른 기기에 밀리거나 로그인이 끊기면 다시 붙지 않는다
+✅ /home/runner/work/study-app/study-app/test/pdf_test.dart: 원본 PDF 교재 문항의 PDF 영역·개념의 쪽이 JSON 으로 오가고, 선지 수는 PDF 선지 자리 수
+✅ /home/runner/work/study-app/study-app/test/pdf_test.dart: 원본 PDF 교재 교재를 넣으면 원본 PDF 를 따로 두고, 다시 묶을 때도 함께 간다
+✅ /home/runner/work/study-app/study-app/test/legal_test.dart: 동의하지 않으면 가입하지 않는다 (추천코드는 비워도 된다)
+✅ /home/runner/work/study-app/study-app/test/legal_test.dart: 진짜 서버로 약관은 서버 글을 받아 온다
+✅ /home/runner/work/study-app/study-app/test/pdf_test.dart: 원본 PDF 교재 문제지: PDF 영역을 그리고, PDF 에 찍힌 선지 자리를 누르면 그 번호
+✅ /home/runner/work/study-app/study-app/test/legal_test.dart: 진짜 서버로 계정을 지우면 서버와 이 기기에서 모두 사라진다
+✅ /home/runner/work/study-app/study-app/test/pdf_test.dart: 원본 PDF 교재 개념책: 태블릿 가로는 두 쪽 펼침, 다시 볼래·이해했어요, 예제는 일반 풀이 화면으로
+::endgroup::
+::group::✅ /home/runner/work/study-app/study-app/test/pdf_test.dart: 교재 JSON 에는 PDF 이름만 둔다 받은 교재: PDF 는 따로, 다시 묶으면 그대로 돌아온다
+imported lite-book broken: Bad state: pdf lite-q 없음
+::endgroup::
+::group::✅ Passing tests
+✅ /home/runner/work/study-app/study-app/test/pdf_test.dart: 교재 JSON 에는 PDF 이름만 둔다 예전 버전이 PDF 째 저장한 교재는 처음 읽을 때 고쳐 둔다
+✅ /home/runner/work/study-app/study-app/test/ink_feel_test.dart: 필기감 손을 떼면 글씨는 그대로 — 동그라미·직선도 저절로 도형이 되지 않는다
+✅ /home/runner/work/study-app/study-app/test/ink_feel_test.dart: 필기감 펜을 멈추고 있으면 그때 도형으로 맞춘다 (굿노트처럼)
+✅ /home/runner/work/study-app/study-app/test/ink_feel_test.dart: 필기감 글씨 크기의 동그라미는 멈춰도 도형이 되지 않는다 (숫자 0, 영어 o)
+✅ /home/runner/work/study-app/study-app/test/ink_feel_test.dart: 필기감 획 안의 시간은 펜 이벤트 시각을 쓴다 (한 프레임에 몰려 와도)
+✅ /home/runner/work/study-app/study-app/test/ink_feel_test.dart: 필기감 끝 예측: 펜이 움직이면 앞을 조금 그리고, 멈추면 지운다
+✅ /home/runner/work/study-app/study-app/test/ink_feel_test.dart: 필기감 획 모양: 꺾이는 곳·이음새에 구멍이 없고, 그리는 중과 다 그린 뒤가 같다
+✅ /home/runner/work/study-app/study-app/test/function_plot_test.dart: 함수 그래프의 정확도 곡선이 참값에서 0.3px 넘게 벗어나지 않는다
+✅ /home/runner/work/study-app/study-app/test/function_plot_test.dart: 함수 그래프의 정확도 테두리를 넘는 자리에서 꼭 맞게 잘리고, 테두리를 따라 가로로 눕지 않는다
+✅ /home/runner/work/study-app/study-app/test/function_plot_test.dart: 함수 그래프의 정확도 점근선에서는 양쪽이 이어지지 않는다
+✅ /home/runner/work/study-app/study-app/test/function_plot_test.dart: 함수 그래프의 정확도 계단 함수는 뛰는 곳에서 끊고 세로 줄을 긋지 않는다
+✅ /home/runner/work/study-app/study-app/test/function_plot_test.dart: 함수 그래프의 정확도 가파르지만 이어진 선은 끊지 않는다
+✅ /home/runner/work/study-app/study-app/test/function_plot_test.dart: 함수 그래프의 정확도 정의역의 끝까지 그린다
+✅ /home/runner/work/study-app/study-app/test/function_plot_test.dart: 함수 그래프의 정확도 뾰족한 점이 깎이지 않는다
+✅ /home/runner/work/study-app/study-app/test/function_plot_test.dart: 함수 그래프의 정확도 한 점만 빠진 곳은 이어 그린다
+✅ /home/runner/work/study-app/study-app/test/function_plot_test.dart: 함수 그래프의 정확도 점이 지나치게 많지 않고 빠르다
+✅ /home/runner/work/study-app/study-app/test/function_plot_test.dart: 식 읽기 — 괄호를 안 쓴 함수 sin 2x 는 sin(2x)
+✅ /home/runner/work/study-app/study-app/test/function_plot_test.dart: 식 읽기 — 괄호를 안 쓴 함수 거듭제곱은 함수 값에
+✅ /home/runner/work/study-app/study-app/test/function_plot_test.dart: 식 읽기 — 괄호를 안 쓴 함수 절댓값 기호
+✅ /home/runner/work/study-app/study-app/test/function_plot_test.dart: 식 읽기 — 괄호를 안 쓴 함수 쌍곡탄젠트는 큰 값에서도 1
+✅ /home/runner/work/study-app/study-app/test/function_plot_test.dart: 축과 눈금 눈금이 정확히 한 칸마다, 화면 밖 원점이어도 맞는 자리에 놓인다
+✅ /home/runner/work/study-app/study-app/test/function_plot_test.dart: 축과 눈금 세로 눈금은 세로 배율에 맞춘다 (좁은 범위에서 까맣게 겹치지 않는다)
+✅ /home/runner/work/study-app/study-app/test/function_plot_test.dart: 축과 눈금 눈금 간격은 1·2·5 꼴
+✅ /home/runner/work/study-app/study-app/test/widget_test.dart: sanity
+✅ /home/runner/work/study-app/study-app/test/answer_reader_imaginary_test.dart: 허수 · 함수 · e · 그리스 문자 · ×10ⁿ 을 읽는다
+✅ /home/runner/work/study-app/study-app/test/answer_reader_imaginary_test.dart: i 의 점이 멀거나 짧은 줄 · 동그라미여도 i 이고, 크기와 쓴 순서가 달라도 같다
+✅ /home/runner/work/study-app/study-app/test/legal_test.dart: 진짜 서버로 설정에서 계정을 지운다
+✅ /home/runner/work/study-app/study-app/test/answer_reader_imaginary_test.dart: 점이 기둥에서 옆으로 멀어도 i 다. 소수점은 그대로다
+::endgroup::
+::group::✅ /home/runner/work/study-app/study-app/test/answer_reader_imaginary_test.dart: 답의 꼴만 정답에서 가져온다: 2+i 라고 쓴 것은 정답이 2-i · 3+i 여도 2+i 로 읽는다
+handwriting prepare failed: MissingPluginException(No implementation found for method vision#manageInkModels on channel google_mlkit_digital_ink_recognizer)
+::endgroup::
+::group::✅ Passing tests
+✅ /home/runner/work/study-app/study-app/test/answer_reader_imaginary_test.dart: 교재가 pi · sqrt( ) · ² · ln 으로 적은 정답도 앱의 모델이 읽는다
+✅ /home/runner/work/study-app/study-app/test/answer_reader_imaginary_test.dart: ML Kit 이 읽은 ln · In · 1n 을 숫자로 바꾸지 않는다
+✅ /home/runner/work/study-app/study-app/test/answer_reader_imaginary_test.dart: 자리로 식 읽기 지수에 쓴 분수, ∛, c₁, ×10⁻³
+✅ /home/runner/work/study-app/study-app/test/answer_reader_imaginary_test.dart: 자리로 식 읽기 ln2+1 은 ln(2)+1, ln2 i 는 ln(2)i, sin²(1)
+✅ /home/runner/work/study-app/study-app/test/answer_reader_imaginary_test.dart: 자리로 식 읽기 답의 꼴에 없는 글자는 벌점
+✅ /home/runner/work/study-app/study-app/test/answer_reader_imaginary_test.dart: 채점 i 와 ln · sin · cosh 가 함께 든 답은 값으로 견준다
+✅ /home/runner/work/study-app/study-app/test/answer_reader_imaginary_test.dart: 채점 sin · cos 의 각은 라디안이다
+✅ /home/runner/work/study-app/study-app/test/analysis_test.dart: 같은 유형 이름이라도 과목이 다르면 따로 센다
+✅ /home/runner/work/study-app/study-app/test/analysis_test.dart: 적게 푼 유형은 약하다고 하지 않는다
+✅ /home/runner/work/study-app/study-app/test/analysis_test.dart: 분석 화면: 유형·단원의 오답만 모아 푼다 (1480)
+✅ /home/runner/work/study-app/study-app/test/analysis_test.dart: 분석 화면: 유형·단원의 오답만 모아 푼다 (400)
+✅ /home/runner/work/study-app/study-app/test/analysis_test.dart: 오답노트: 지금 보이는 목록을 모두 다시 푼다
+✅ /home/runner/work/study-app/study-app/test/ink_settings_test.dart: 필기 설정 펜 종류마다 마지막 굵기를 기억한다
+✅ /home/runner/work/study-app/study-app/test/ink_settings_test.dart: 필기 설정 만든 색은 최근 것이 앞, 열두 개까지, 저장된다
+✅ /home/runner/work/study-app/study-app/test/ink_settings_test.dart: 필기 설정 예전 설정: 굵기 하나, 색 일곱, 종이 단위 지우개를 그대로 읽는다
+✅ /home/runner/work/study-app/study-app/test/ink_settings_test.dart: 필기 설정 기본 색은 서로 다르다
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 인적성 과정 취준 학생에게만 보인다
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 커뮤니티 신분 가입할 때 고른 과정이 글 옆에 보이는 신분이 된다
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 학습 목표 과정마다 목표 목록이 다르고, 여러 과정을 고르면 겹치는 것은 한 번만 나온다
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 학습 목표 Learner 목표: 복수 선택·저장·옛 값
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 학습 목표 커뮤니티 게시판은 고른 과정에 맞게 나온다
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 학습 목표 온보딩을 마치면 D-day 카드에 고른 목표의 시험이 오른다 (날짜는 수능만 미리 채움)
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 한양대 과정 학년·과정은 여러 개를 함께 고를 수 있다 (대표는 첫 번째)
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 한양대 과정 새 사용자는 대학생으로 시작하고, 옛 기록은 바뀌지 않는다
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 한양대 과정 여러 학년·과정을 고르면 겹치는 과목이 모두 보인다
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 한양대 과정 회원가입: 학년·과정을 여러 개 고를 수 있고, 하나도 없으면 막는다
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 한양대 과정 앱에는 과목 이름만 실려 있고 한양대 학생에게만 보인다
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 시리즈 교재 교재 고르기: 시리즈는 한 권으로 보이고, 담으면 회차가 전부 담긴다
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: problem bank loads every subject (테스트용 문제 은행)
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: every LaTeX snippet in the bank renders with flutter_math
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: home renders and every tab opens
+✅ /home/runner/work/study-app/study-app/test/legal_test.dart: 진짜 서버로 댓글과 글에서 신고하고 차단하고, 설정에서 푼다
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 저장된 필기의 자리 가로 두 줄 문제: 답칸의 왼쪽 위는 그대로고 예전 칸을 덮는다
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 저장된 필기의 자리 가로 한 줄 문제: 답칸의 왼쪽 위는 그대로고 예전 칸을 덮는다
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 저장된 필기의 자리 가로 단위: 답칸의 왼쪽 위는 그대로고 예전 칸을 덮는다
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 저장된 필기의 자리 세로 세 줄 문제: 답칸의 왼쪽 위는 그대로고 예전 칸을 덮는다
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 저장된 필기의 자리 세로 한 줄 문제: 답칸의 왼쪽 위는 그대로고 예전 칸을 덮는다
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 저장된 필기의 자리 세로 단위: 답칸의 왼쪽 위는 그대로고 예전 칸을 덮는다
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 저장된 필기의 자리 문제 글과 선지도 예전 자리
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 저장된 필기의 자리 폰: 예전 필기가 있으면 예전 배치로 연다
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 저장된 필기의 자리 도구가 자리를 차지한 만큼 확대율만 바뀌고, 쓴 자리는 종이 좌표 그대로 저장된다
+::endgroup::
+::group::✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: solve: write with stylus, answer choice + short, grade, record, results
+handwriting prepare failed: MissingPluginException(No implementation found for method vision#manageInkModels on channel google_mlkit_digital_ink_recognizer)
+
+Warning: A call to tap() with finder "Found 1 widget with key [<'choice-2'>]: [
+  Container-[<'choice-2'>],
+]" derived an Offset (Offset(367.7, 356.6)) that would not hit test on the specified widget.
+Maybe the widget is actually off-screen, or another widget is obscuring it, or the widget cannot receive pointer events.
+The finder corresponds to this RenderBox: RenderPadding#16f4e relayoutBoundary=up15
+The hit test result at that offset is: HitTestResult(RenderCustomPaint#a85b9@Offset(259.7, 249.7), RenderRepaintBoundary#e207b@Offset(259.7, 249.7), RenderStack#7fa63@Offset(259.7, 249.7), RenderConstrainedBox#287ca@Offset(259.7, 249.7), RenderStack#d9148@Offset(367.7, 353.6), RenderRepaintBoundary#74cdc@Offset(367.7, 353.6), _RenderStage#b1dd5@Offset(367.7, 353.6), RenderClipRect#37a1c@Offset(367.7, 353.6), RenderPointerListener#0e5c1@Offset(367.7, 353.6), RenderStack#535c9@Offset(367.7, 353.6), _RenderLayoutBuilder#370ff@Offset(367.7, 353.6), RenderRepaintBoundary#9552f@Offset(367.7, 353.6), RenderStack#04e1b@Offset(367.7, 353.6), RenderPointerListener#d40fb@Offset(367.7, 353.6), RenderFlex#2e856@Offset(367.7, 353.6), RenderFlex#212bd@Offset(367.7, 353.6), RenderStack#f11db@Offset(367.7, 353.6), RenderPointerListener#2dc40@Offset(367.7, 353.6), RenderFlex#30a8b@Offset(367.7, 356.6), RenderPadding#5ad35@Offset(367.7, 356.6), RenderCustomMultiChildLayoutBox#aebcf@Offset(367.7, 356.6), _RenderInkFeatures#83112@Offset(367.7, 356.6), RenderPhysicalModel#b2872@Offset(367.7, 356.6), RenderRepaintBoundary#6343e@Offset(367.7, 356.6), RenderIgnorePointer#fe741@Offset(367.7, 356.6), RenderAnimatedOpacity#edfa1@Offset(367.7, 356.6), RenderRepaintBoundary#32157@Offset(367.7, 356.6), RenderSemanticsAnnotations#69415@Offset(367.7, 356.6), RenderOffstage#f57c5@Offset(367.7, 356.6), RenderSemanticsAnnotations#b2dbf@Offset(367.7, 356.6), _RenderTheater#324d4@Offset(367.7, 356.6), RenderAbsorbPointer#8d890@Offset(367.7, 356.6), RenderPointerListener#73de1@Offset(367.7, 356.6), RenderSemanticsAnnotations#5bdfa@Offset(367.7, 356.6), RenderCustomPaint#eb86f@Offset(367.7, 356.6), RenderSemanticsAnnotations#df4d6@Offset(367.7, 356.6), RenderSemanticsAnnotations#b0158@Offset(367.7, 356.6), RenderSemanticsAnnotations#e7706@Offset(367.7, 356.6), RenderTapRegionSurface#6b844@Offset(367.7, 356.6), RenderSemanticsAnnotations#69554@Offset(367.7, 356.6), RenderSemanticsAnnotations#a5d5e@Offset(367.7, 356.6), HitTestEntry<HitTestTarget>#30ff7(_ReusableRenderView#c207e), HitTestEntry<HitTestTarget>#ed161(<AutomatedTestWidgetsFlutterBinding>))
+#0      WidgetController._getElementPoint (package:flutter_test/src/controller.dart:2165:25)
+#1      WidgetController.getCenter (package:flutter_test/src/controller.dart:1947:12)
+#2      WidgetController.tap (package:flutter_test/src/controller.dart:1080:7)
+#3      main.<anonymous closure> (file:///home/runner/work/study-app/study-app/test/app_flow_test.dart:267:18)
+<asynchronous suspension>
+#4      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#5      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+#6      StackZoneSpecification._registerCallback.<anonymous closure> (package:stack_trace/src/stack_zone_specification.dart:114:42)
+<asynchronous suspension>
+To silence this warning, pass "warnIfMissed: false" to "tap()".
+To make this warning fatal, set WidgetController.hitTestWarningShouldBeFatal to true.
+
+
+Warning: A call to tap() with finder "Found 1 widget with key [<'submit'>]: [
+  Semantics-[<'submit'>](container: false, properties: SemanticsProperties, renderObject: RenderSemanticsAnnotations#80ebc relayoutBoundary=up12),
+]" derived an Offset (Offset(256.4, 542.5)) that would not hit test on the specified widget.
+Maybe the widget is actually off-screen, or another widget is obscuring it, or the widget cannot receive pointer events.
+The finder corresponds to this RenderBox: RenderSemanticsAnnotations#80ebc relayoutBoundary=up12
+The hit test result at that offset is: HitTestResult(RenderCustomPaint#a85b9@Offset(181.0, 381.0), RenderRepaintBoundary#e207b@Offset(181.0, 381.0), RenderStack#7fa63@Offset(181.0, 381.0), RenderConstrainedBox#287ca@Offset(181.0, 381.0), RenderStack#d9148@Offset(256.4, 539.5), RenderRepaintBoundary#74cdc@Offset(256.4, 539.5), _RenderStage#b1dd5@Offset(256.4, 539.5), RenderClipRect#37a1c@Offset(256.4, 539.5), RenderPointerListener#0e5c1@Offset(256.4, 539.5), RenderStack#535c9@Offset(256.4, 539.5), _RenderLayoutBuilder#370ff@Offset(256.4, 539.5), RenderRepaintBoundary#9552f@Offset(256.4, 539.5), RenderStack#04e1b@Offset(256.4, 539.5), RenderPointerListener#d40fb@Offset(256.4, 539.5), RenderFlex#2e856@Offset(256.4, 539.5), RenderFlex#212bd@Offset(256.4, 539.5), RenderStack#f11db@Offset(256.4, 539.5), RenderPointerListener#2dc40@Offset(256.4, 539.5), RenderFlex#30a8b@Offset(256.4, 542.5), RenderPadding#5ad35@Offset(256.4, 542.5), RenderCustomMultiChildLayoutBox#aebcf@Offset(256.4, 542.5), _RenderInkFeatures#83112@Offset(256.4, 542.5), RenderPhysicalModel#b2872@Offset(256.4, 542.5), RenderRepaintBoundary#6343e@Offset(256.4, 542.5), RenderIgnorePointer#fe741@Offset(256.4, 542.5), RenderAnimatedOpacity#edfa1@Offset(256.4, 542.5), RenderRepaintBoundary#32157@Offset(256.4, 542.5), RenderSemanticsAnnotations#69415@Offset(256.4, 542.5), RenderOffstage#f57c5@Offset(256.4, 542.5), RenderSemanticsAnnotations#b2dbf@Offset(256.4, 542.5), _RenderTheater#324d4@Offset(256.4, 542.5), RenderAbsorbPointer#8d890@Offset(256.4, 542.5), RenderPointerListener#73de1@Offset(256.4, 542.5), RenderSemanticsAnnotations#5bdfa@Offset(256.4, 542.5), RenderCustomPaint#eb86f@Offset(256.4, 542.5), RenderSemanticsAnnotations#df4d6@Offset(256.4, 542.5), RenderSemanticsAnnotations#b0158@Offset(256.4, 542.5), RenderSemanticsAnnotations#e7706@Offset(256.4, 542.5), RenderTapRegionSurface#6b844@Offset(256.4, 542.5), RenderSemanticsAnnotations#69554@Offset(256.4, 542.5), RenderSemanticsAnnotations#a5d5e@Offset(256.4, 542.5), HitTestEntry<HitTestTarget>#9107d(_ReusableRenderView#c207e), HitTestEntry<HitTestTarget>#4a12c(<AutomatedTestWidgetsFlutterBinding>))
+#0      WidgetController._getElementPoint (package:flutter_test/src/controller.dart:2165:25)
+#1      WidgetController.getCenter (package:flutter_test/src/controller.dart:1947:12)
+#2      WidgetController.tap (package:flutter_test/src/controller.dart:1080:7)
+#3      main.<anonymous closure> (file:///home/runner/work/study-app/study-app/test/app_flow_test.dart:270:18)
+<asynchronous suspension>
+#4      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#5      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+#6      StackZoneSpecification._registerCallback.<anonymous closure> (package:stack_trace/src/stack_zone_specification.dart:114:42)
+<asynchronous suspension>
+To silence this warning, pass "warnIfMissed: false" to "tap()".
+To make this warning fatal, set WidgetController.hitTestWarningShouldBeFatal to true.
+
+
+Warning: A call to tap() with finder "Found 1 widget with key [<'submit'>]: [
+  Semantics-[<'submit'>](container: false, properties: SemanticsProperties, renderObject: RenderSemanticsAnnotations#9da42 relayoutBoundary=up14),
+]" derived an Offset (Offset(585.5, 463.9)) that would not hit test on the specified widget.
+Maybe the widget is actually off-screen, or another widget is obscuring it, or the widget cannot receive pointer events.
+The finder corresponds to this RenderBox: RenderSemanticsAnnotations#9da42 relayoutBoundary=up14
+The hit test result at that offset is: HitTestResult(RenderCustomPaint#a85b9@Offset(413.5, 325.5), RenderRepaintBoundary#e207b@Offset(413.5, 325.5), RenderStack#7fa63@Offset(413.5, 325.5), RenderConstrainedBox#287ca@Offset(413.5, 325.5), RenderStack#d9148@Offset(585.5, 460.9), RenderRepaintBoundary#74cdc@Offset(585.5, 460.9), _RenderStage#b1dd5@Offset(585.5, 460.9), RenderClipRect#37a1c@Offset(585.5, 460.9), RenderPointerListener#0e5c1@Offset(585.5, 460.9), RenderStack#535c9@Offset(585.5, 460.9), _RenderLayoutBuilder#370ff@Offset(585.5, 460.9), RenderRepaintBoundary#9552f@Offset(585.5, 460.9), RenderStack#04e1b@Offset(585.5, 460.9), RenderPointerListener#d40fb@Offset(585.5, 460.9), RenderFlex#2e856@Offset(585.5, 460.9), RenderFlex#212bd@Offset(585.5, 460.9), RenderStack#f11db@Offset(585.5, 460.9), RenderPointerListener#2dc40@Offset(585.5, 460.9), RenderFlex#30a8b@Offset(585.5, 463.9), RenderPadding#5ad35@Offset(585.5, 463.9), RenderCustomMultiChildLayoutBox#aebcf@Offset(585.5, 463.9), _RenderInkFeatures#83112@Offset(585.5, 463.9), RenderPhysicalModel#b2872@Offset(585.5, 463.9), RenderRepaintBoundary#6343e@Offset(585.5, 463.9), RenderIgnorePointer#fe741@Offset(585.5, 463.9), RenderAnimatedOpacity#edfa1@Offset(585.5, 463.9), RenderRepaintBoundary#32157@Offset(585.5, 463.9), RenderSemanticsAnnotations#69415@Offset(585.5, 463.9), RenderOffstage#f57c5@Offset(585.5, 463.9), RenderSemanticsAnnotations#b2dbf@Offset(585.5, 463.9), _RenderTheater#324d4@Offset(585.5, 463.9), RenderAbsorbPointer#8d890@Offset(585.5, 463.9), RenderPointerListener#73de1@Offset(585.5, 463.9), RenderSemanticsAnnotations#5bdfa@Offset(585.5, 463.9), RenderCustomPaint#eb86f@Offset(585.5, 463.9), RenderSemanticsAnnotations#df4d6@Offset(585.5, 463.9), RenderSemanticsAnnotations#b0158@Offset(585.5, 463.9), RenderSemanticsAnnotations#e7706@Offset(585.5, 463.9), RenderTapRegionSurface#6b844@Offset(585.5, 463.9), RenderSemanticsAnnotations#69554@Offset(585.5, 463.9), RenderSemanticsAnnotations#a5d5e@Offset(585.5, 463.9), HitTestEntry<HitTestTarget>#ce137(_ReusableRenderView#c207e), HitTestEntry<HitTestTarget>#a08a9(<AutomatedTestWidgetsFlutterBinding>))
+#0      WidgetController._getElementPoint (package:flutter_test/src/controller.dart:2165:25)
+#1      WidgetController.getCenter (package:flutter_test/src/controller.dart:1947:12)
+#2      WidgetController.tap (package:flutter_test/src/controller.dart:1080:7)
+#3      main.<anonymous closure> (file:///home/runner/work/study-app/study-app/test/app_flow_test.dart:282:18)
+<asynchronous suspension>
+#4      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#5      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+#6      StackZoneSpecification._registerCallback.<anonymous closure> (package:stack_trace/src/stack_zone_specification.dart:114:42)
+<asynchronous suspension>
+To silence this warning, pass "warnIfMissed: false" to "tap()".
+To make this warning fatal, set WidgetController.hitTestWarningShouldBeFatal to true.
+
+
+Warning: A call to tap() with finder "Found 1 widget with text "여기에 답을 쓰세요": [
+  Text("여기에 답을 쓰세요", inherit: true, color: Color(alpha: 1.0000, red: 0.4353, green: 0.4745, blue: 0.5216, colorSpace: ColorSpace.sRGB), family: Pretendard, size: 18.0, height: 1.4x, dependencies: [DefaultSelectionStyle, DefaultTextStyle, MediaQuery]),
+]" derived an Offset (Offset(301.4, 463.9)) that would not hit test on the specified widget.
+Maybe the widget is actually off-screen, or another widget is obscuring it, or the widget cannot receive pointer events.
+The finder corresponds to this RenderBox: RenderParagraph#d2c54 relayoutBoundary=up2
+The hit test result at that offset is: HitTestResult(RenderCustomPaint#a85b9@Offset(212.8, 325.5), RenderRepaintBoundary#e207b@Offset(212.8, 325.5), RenderStack#7fa63@Offset(212.8, 325.5), RenderConstrainedBox#287ca@Offset(212.8, 325.5), RenderStack#d9148@Offset(301.4, 460.9), RenderRepaintBoundary#74cdc@Offset(301.4, 460.9), _RenderStage#b1dd5@Offset(301.4, 460.9), RenderClipRect#37a1c@Offset(301.4, 460.9), RenderPointerListener#0e5c1@Offset(301.4, 460.9), RenderStack#535c9@Offset(301.4, 460.9), _RenderLayoutBuilder#370ff@Offset(301.4, 460.9), RenderRepaintBoundary#9552f@Offset(301.4, 460.9), RenderStack#04e1b@Offset(301.4, 460.9), RenderPointerListener#d40fb@Offset(301.4, 460.9), RenderFlex#2e856@Offset(301.4, 460.9), RenderFlex#212bd@Offset(301.4, 460.9), RenderStack#f11db@Offset(301.4, 460.9), RenderPointerListener#2dc40@Offset(301.4, 460.9), RenderFlex#30a8b@Offset(301.4, 463.9), RenderPadding#5ad35@Offset(301.4, 463.9), RenderCustomMultiChildLayoutBox#aebcf@Offset(301.4, 463.9), _RenderInkFeatures#83112@Offset(301.4, 463.9), RenderPhysicalModel#b2872@Offset(301.4, 463.9), RenderRepaintBoundary#6343e@Offset(301.4, 463.9), RenderIgnorePointer#fe741@Offset(301.4, 463.9), RenderAnimatedOpacity#edfa1@Offset(301.4, 463.9), RenderRepaintBoundary#32157@Offset(301.4, 463.9), RenderSemanticsAnnotations#69415@Offset(301.4, 463.9), RenderOffstage#f57c5@Offset(301.4, 463.9), RenderSemanticsAnnotations#b2dbf@Offset(301.4, 463.9), _RenderTheater#324d4@Offset(301.4, 463.9), RenderAbsorbPointer#8d890@Offset(301.4, 463.9), RenderPointerListener#73de1@Offset(301.4, 463.9), RenderSemanticsAnnotations#5bdfa@Offset(301.4, 463.9), RenderCustomPaint#eb86f@Offset(301.4, 463.9), RenderSemanticsAnnotations#df4d6@Offset(301.4, 463.9), RenderSemanticsAnnotations#b0158@Offset(301.4, 463.9), RenderSemanticsAnnotations#e7706@Offset(301.4, 463.9), RenderTapRegionSurface#6b844@Offset(301.4, 463.9), RenderSemanticsAnnotations#69554@Offset(301.4, 463.9), RenderSemanticsAnnotations#a5d5e@Offset(301.4, 463.9), HitTestEntry<HitTestTarget>#d8902(_ReusableRenderView#c207e), HitTestEntry<HitTestTarget>#e5f91(<AutomatedTestWidgetsFlutterBinding>))
+#0      WidgetController._getElementPoint (package:flutter_test/src/controller.dart:2165:25)
+#1      WidgetController.getCenter (package:flutter_test/src/controller.dart:1947:12)
+#2      WidgetController.tap (package:flutter_test/src/controller.dart:1080:7)
+#3      main.<anonymous closure> (file:///home/runner/work/study-app/study-app/test/app_flow_test.dart:287:18)
+<asynchronous suspension>
+#4      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#5      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+#6      StackZoneSpecification._registerCallback.<anonymous closure> (package:stack_trace/src/stack_zone_specification.dart:114:42)
+<asynchronous suspension>
+To silence this warning, pass "warnIfMissed: false" to "tap()".
+To make this warning fatal, set WidgetController.hitTestWarningShouldBeFatal to true.
+
+
+Warning: A call to tap() with finder "Found 1 widget with key [<'submit'>]: [
+  Semantics-[<'submit'>](container: false, properties: SemanticsProperties, renderObject: RenderSemanticsAnnotations#9da42 relayoutBoundary=up14),
+]" derived an Offset (Offset(585.5, 463.9)) that would not hit test on the specified widget.
+Maybe the widget is actually off-screen, or another widget is obscuring it, or the widget cannot receive pointer events.
+The finder corresponds to this RenderBox: RenderSemanticsAnnotations#9da42 relayoutBoundary=up14
+The hit test result at that offset is: HitTestResult(RenderCustomPaint#a85b9@Offset(413.5, 325.5), RenderRepaintBoundary#e207b@Offset(413.5, 325.5), RenderStack#7fa63@Offset(413.5, 325.5), RenderConstrainedBox#287ca@Offset(413.5, 325.5), RenderStack#d9148@Offset(585.5, 460.9), RenderRepaintBoundary#74cdc@Offset(585.5, 460.9), _RenderStage#b1dd5@Offset(585.5, 460.9), RenderClipRect#37a1c@Offset(585.5, 460.9), RenderPointerListener#0e5c1@Offset(585.5, 460.9), RenderStack#535c9@Offset(585.5, 460.9), _RenderLayoutBuilder#370ff@Offset(585.5, 460.9), RenderRepaintBoundary#9552f@Offset(585.5, 460.9), RenderStack#04e1b@Offset(585.5, 460.9), RenderPointerListener#d40fb@Offset(585.5, 460.9), RenderFlex#2e856@Offset(585.5, 460.9), RenderFlex#212bd@Offset(585.5, 460.9), RenderStack#f11db@Offset(585.5, 460.9), RenderPointerListener#2dc40@Offset(585.5, 460.9), RenderFlex#30a8b@Offset(585.5, 463.9), RenderPadding#5ad35@Offset(585.5, 463.9), RenderCustomMultiChildLayoutBox#aebcf@Offset(585.5, 463.9), _RenderInkFeatures#83112@Offset(585.5, 463.9), RenderPhysicalModel#b2872@Offset(585.5, 463.9), RenderRepaintBoundary#6343e@Offset(585.5, 463.9), RenderIgnorePointer#fe741@Offset(585.5, 463.9), RenderAnimatedOpacity#edfa1@Offset(585.5, 463.9), RenderRepaintBoundary#32157@Offset(585.5, 463.9), RenderSemanticsAnnotations#69415@Offset(585.5, 463.9), RenderOffstage#f57c5@Offset(585.5, 463.9), RenderSemanticsAnnotations#b2dbf@Offset(585.5, 463.9), _RenderTheater#324d4@Offset(585.5, 463.9), RenderAbsorbPointer#8d890@Offset(585.5, 463.9), RenderPointerListener#73de1@Offset(585.5, 463.9), RenderSemanticsAnnotations#5bdfa@Offset(585.5, 463.9), RenderCustomPaint#eb86f@Offset(585.5, 463.9), RenderSemanticsAnnotations#df4d6@Offset(585.5, 463.9), RenderSemanticsAnnotations#b0158@Offset(585.5, 463.9), RenderSemanticsAnnotations#e7706@Offset(585.5, 463.9), RenderTapRegionSurface#6b844@Offset(585.5, 463.9), RenderSemanticsAnnotations#69554@Offset(585.5, 463.9), RenderSemanticsAnnotations#a5d5e@Offset(585.5, 463.9), HitTestEntry<HitTestTarget>#97e19(_ReusableRenderView#c207e), HitTestEntry<HitTestTarget>#70bae(<AutomatedTestWidgetsFlutterBinding>))
+#0      WidgetController._getElementPoint (package:flutter_test/src/controller.dart:2165:25)
+#1      WidgetController.getCenter (package:flutter_test/src/controller.dart:1947:12)
+#2      WidgetController.tap (package:flutter_test/src/controller.dart:1080:7)
+#3      main.<anonymous closure> (file:///home/runner/work/study-app/study-app/test/app_flow_test.dart:300:18)
+<asynchronous suspension>
+#4      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#5      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+#6      StackZoneSpecification._registerCallback.<anonymous closure> (package:stack_trace/src/stack_zone_specification.dart:114:42)
+<asynchronous suspension>
+To silence this warning, pass "warnIfMissed: false" to "tap()".
+To make this warning fatal, set WidgetController.hitTestWarningShouldBeFatal to true.
+
+
+Warning: A call to tap() with finder "Found 1 widget with key [<'solution'>]: [
+  Semantics-[<'solution'>](container: false, properties: SemanticsProperties, renderObject: RenderSemanticsAnnotations#e9774 relayoutBoundary=up12),
+]" derived an Offset (Offset(390.0, 575.3)) that would not hit test on the specified widget.
+Maybe the widget is actually off-screen, or another widget is obscuring it, or the widget cannot receive pointer events.
+The finder corresponds to this RenderBox: RenderSemanticsAnnotations#e9774 relayoutBoundary=up12
+The hit test result at that offset is: HitTestResult(RenderCustomPaint#a85b9@Offset(275.4, 404.1), RenderRepaintBoundary#e207b@Offset(275.4, 404.1), RenderStack#7fa63@Offset(275.4, 404.1), RenderConstrainedBox#287ca@Offset(275.4, 404.1), RenderStack#d9148@Offset(390.0, 572.3), RenderRepaintBoundary#74cdc@Offset(390.0, 572.3), _RenderStage#b1dd5@Offset(390.0, 572.3), RenderClipRect#37a1c@Offset(390.0, 572.3), RenderPointerListener#0e5c1@Offset(390.0, 572.3), RenderStack#535c9@Offset(390.0, 572.3), _RenderLayoutBuilder#370ff@Offset(390.0, 572.3), RenderRepaintBoundary#9552f@Offset(390.0, 572.3), RenderStack#04e1b@Offset(390.0, 572.3), RenderPointerListener#d40fb@Offset(390.0, 572.3), RenderFlex#2e856@Offset(390.0, 572.3), RenderFlex#212bd@Offset(390.0, 572.3), RenderStack#f11db@Offset(390.0, 572.3), RenderPointerListener#2dc40@Offset(390.0, 572.3), RenderFlex#30a8b@Offset(390.0, 575.3), RenderPadding#5ad35@Offset(390.0, 575.3), RenderCustomMultiChildLayoutBox#aebcf@Offset(390.0, 575.3), _RenderInkFeatures#83112@Offset(390.0, 575.3), RenderPhysicalModel#b2872@Offset(390.0, 575.3), RenderRepaintBoundary#6343e@Offset(390.0, 575.3), RenderIgnorePointer#fe741@Offset(390.0, 575.3), RenderAnimatedOpacity#edfa1@Offset(390.0, 575.3), RenderRepaintBoundary#32157@Offset(390.0, 575.3), RenderSemanticsAnnotations#69415@Offset(390.0, 575.3), RenderOffstage#f57c5@Offset(390.0, 575.3), RenderSemanticsAnnotations#b2dbf@Offset(390.0, 575.3), _RenderTheater#324d4@Offset(390.0, 575.3), RenderAbsorbPointer#8d890@Offset(390.0, 575.3), RenderPointerListener#73de1@Offset(390.0, 575.3), RenderSemanticsAnnotations#5bdfa@Offset(390.0, 575.3), RenderCustomPaint#eb86f@Offset(390.0, 575.3), RenderSemanticsAnnotations#df4d6@Offset(390.0, 575.3), RenderSemanticsAnnotations#b0158@Offset(390.0, 575.3), RenderSemanticsAnnotations#e7706@Offset(390.0, 575.3), RenderTapRegionSurface#6b844@Offset(390.0, 575.3), RenderSemanticsAnnotations#69554@Offset(390.0, 575.3), RenderSemanticsAnnotations#a5d5e@Offset(390.0, 575.3), HitTestEntry<HitTestTarget>#177d4(_ReusableRenderView#c207e), HitTestEntry<HitTestTarget>#2fc7b(<AutomatedTestWidgetsFlutterBinding>))
+#0      WidgetController._getElementPoint (package:flutter_test/src/controller.dart:2165:25)
+#1      WidgetController.getCenter (package:flutter_test/src/controller.dart:1947:12)
+#2      WidgetController.tap (package:flutter_test/src/controller.dart:1080:7)
+#3      main.<anonymous closure> (file:///home/runner/work/study-app/study-app/test/app_flow_test.dart:306:18)
+<asynchronous suspension>
+#4      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#5      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+#6      StackZoneSpecification._registerCallback.<anonymous closure> (package:stack_trace/src/stack_zone_specification.dart:114:42)
+<asynchronous suspension>
+To silence this warning, pass "warnIfMissed: false" to "tap()".
+To make this warning fatal, set WidgetController.hitTestWarningShouldBeFatal to true.
+
+::endgroup::
+::group::✅ Passing tests
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 접고 펴기·돌리기 쓰던 글씨와 답칸이 같은 자리에 있고, 답·문제 번호·시계가 이어진다
+::endgroup::
+::group::✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: variant problems render and grade
+
+Warning: A call to tap() with finder "Found 1 widget with key [<'choice-5'>]: [
+  Container-[<'choice-5'>],
+]" derived an Offset (Offset(367.7, 454.8)) that would not hit test on the specified widget.
+Maybe the widget is actually off-screen, or another widget is obscuring it, or the widget cannot receive pointer events.
+The finder corresponds to this RenderBox: RenderPadding#2b73b relayoutBoundary=up15
+The hit test result at that offset is: HitTestResult(RenderCustomPaint#48a72@Offset(259.7, 319.1), RenderRepaintBoundary#d397d@Offset(259.7, 319.1), RenderStack#e085d@Offset(259.7, 319.1), RenderConstrainedBox#76f8c@Offset(259.7, 319.1), RenderStack#2c329@Offset(367.7, 451.8), RenderRepaintBoundary#c4a80@Offset(367.7, 451.8), _RenderStage#650bb@Offset(367.7, 451.8), RenderClipRect#0da84@Offset(367.7, 451.8), RenderPointerListener#84826@Offset(367.7, 451.8), RenderStack#13c0b@Offset(367.7, 451.8), _RenderLayoutBuilder#a3807@Offset(367.7, 451.8), RenderRepaintBoundary#9a17e@Offset(367.7, 451.8), RenderStack#e2061@Offset(367.7, 451.8), RenderPointerListener#c484e@Offset(367.7, 451.8), RenderFlex#8b974@Offset(367.7, 451.8), RenderFlex#081f6@Offset(367.7, 451.8), RenderStack#eaae5@Offset(367.7, 451.8), RenderPointerListener#fdeb5@Offset(367.7, 451.8), RenderFlex#b3e92@Offset(367.7, 454.8), RenderPadding#a94b2@Offset(367.7, 454.8), RenderCustomMultiChildLayoutBox#4895e@Offset(367.7, 454.8), _RenderInkFeatures#8ba79@Offset(367.7, 454.8), RenderPhysicalModel#f5dcf@Offset(367.7, 454.8), RenderRepaintBoundary#d28b6@Offset(367.7, 454.8), RenderIgnorePointer#d7b3f@Offset(367.7, 454.8), RenderAnimatedOpacity#c52b0@Offset(367.7, 454.8), RenderRepaintBoundary#96870@Offset(367.7, 454.8), RenderSemanticsAnnotations#de285@Offset(367.7, 454.8), RenderOffstage#95b27@Offset(367.7, 454.8), RenderSemanticsAnnotations#8ba83@Offset(367.7, 454.8), _RenderTheater#24c0e@Offset(367.7, 454.8), RenderAbsorbPointer#05a6d@Offset(367.7, 454.8), RenderPointerListener#78d63@Offset(367.7, 454.8), RenderSemanticsAnnotations#7fa0f@Offset(367.7, 454.8), RenderCustomPaint#1c7d2@Offset(367.7, 454.8), RenderSemanticsAnnotations#c721f@Offset(367.7, 454.8), RenderSemanticsAnnotations#725a1@Offset(367.7, 454.8), RenderSemanticsAnnotations#b6604@Offset(367.7, 454.8), RenderTapRegionSurface#ea427@Offset(367.7, 454.8), RenderSemanticsAnnotations#67a04@Offset(367.7, 454.8), RenderSemanticsAnnotations#95e48@Offset(367.7, 454.8), HitTestEntry<HitTestTarget>#24881(_ReusableRenderView#c207e), HitTestEntry<HitTestTarget>#d4a98(<AutomatedTestWidgetsFlutterBinding>))
+#0      WidgetController._getElementPoint (package:flutter_test/src/controller.dart:2165:25)
+#1      WidgetController.getCenter (package:flutter_test/src/controller.dart:1947:12)
+#2      WidgetController.tap (package:flutter_test/src/controller.dart:1080:7)
+#3      main.<anonymous closure> (file:///home/runner/work/study-app/study-app/test/app_flow_test.dart:347:18)
+<asynchronous suspension>
+#4      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#5      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+#6      StackZoneSpecification._registerCallback.<anonymous closure> (package:stack_trace/src/stack_zone_specification.dart:114:42)
+<asynchronous suspension>
+To silence this warning, pass "warnIfMissed: false" to "tap()".
+To make this warning fatal, set WidgetController.hitTestWarningShouldBeFatal to true.
+
+
+Warning: A call to tap() with finder "Found 1 widget with key [<'submit'>]: [
+  Semantics-[<'submit'>](container: false, properties: SemanticsProperties, renderObject: RenderSemanticsAnnotations#c1690 relayoutBoundary=up12),
+]" derived an Offset (Offset(256.4, 542.5)) that would not hit test on the specified widget.
+Maybe the widget is actually off-screen, or another widget is obscuring it, or the widget cannot receive pointer events.
+The finder corresponds to this RenderBox: RenderSemanticsAnnotations#c1690 relayoutBoundary=up12
+The hit test result at that offset is: HitTestResult(RenderCustomPaint#48a72@Offset(181.0, 381.0), RenderRepaintBoundary#d397d@Offset(181.0, 381.0), RenderStack#e085d@Offset(181.0, 381.0), RenderConstrainedBox#76f8c@Offset(181.0, 381.0), RenderStack#2c329@Offset(256.4, 539.5), RenderRepaintBoundary#c4a80@Offset(256.4, 539.5), _RenderStage#650bb@Offset(256.4, 539.5), RenderClipRect#0da84@Offset(256.4, 539.5), RenderPointerListener#84826@Offset(256.4, 539.5), RenderStack#13c0b@Offset(256.4, 539.5), _RenderLayoutBuilder#a3807@Offset(256.4, 539.5), RenderRepaintBoundary#9a17e@Offset(256.4, 539.5), RenderStack#e2061@Offset(256.4, 539.5), RenderPointerListener#c484e@Offset(256.4, 539.5), RenderFlex#8b974@Offset(256.4, 539.5), RenderFlex#081f6@Offset(256.4, 539.5), RenderStack#eaae5@Offset(256.4, 539.5), RenderPointerListener#fdeb5@Offset(256.4, 539.5), RenderFlex#b3e92@Offset(256.4, 542.5), RenderPadding#a94b2@Offset(256.4, 542.5), RenderCustomMultiChildLayoutBox#4895e@Offset(256.4, 542.5), _RenderInkFeatures#8ba79@Offset(256.4, 542.5), RenderPhysicalModel#f5dcf@Offset(256.4, 542.5), RenderRepaintBoundary#d28b6@Offset(256.4, 542.5), RenderIgnorePointer#d7b3f@Offset(256.4, 542.5), RenderAnimatedOpacity#c52b0@Offset(256.4, 542.5), RenderRepaintBoundary#96870@Offset(256.4, 542.5), RenderSemanticsAnnotations#de285@Offset(256.4, 542.5), RenderOffstage#95b27@Offset(256.4, 542.5), RenderSemanticsAnnotations#8ba83@Offset(256.4, 542.5), _RenderTheater#24c0e@Offset(256.4, 542.5), RenderAbsorbPointer#05a6d@Offset(256.4, 542.5), RenderPointerListener#78d63@Offset(256.4, 542.5), RenderSemanticsAnnotations#7fa0f@Offset(256.4, 542.5), RenderCustomPaint#1c7d2@Offset(256.4, 542.5), RenderSemanticsAnnotations#c721f@Offset(256.4, 542.5), RenderSemanticsAnnotations#725a1@Offset(256.4, 542.5), RenderSemanticsAnnotations#b6604@Offset(256.4, 542.5), RenderTapRegionSurface#ea427@Offset(256.4, 542.5), RenderSemanticsAnnotations#67a04@Offset(256.4, 542.5), RenderSemanticsAnnotations#95e48@Offset(256.4, 542.5), HitTestEntry<HitTestTarget>#ac022(_ReusableRenderView#c207e), HitTestEntry<HitTestTarget>#cfa18(<AutomatedTestWidgetsFlutterBinding>))
+#0      WidgetController._getElementPoint (package:flutter_test/src/controller.dart:2165:25)
+#1      WidgetController.getCenter (package:flutter_test/src/controller.dart:1947:12)
+#2      WidgetController.tap (package:flutter_test/src/controller.dart:1080:7)
+#3      main.<anonymous closure> (file:///home/runner/work/study-app/study-app/test/app_flow_test.dart:349:18)
+<asynchronous suspension>
+#4      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#5      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+#6      StackZoneSpecification._registerCallback.<anonymous closure> (package:stack_trace/src/stack_zone_specification.dart:114:42)
+<asynchronous suspension>
+To silence this warning, pass "warnIfMissed: false" to "tap()".
+To make this warning fatal, set WidgetController.hitTestWarningShouldBeFatal to true.
+
+::endgroup::
+::group::✅ Passing tests
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 접고 펴기·돌리기 빈 종이는 접고 펼 때마다 그 화면에 맞는 배치가 된다
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 접고 펴기·돌리기 다른 기기에서 쓴 배치 그대로 연다
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 접고 펴기·돌리기 폰 가로: 짧은 문제는 답칸과 채점까지 한 화면에
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 접고 펴기·돌리기 도구는 폰 세로에서만 아래, 나머지는 늘 오른쪽
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 원본 PDF 객관식: 누른 글자의 선지가 골라진다 (옆 선지가 가로채지 않는다)
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 답칸 예전 칸 안의 획만 답으로 읽고, 넓어진 자리의 예전 풀이는 답이 아니다
+::endgroup::
+::group::✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: exam mode hides answers and grades everything at the end
+
+Warning: A call to tap() with finder "Found 1 widget with key [<'choice-2'>]: [
+  Container-[<'choice-2'>],
+]" derived an Offset (Offset(367.7, 356.6)) that would not hit test on the specified widget.
+Maybe the widget is actually off-screen, or another widget is obscuring it, or the widget cannot receive pointer events.
+The finder corresponds to this RenderBox: RenderPadding#5e2b8 relayoutBoundary=up15
+The hit test result at that offset is: HitTestResult(RenderCustomPaint#1999c@Offset(259.7, 249.7), RenderRepaintBoundary#980f4@Offset(259.7, 249.7), RenderStack#9b497@Offset(259.7, 249.7), RenderConstrainedBox#01044@Offset(259.7, 249.7), RenderStack#06e07@Offset(367.7, 353.6), RenderRepaintBoundary#2ba29@Offset(367.7, 353.6), _RenderStage#66395@Offset(367.7, 353.6), RenderClipRect#68e49@Offset(367.7, 353.6), RenderPointerListener#5b4c1@Offset(367.7, 353.6), RenderStack#73b96@Offset(367.7, 353.6), _RenderLayoutBuilder#06f39@Offset(367.7, 353.6), RenderRepaintBoundary#30ef5@Offset(367.7, 353.6), RenderStack#6555a@Offset(367.7, 353.6), RenderPointerListener#024e5@Offset(367.7, 353.6), RenderFlex#d4b37@Offset(367.7, 353.6), RenderFlex#c58d1@Offset(367.7, 353.6), RenderStack#243a5@Offset(367.7, 353.6), RenderPointerListener#b3a69@Offset(367.7, 353.6), RenderFlex#52a32@Offset(367.7, 356.6), RenderPadding#4dd88@Offset(367.7, 356.6), RenderCustomMultiChildLayoutBox#1573d@Offset(367.7, 356.6), _RenderInkFeatures#6d738@Offset(367.7, 356.6), RenderPhysicalModel#a9228@Offset(367.7, 356.6), RenderRepaintBoundary#e81c4@Offset(367.7, 356.6), RenderIgnorePointer#15f1d@Offset(367.7, 356.6), RenderAnimatedOpacity#a148d@Offset(367.7, 356.6), RenderRepaintBoundary#6d2ba@Offset(367.7, 356.6), RenderSemanticsAnnotations#09eb2@Offset(367.7, 356.6), RenderOffstage#e4cb6@Offset(367.7, 356.6), RenderSemanticsAnnotations#97996@Offset(367.7, 356.6), _RenderTheater#c3508@Offset(367.7, 356.6), RenderAbsorbPointer#0b2d0@Offset(367.7, 356.6), RenderPointerListener#6a533@Offset(367.7, 356.6), RenderSemanticsAnnotations#56528@Offset(367.7, 356.6), RenderCustomPaint#253cb@Offset(367.7, 356.6), RenderSemanticsAnnotations#d7f20@Offset(367.7, 356.6), RenderSemanticsAnnotations#2f6a3@Offset(367.7, 356.6), RenderSemanticsAnnotations#e6eae@Offset(367.7, 356.6), RenderTapRegionSurface#3ddaa@Offset(367.7, 356.6), RenderSemanticsAnnotations#45ae0@Offset(367.7, 356.6), RenderSemanticsAnnotations#e87e8@Offset(367.7, 356.6), HitTestEntry<HitTestTarget>#890ec(_ReusableRenderView#c207e), HitTestEntry<HitTestTarget>#dc8f6(<AutomatedTestWidgetsFlutterBinding>))
+#0      WidgetController._getElementPoint (package:flutter_test/src/controller.dart:2165:25)
+#1      WidgetController.getCenter (package:flutter_test/src/controller.dart:1947:12)
+#2      WidgetController.tap (package:flutter_test/src/controller.dart:1080:7)
+#3      main.<anonymous closure> (file:///home/runner/work/study-app/study-app/test/app_flow_test.dart:379:20)
+<asynchronous suspension>
+#4      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#5      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+#6      StackZoneSpecification._registerCallback.<anonymous closure> (package:stack_trace/src/stack_zone_specification.dart:114:42)
+<asynchronous suspension>
+To silence this warning, pass "warnIfMissed: false" to "tap()".
+To make this warning fatal, set WidgetController.hitTestWarningShouldBeFatal to true.
+
+
+Warning: A call to tap() with finder "Found 1 widget with key [<'choice-3'>]: [
+  Container-[<'choice-3'>],
+]" derived an Offset (Offset(367.7, 455.7)) that would not hit test on the specified widget.
+Maybe the widget is actually off-screen, or another widget is obscuring it, or the widget cannot receive pointer events.
+The finder corresponds to this RenderBox: RenderPadding#23ab5 relayoutBoundary=up15
+The hit test result at that offset is: HitTestResult(RenderCustomPaint#1999c@Offset(259.7, 319.7), RenderRepaintBoundary#980f4@Offset(259.7, 319.7), RenderStack#9b497@Offset(259.7, 319.7), RenderConstrainedBox#01044@Offset(259.7, 319.7), RenderStack#06e07@Offset(367.7, 452.7), RenderRepaintBoundary#2ba29@Offset(367.7, 452.7), _RenderStage#66395@Offset(367.7, 452.7), RenderClipRect#68e49@Offset(367.7, 452.7), RenderPointerListener#5b4c1@Offset(367.7, 452.7), RenderStack#73b96@Offset(367.7, 452.7), _RenderLayoutBuilder#06f39@Offset(367.7, 452.7), RenderRepaintBoundary#30ef5@Offset(367.7, 452.7), RenderStack#6555a@Offset(367.7, 452.7), RenderPointerListener#024e5@Offset(367.7, 452.7), RenderFlex#d4b37@Offset(367.7, 452.7), RenderFlex#c58d1@Offset(367.7, 452.7), RenderStack#243a5@Offset(367.7, 452.7), RenderPointerListener#b3a69@Offset(367.7, 452.7), RenderFlex#52a32@Offset(367.7, 455.7), RenderPadding#4dd88@Offset(367.7, 455.7), RenderCustomMultiChildLayoutBox#1573d@Offset(367.7, 455.7), _RenderInkFeatures#6d738@Offset(367.7, 455.7), RenderPhysicalModel#a9228@Offset(367.7, 455.7), RenderRepaintBoundary#e81c4@Offset(367.7, 455.7), RenderIgnorePointer#15f1d@Offset(367.7, 455.7), RenderAnimatedOpacity#a148d@Offset(367.7, 455.7), RenderRepaintBoundary#6d2ba@Offset(367.7, 455.7), RenderSemanticsAnnotations#09eb2@Offset(367.7, 455.7), RenderOffstage#e4cb6@Offset(367.7, 455.7), RenderSemanticsAnnotations#97996@Offset(367.7, 455.7), _RenderTheater#c3508@Offset(367.7, 455.7), RenderAbsorbPointer#0b2d0@Offset(367.7, 455.7), RenderPointerListener#6a533@Offset(367.7, 455.7), RenderSemanticsAnnotations#56528@Offset(367.7, 455.7), RenderCustomPaint#253cb@Offset(367.7, 455.7), RenderSemanticsAnnotations#d7f20@Offset(367.7, 455.7), RenderSemanticsAnnotations#2f6a3@Offset(367.7, 455.7), RenderSemanticsAnnotations#e6eae@Offset(367.7, 455.7), RenderTapRegionSurface#3ddaa@Offset(367.7, 455.7), RenderSemanticsAnnotations#45ae0@Offset(367.7, 455.7), RenderSemanticsAnnotations#e87e8@Offset(367.7, 455.7), HitTestEntry<HitTestTarget>#3b6e1(_ReusableRenderView#c207e), HitTestEntry<HitTestTarget>#5e295(<AutomatedTestWidgetsFlutterBinding>))
+#0      WidgetController._getElementPoint (package:flutter_test/src/controller.dart:2165:25)
+#1      WidgetController.getCenter (package:flutter_test/src/controller.dart:1947:12)
+#2      WidgetController.tap (package:flutter_test/src/controller.dart:1080:7)
+#3      main.<anonymous closure> (file:///home/runner/work/study-app/study-app/test/app_flow_test.dart:379:20)
+<asynchronous suspension>
+#4      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#5      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+#6      StackZoneSpecification._registerCallback.<anonymous closure> (package:stack_trace/src/stack_zone_specification.dart:114:42)
+<asynchronous suspension>
+To silence this warning, pass "warnIfMissed: false" to "tap()".
+To make this warning fatal, set WidgetController.hitTestWarningShouldBeFatal to true.
+
+
+Warning: A call to tap() with finder "Found 1 widget with key [<'choice-3'>]: [
+  Container-[<'choice-3'>],
+]" derived an Offset (Offset(542.6, 723.0)) that would not hit test on the specified widget.
+Maybe the widget is actually off-screen, or another widget is obscuring it, or the widget cannot receive pointer events.
+The finder corresponds to this RenderBox: RenderPadding#23ab5 relayoutBoundary=up15
+The hit test result at that offset is: HitTestResult(RenderCustomPaint#1999c@Offset(383.2, 508.5), RenderRepaintBoundary#980f4@Offset(383.2, 508.5), RenderStack#9b497@Offset(383.2, 508.5), RenderConstrainedBox#01044@Offset(383.2, 508.5), RenderStack#06e07@Offset(542.6, 720.0), RenderRepaintBoundary#2ba29@Offset(542.6, 720.0), _RenderStage#66395@Offset(542.6, 720.0), RenderClipRect#68e49@Offset(542.6, 720.0), RenderPointerListener#5b4c1@Offset(542.6, 720.0), RenderStack#73b96@Offset(542.6, 720.0), _RenderLayoutBuilder#06f39@Offset(542.6, 720.0), RenderRepaintBoundary#30ef5@Offset(542.6, 720.0), RenderStack#6555a@Offset(542.6, 720.0), RenderPointerListener#024e5@Offset(542.6, 720.0), RenderFlex#d4b37@Offset(542.6, 720.0), RenderFlex#c58d1@Offset(542.6, 720.0), RenderStack#243a5@Offset(542.6, 720.0), RenderPointerListener#b3a69@Offset(542.6, 720.0), RenderFlex#52a32@Offset(542.6, 723.0), RenderPadding#4dd88@Offset(542.6, 723.0), RenderCustomMultiChildLayoutBox#1573d@Offset(542.6, 723.0), _RenderInkFeatures#6d738@Offset(542.6, 723.0), RenderPhysicalModel#a9228@Offset(542.6, 723.0), RenderRepaintBoundary#e81c4@Offset(542.6, 723.0), RenderIgnorePointer#15f1d@Offset(542.6, 723.0), RenderAnimatedOpacity#a148d@Offset(542.6, 723.0), RenderRepaintBoundary#6d2ba@Offset(542.6, 723.0), RenderSemanticsAnnotations#09eb2@Offset(542.6, 723.0), RenderOffstage#e4cb6@Offset(542.6, 723.0), RenderSemanticsAnnotations#97996@Offset(542.6, 723.0), _RenderTheater#c3508@Offset(542.6, 723.0), RenderAbsorbPointer#0b2d0@Offset(542.6, 723.0), RenderPointerListener#6a533@Offset(542.6, 723.0), RenderSemanticsAnnotations#56528@Offset(542.6, 723.0), RenderCustomPaint#253cb@Offset(542.6, 723.0), RenderSemanticsAnnotations#d7f20@Offset(542.6, 723.0), RenderSemanticsAnnotations#2f6a3@Offset(542.6, 723.0), RenderSemanticsAnnotations#e6eae@Offset(542.6, 723.0), RenderTapRegionSurface#3ddaa@Offset(542.6, 723.0), RenderSemanticsAnnotations#45ae0@Offset(542.6, 723.0), RenderSemanticsAnnotations#e87e8@Offset(542.6, 723.0), HitTestEntry<HitTestTarget>#8aa46(_ReusableRenderView#c207e), HitTestEntry<HitTestTarget>#5998a(<AutomatedTestWidgetsFlutterBinding>))
+#0      WidgetController._getElementPoint (package:flutter_test/src/controller.dart:2165:25)
+#1      WidgetController.getCenter (package:flutter_test/src/controller.dart:1947:12)
+#2      WidgetController.tap (package:flutter_test/src/controller.dart:1080:7)
+#3      main.<anonymous closure> (file:///home/runner/work/study-app/study-app/test/app_flow_test.dart:379:20)
+<asynchronous suspension>
+#4      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#5      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+#6      StackZoneSpecification._registerCallback.<anonymous closure> (package:stack_trace/src/stack_zone_specification.dart:114:42)
+<asynchronous suspension>
+To silence this warning, pass "warnIfMissed: false" to "tap()".
+To make this warning fatal, set WidgetController.hitTestWarningShouldBeFatal to true.
+
+::endgroup::
+::group::✅ Passing tests
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: wrong answers schedule spaced review: 복습할 날에 세 번 맞혀야 졸업하고, 그 전에 맞힌 것은 세지 않는다
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: onboarding: 목표 목록이 고른 과정에 따라 다르고 복수 선택된다
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: onboarding: name, grade, goal, then pick books from the catalog → 내 교재 → home
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 내 교재: problems come only from the books on the shelf
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 답칸 인식하지 못했다는 말은 읽어 본 다음에만 나온다
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: empty shelf: home sends the student to the catalog; 담기 fills 내 교재
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: welcome: 학생/선생님 → 로그인 form validates; 로그인 없이 쓰기 → onboarding
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: daily set: a wrong answer comes back as its authored twin; twins count for the original
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: endless feed adapts difficulty and does not repeat a family
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 무한 풀기: next keeps drawing new problems
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 답칸 읽은 값은 수식으로, 필기를 가리지 않게. 다른 후보를 누르면 바뀐다
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 답칸 배점은 적힌 때만, 과목명만, 반짝이 없음
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 답칸 답 글자 → 수식
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 옆 도구 고른 도구를 다시 누르면 선택 판, 종이를 만지면 닫힌다
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 옆 도구 더보기에 나머지 기능이 모두 있다
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 지문형 passages and 표 tables render on the exam sheet
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 학습관리: to-do, 순공 timer, 분석·풀이 기록 칸, 학부모 리포트·등급 성적은 없음
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 교재 파일: .pulinote import joins the bank, goes on the shelf, survives restart and can be removed
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: MathText.compact / plain flatten block markup for lists
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 옆 도구 올가미로 고른 필기: 복제·삭제
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 옆 도구 쓰는 중에 도구에 닿은 손바닥은 무시한다
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 옆 도구 전에 푼 문제: 맞힌 것은 초록 체크, 틀린 것은 빨강 X. 번호 목록에도
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 옆 도구 문제 번호로 이동, 진행선
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: TeX 원문 교재: boxes, display math, figures and the 머리표 render; no 배점
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 옆 도구 가로: 누르는 자리는 44 이상, 화면 안에
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 옆 도구 세로: 누르는 자리는 44 이상, 화면 안에
+✅ /home/runner/work/study-app/study-app/test/solve_screen_test.dart: 옆 도구 폰: 누르는 자리는 44 이상, 화면 안에
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 문제 보기: 교재별이 기본, 교재 안에서는 단원별
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 교재 목차: 수업문항·숙제문항 DAY 로 묶고, 목차가 없으면 단원으로
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 개념 교재 개념은 유형이 맞는 문제와 이어지고, 목차 칸에 들어간다
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 개념 교재 PDF 쪽 이미지 개념: 그림이 종이 너비로 펼쳐지고 필기 종이도 그만큼 늘어난다
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 개념 교재 3D 수업 개념: 필기 종이 대신 3D 수업 화면이 열리고, 이동은 위쪽 막대에 있다
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 개념 교재 composeLessonHtml: 미리보기용 런타임은 빼고 앱 런타임을 한 번만 끼우며, 바깥 통신을 막는다
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 개념 교재 3D 수업만 든 교재(문항 0개)도 가져와지고, 목차에 3D 표시가 나온다
+✅ /home/runner/work/study-app/study-app/test/book_downloads_test.dart: 다른 학교 판은 받지 않고, 학교를 바꾸면 보인다
+✅ /home/runner/work/study-app/study-app/test/book_downloads_test.dart: 파일이 하나도 오지 않았어도 이름과 문항 수가 모두 보이고, 미리 담을 수 있다
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 개념 교재 교재 화면: 목차마다 개념 카드, 필터, 개념 읽기(읽음 표시) 와 관련 개념
+✅ /home/runner/work/study-app/study-app/test/book_downloads_test.dart: 내 학교 판을 먼저 세 권씩 받고, 연 책은 줄을 서지 않는다
+✅ /home/runner/work/study-app/study-app/test/book_downloads_test.dart: 이용권이 없으면 자물쇠로 보이다가, 열리면 파일을 받기 전에 바로 담을 수 있다
+::endgroup::
+::group::✅ /home/runner/work/study-app/study-app/test/book_downloads_test.dart: 한 번 끊긴 책은 다시 받고, 잘못된 파일 하나가 나머지를 막지 않는다
+book bad: FormatException: x
+::endgroup::
+::group::✅ Passing tests
+✅ /home/runner/work/study-app/study-app/test/book_downloads_test.dart: 책으로 묶이지 않은 문제집(인적성 모의고사 등)도 이름이 먼저 보이고, 오면 내 교재에 담긴다
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 개념 교재 풀이 시트에 관련 개념이 나오고 누르면 그 개념으로 간다
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 내 교재: 시리즈로 묶고 → 회차 고르기 → 교재 목차
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 답안표: 학생이 자기 답을 적고 한 번에 채점한다 (채점된 건 못 고침)
+::endgroup::
+::group::✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 답안표: 선생님이 목차별로 정답을 고치면 교재에 저장된다
+answer push: 요청 실패 (400)
+::endgroup::
+::group::✅ Passing tests
+✅ /home/runner/work/study-app/study-app/test/book_downloads_test.dart: 받는 중인 책을 열면 기다리는 화면이 보이고, 다 받으면 그 자리에서 책이 열린다
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: TeX 교재에서 쓰는 수식 어휘가 flutter_math 로 그려진다
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: content server: packs are downloaded, cached and reused offline
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 오답노트 shows only courses the student has solved
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: 커뮤니티 without a server explains how to connect
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: names are masked before they leave the tablet
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: community + ranking against the real server
+✅ /home/runner/work/study-app/study-app/test/app_flow_test.dart: accounts: student syncs records, asks the teacher with a picture, teacher answers; new tablet restores
+::endgroup::
+::group::⏭️ Skipped tests
+⏭️ /home/runner/work/study-app/study-app/test/solve_shots_test.dart: 풀이 화면 그림 (skipped)
+::endgroup::
+::group::✅ Passing tests
+✅ /home/runner/work/study-app/study-app/test/school_look_test.dart: 색 묶음 학교 이름은 모두 앱의 학교 목록에 있고, 목록의 모든 학교가 처리된다
+✅ /home/runner/work/study-app/study-app/test/school_look_test.dart: 색 묶음 강조색은 흰 바탕·옅은 면·메뉴·고른 칸 어디서나 읽힌다 (4.5 이상)
+✅ /home/runner/work/study-app/study-app/test/school_look_test.dart: 색 묶음 빨강·초록 계열도 오답·정답 색보다 뚜렷이 어둡다
+✅ /home/runner/work/study-app/study-app/test/school_look_test.dart: 색 묶음 여러 개를 고르면 첫 학교, 학교가 없으면 기본
+✅ /home/runner/work/study-app/study-app/test/school_look_test.dart: 색 묶음 기본 색은 전과 똑같다
+✅ /home/runner/work/study-app/study-app/test/school_look_test.dart: "학교 색 쓰기" 는 저장되고, 옛 기록은 켜짐으로 읽는다
+✅ /home/runner/work/study-app/study-app/test/school_look_test.dart: 학교를 바꾸면 앱 색이 바뀌고, 끄면 기본으로 돌아온다
+✅ /home/runner/work/study-app/study-app/test/school_look_test.dart: 폰 세로는 홈 맨 위에 글자 로고, 가입 중 학교를 고르면 색이 바로 바뀐다
+✅ /home/runner/work/study-app/study-app/test/school_look_test.dart: 구호는 폰 세로·가로 어디서도 잘리지 않고, 가로에서는 날짜 줄 높이를 넘지 않는다
+✅ /home/runner/work/study-app/study-app/test/school_look_test.dart: 홈 인사 시간대 네 가지, 자정을 넘긴 밤은 전날 밤과 같다
+✅ /home/runner/work/study-app/study-app/test/school_look_test.dart: 홈 인사 하루 네 번이 겹치지 않고, 날마다 바뀌고, 며칠이면 빠짐없이 나온다
+✅ /home/runner/work/study-app/study-app/test/school_look_test.dart: 홈 인사 같은 시간대 안에서는 언제 다시 그려도 같다
+✅ /home/runner/work/study-app/study-app/test/school_look_test.dart: 홈 인사 네 개보다 적으면 인사만 나오는 때를 둔다
+✅ /home/runner/work/study-app/study-app/test/school_look_test.dart: 홈 인사 문구가 없는 학교는 인사만
+✅ /home/runner/work/study-app/study-app/test/school_look_test.dart: 홈 인사 들어 있는 자료: 학교 이름이 맞고, 한양대 공과대학 구호가 있다
+::endgroup::
+
+🎉 692 tests passed, 5 skipped.
