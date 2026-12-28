@@ -21,7 +21,7 @@ jobs:
 
       - name: Is the signing key there?
         env:
-          SOLVIT_SIGNING_KEY: ${{ secrets.SOLVIT_SIGNING_KEY }}
+          SOLVIT_SIGNING_KEY: ${{ secrets.SOLVIT_SIGNING_KEY || secrets.SSOLVIT_SIGNING_KEY }} # 저장소에는 S가 하나 더 붙은 이름으로 들어 있다
         run: '[ -n "$SOLVIT_SIGNING_KEY" ] || { echo "::error::GitHub 비밀값 SOLVIT_SIGNING_KEY 가 없습니다"; exit 1; }'
 
       - uses: actions/setup-java@v4
@@ -109,7 +109,7 @@ jobs:
       # 비공개 열쇠로 다시 서명하고 확인한다 (tools/sign_apk.sh). 서명이 달라지면 기존 앱 위에 업데이트가 안 깔린다.
       - name: Sign with the private key
         env:
-          SOLVIT_SIGNING_KEY: ${{ secrets.SOLVIT_SIGNING_KEY }}
+          SOLVIT_SIGNING_KEY: ${{ secrets.SOLVIT_SIGNING_KEY || secrets.SSOLVIT_SIGNING_KEY }} # 저장소에는 S가 하나 더 붙은 이름으로 들어 있다
         run: bash tools/sign_apk.sh build/app/outputs/flutter-apk/app-release.apk ci-out/pulinote.apk 2>&1 | tee ci-out/signer.txt; exit ${PIPESTATUS[0]}
 
       - name: Push logs to ci-logs branch
