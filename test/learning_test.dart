@@ -421,7 +421,7 @@ void main() {
       await _tap(t, 'welcome-student');
       final box = find.byKey(const Key('auth-learning'));
       expect(t.widget<Checkbox>(box).value, isFalse);
-      expect(find.textContaining('(선택)'), findsOneWidget);
+      expect(find.text(LearningConsent.signup), findsOneWidget);
       await t.ensureVisible(find.byKey(const Key('auth-submit')));
       await _settle(t);
       expect(t.widget<FilledButton>(find.byKey(const Key('auth-submit'))).onPressed, isNotNull);

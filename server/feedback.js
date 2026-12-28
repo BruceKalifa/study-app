@@ -164,6 +164,7 @@ function createFeedbackApi({ dataDir, accounts, checkKey, log, limits }) {
   }
 
   async function take(u, cid, b) {
+    if (!accounts.isHere(u.id)) throw new HttpError(401, '지운 계정이에요');
     if (!KINDS.includes(b.kind)) throw new HttpError(400, '어떤 신고인지 골라 주세요', 'bad', 'kind');
     const text = body(b.text);
     if (!text) throw new HttpError(400, '내용을 써 주세요', 'bad', 'text');

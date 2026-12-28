@@ -1699,19 +1699,23 @@
     const badges = `<span class="badge">${esc(BOARD_NAMES[p.board] || p.board)}</span>`
       + (p.hidden ? '<span class="badge bad">숨김</span>' : '')
       + (p.reportCount ? `<span class="badge warn">신고 ${p.reportCount}</span>` : '')
+      + (p.banned ? '<span class="badge bad">글쓴이 이용 제한</span>' : '')
       + (p.notice ? '<span class="badge lvl">공지</span>' : '')
       + (p.problemId ? `<span class="badge lvl" title="연결된 문제">${esc(p.problemId)}</span>` : '');
     const files = (p.attachments || []).length
       ? `<ul class="cm-files">${p.attachments.map((a) => `<li><span>📎 ${esc(a.name)} · ${a.size >= 1048576 ? (a.size / 1048576).toFixed(1) + 'MB' : Math.ceil(a.size / 1024) + 'KB'}</span>
           <button class="btn small" data-cm="dl" data-aid="${esc(a.id)}">PDF 받기</button></li>`).join('')}</ul>` : '';
-    const reasons = mode === 'report' && p.reports.length
-      ? `<ul class="cm-reasons">${p.reports.map((r) => `<li><b>${esc(r.reason)}</b><span>${fmtTime(r.at)}</span></li>`).join('')}</ul>` : '';
+    const said = [...p.reports, ...p.comments.flatMap((c) => (c.reports || []).map((r) => ({ reason: `댓글(${c.author}): ${r.reason}`, at: r.at })))];
+    const reasons = mode === 'report' && said.length
+      ? `<ul class="cm-reasons">${said.map((r) => `<li><b>${esc(r.reason)}</b><span>${fmtTime(r.at)}</span></li>`).join('')}</ul>` : '';
     const comments = open
-      ? `<ul class="cm-comments">${p.comments.map((c) => `<li><div><div class="cm-meta">${esc(c.author)}${c.grade ? ' · ' + esc(c.grade) : ''} · ${fmtTime(c.createdAt)}</div><p>${esc(c.body)}</p></div>
+      ? `<ul class="cm-comments">${p.comments.map((c) => `<li><div><div class="cm-meta">${esc(c.author)}${c.grade ? ' · ' + esc(c.grade) : ''} · ${fmtTime(c.createdAt)}${c.hidden ? ' · 숨김' : ''}${c.reports && c.reports.length ? ` · 신고·차단 ${c.reports.length}` : ''}</div><p>${esc(c.body)}</p></div>
+          <button class="btn small ghost" data-cm="cban" data-cid="${esc(c.id)}">${c.banned ? '제한 풀기' : '이용 제한'}</button>
           <button class="btn small ghost danger" data-cm="cdel" data-cid="${esc(c.id)}">삭제</button></li>`).join('') || '<li class="muted">댓글이 없습니다.</li>'}</ul>` : '';
     const actions = (mode === 'report'
       ? `<button class="btn small" data-cm="restore" title="숨김을 풀고 신고 기록을 지웁니다">복구</button>` : '')
       + `<button class="btn small" data-cm="toggle">${open ? '접기' : `댓글 ${p.comments.length}`}</button>`
+      + (p.notice ? '' : `<button class="btn small" data-cm="ban" title="글과 댓글을 더 쓰지 못하게 합니다">${p.banned ? '제한 풀기' : '글쓴이 이용 제한'}</button>`)
       + `<button class="btn small danger" data-cm="del">삭제</button>`;
     return `<article class="cm-card ${p.hidden ? 'is-hidden' : ''}" data-pid="${esc(p.id)}">
       <div class="cm-meta">${badges}<span class="who">${who}</span></div>
@@ -1766,6 +1770,12 @@
       if (act === 'restore') {
         await api.post(`/api/admin/community/posts/${encodeURIComponent(id)}/restore`, {});
         toast(p.hidden ? '글을 다시 보이게 했습니다' : '신고 기록을 지웠습니다', 'good');
+      } else if (act === 'ban' || act === 'cban') {
+        const c = act === 'cban' ? p.comments.find((x) => x.id === b.dataset.cid) : null;
+        const who = c || p;
+        if (!who.banned && !confirm(`${who.author} 님이 글과 댓글을 더 쓰지 못하게 할까요?\n언제든 풀 수 있습니다.`)) return;
+        await api.post(`/api/admin/community/posts/${encodeURIComponent(id)}/ban`, { banned: !who.banned, ...(c ? { commentId: c.id } : {}) });
+        toast(who.banned ? '제한을 풀었습니다' : '글을 쓰지 못하게 했습니다', 'good');
       } else if (act === 'del') {
         if (!confirm(`"${p.title}" 글을 삭제할까요?\n댓글도 함께 지워지고 되돌릴 수 없습니다.`)) return;
         await api.del(`/api/admin/community/posts/${encodeURIComponent(id)}`);

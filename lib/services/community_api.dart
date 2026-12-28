@@ -9,7 +9,10 @@ import 'content_sync.dart';
 /// Error with a message that can be shown to the student as-is.
 class CommunityError implements Exception {
   final String message;
-  const CommunityError(this.message);
+
+  /// 서버가 붙인 까닭 (예: `blocked` 내가 차단한 사람의 글).
+  final String code;
+  const CommunityError(this.message, [this.code = '']);
   @override
   String toString() => message;
 }
@@ -99,6 +102,16 @@ class Comment {
         createdAt: (j['createdAt'] as num?)?.toInt() ?? 0,
         mine: j['mine'] == true,
       );
+}
+
+/// 내가 차단한 사람. 누구인지는 차단할 때 보이던 닉네임으로만 안다.
+class BlockedPerson {
+  final String id, name;
+  final int at;
+  const BlockedPerson(this.id, this.name, this.at);
+
+  factory BlockedPerson.fromJson(Map<String, dynamic> j) =>
+      BlockedPerson('${j['id']}', '${j['name'] ?? ''}', (j['at'] as num?)?.toInt() ?? 0);
 }
 
 /// 글에 붙은 PDF (이름·크기만 — 내용은 글쓴이와 선생님이 따로 내려받는다).
@@ -238,7 +251,8 @@ class CommunityApi {
       } catch (_) {}
       if (res.statusCode >= 400) {
         final msg = data is Map && data['error'] != null ? '${data['error']}' : '요청 실패 (${res.statusCode})';
-        throw CommunityError(res.statusCode == 429 ? '너무 빨라요. 잠시 후 다시 해 주세요.' : msg);
+        throw CommunityError(
+            res.statusCode == 429 ? '너무 빨라요. 잠시 후 다시 해 주세요.' : msg, data is Map ? '${data['code'] ?? ''}' : '');
       }
       return data;
     } on SocketException {
@@ -372,6 +386,26 @@ class CommunityApi {
   Future<void> report(String postId, String reason) => _req(
       'POST', '/api/community/posts/${Uri.encodeComponent(postId)}/report',
       body: {'userId': userId, 'reason': reason});
+
+  Future<void> reportComment(String postId, String commentId, String reason) => _req('POST',
+      '/api/community/posts/${Uri.encodeComponent(postId)}/comments/${Uri.encodeComponent(commentId)}/report',
+      body: {'userId': userId, 'reason': reason});
+
+  /// 글쓴이(또는 그 댓글을 쓴 사람)를 차단한다 — 그 사람의 글과 댓글이 나에게 보이지 않는다.
+  Future<void> block(String postId, {String? commentId}) =>
+      _req('POST', '/api/community/posts/${Uri.encodeComponent(postId)}/block',
+          body: {'userId': userId, if (commentId != null) 'commentId': commentId});
+
+  Future<List<BlockedPerson>> blocks() async {
+    final d = await _req('GET', '/api/community/blocks', query: {'userId': userId});
+    return [
+      for (final b in ((d is Map ? d['blocks'] : null) as List? ?? const []))
+        BlockedPerson.fromJson((b as Map).cast<String, dynamic>())
+    ];
+  }
+
+  Future<void> unblock(String blockId) =>
+      _req('DELETE', '/api/community/blocks/${Uri.encodeComponent(blockId)}', query: {'userId': userId});
 
   Future<void> reportStudy({
     required String name,

@@ -170,8 +170,8 @@ async function main() {
 
   section('학생 가입 추천코드');
   r = await post('/api/auth/signup', { role: 'student', loginId: 'nocode.s', password: 'stud-pass', name: '코드없음', grade: '고3' });
-  ok(r.status === 403 && isKo(r), '추천코드가 없으면 학생 가입 불가', r.json);
-  r = await post('/api/auth/signup', { role: 'student', studentCode: 'WRONG-CODE', loginId: 'nocode.s', password: 'stud-pass', name: '코드틀림', grade: '고3' });
+  ok(r.status === 200 && r.json.user.grade === '고3', '추천코드가 없어도 학교·과정을 고르면 가입된다', r.json);
+  r = await post('/api/auth/signup', { role: 'student', studentCode: 'WRONG-CODE', loginId: 'badcode.s', password: 'stud-pass', name: '코드틀림', grade: '고3' });
   ok(r.status === 403 && isKo(r), '틀린 추천코드는 불가', r.json);
   r = await post('/api/auth/signup', { role: 'student', studentCode: ' t-high ', loginId: 'code.ok', password: 'stud-pass', name: '맞음', grade: '고3' });
   ok(r.status === 200 && r.json.user.grade === '고3', '맞는 코드 (대소문자·공백 무시)', r.json);

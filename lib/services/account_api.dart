@@ -517,6 +517,7 @@ class AccountApi {
     String teacherCode = '',
     String studentCode = '',
     int learningVersion = 0,
+    int agreed = 0,
   }) async {
     final d = await _req('POST', '/api/auth/signup', body: {
       'role': role,
@@ -528,6 +529,7 @@ class AccountApi {
       if (teacherCode.trim().isNotEmpty) 'teacherCode': teacherCode.trim(),
       if (studentCode.trim().isNotEmpty) 'studentCode': studentCode.trim(),
       if (learningVersion > 0) 'learning': {'on': true, 'version': learningVersion},
+      if (agreed > 0) 'agreed': agreed,
     });
     return (_s(d['token']), MeInfo.fromJson(d));
   }
@@ -549,6 +551,16 @@ class AccountApi {
       body: {if (name != null) 'name': name, if (grade != null) 'grade': grade, if (grades != null) 'grades': grades}));
   Future<void> changePassword(String current, String next) =>
       _req('POST', '/api/me/password', body: {'current': current, 'next': next});
+
+  /// 계정과 서버에 있는 내 자료를 모두 지운다. 되돌릴 수 없다.
+  Future<void> deleteMe(String password) =>
+      _req('POST', '/api/me/delete', body: {'password': password}, timeout: const Duration(seconds: 60));
+
+  /// 이용약관(terms) · 개인정보처리방침(privacy): (제목, 글)
+  Future<(String, String)> legal(String doc) async {
+    final d = await _req('GET', '/api/legal/$doc', timeout: const Duration(seconds: 8));
+    return (_s(d['title']), _s(d['text']));
+  }
 
   // ── "AI 학습에 활용" 선택 동의 (docs/learning-api.md) ──
   Future<MeInfo> setLearning(bool on, int version) async =>

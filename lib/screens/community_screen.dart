@@ -342,19 +342,60 @@ class _PostScreenState extends State<PostScreen> {
         await _api.deletePost(widget.postId);
         if (mounted) Navigator.of(context).pop();
       } else if (v == 'report') {
-        final reason = await showDialog<String>(
-          context: context,
-          builder: (ctx) => SimpleDialog(
-            title: const Text('신고 사유'),
-            children: [
-              for (final r in ['욕설·비방', '광고·도배', '음란·불쾌', '개인정보 노출', '기타'])
-                SimpleDialogOption(onPressed: () => Navigator.pop(ctx, r), child: Text(r)),
-            ],
-          ),
-        );
+        final reason = await _askReason();
         if (reason == null) return;
         await _api.report(widget.postId, reason);
-        _toast('신고했어요. 여러 명이 신고하면 글이 숨겨져요.');
+        _toast('신고했어요. 운영자가 확인할게요.');
+      } else if (v == 'block') {
+        final p = _post;
+        if (p == null || !await _askBlock(p.author)) return;
+        await _api.block(p.id);
+        if (!mounted) return;
+        _toast('${p.author} 님을 차단했어요');
+        Navigator.of(context).pop();
+      }
+    } on CommunityError catch (e) {
+      _toast(e.message);
+    }
+  }
+
+  Future<String?> _askReason() => showDialog<String>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          title: const Text('신고 사유'),
+          children: [
+            for (final r in ['욕설·비방', '광고·도배', '음란·불쾌', '개인정보 노출', '저작권 침해', '기타'])
+              SimpleDialogOption(onPressed: () => Navigator.pop(ctx, r), child: Text(r)),
+          ],
+        ),
+      );
+
+  Future<bool> _askBlock(String name) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('$name 님을 차단할까요?'),
+          content: const Text('이 사람의 글과 댓글이 더는 보이지 않아요. 상대에게는 알리지 않고, 설정의 "차단한 사람"에서 풀 수 있어요.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('취소')),
+            FilledButton(key: const Key('block-go'), onPressed: () => Navigator.pop(ctx, true), child: const Text('차단')),
+          ],
+        ),
+      ) ==
+      true;
+
+  Future<void> _commentMenu(Post p, Comment c, String v) async {
+    try {
+      if (v == 'report') {
+        final reason = await _askReason();
+        if (reason == null) return;
+        await _api.reportComment(p.id, c.id, reason);
+        _toast('신고했어요. 운영자가 확인할게요.');
+      } else {
+        if (!await _askBlock(c.author)) return;
+        await _api.block(p.id, commentId: c.id);
+        _toast('${c.author} 님을 차단했어요');
+        await _load();
       }
     } on CommunityError catch (e) {
       _toast(e.message);
@@ -373,10 +414,13 @@ class _PostScreenState extends State<PostScreen> {
         actions: [
           if (p != null && !p.notice)
             PopupMenuButton<String>(
+              key: const Key('post-menu'),
+              tooltip: '글 메뉴',
               onSelected: _menu,
               itemBuilder: (_) => [
                 if (p.mine) const PopupMenuItem(value: 'delete', child: Text('삭제')),
                 if (!p.mine) const PopupMenuItem(value: 'report', child: Text('신고')),
+                if (!p.mine) const PopupMenuItem(value: 'block', child: Text('이 사람 차단')),
               ],
             ),
         ],
@@ -433,7 +477,16 @@ class _PostScreenState extends State<PostScreen> {
         c.body,
         note: [c.author, if (c.grade.isNotEmpty) c.grade, relTime(c.createdAt)].join(' · '),
         trailing: !c.mine
-            ? null
+            ? PopupMenuButton<String>(
+                key: Key('comment-menu-${c.id}'),
+                tooltip: '댓글 메뉴',
+                iconColor: AppColors.inkMuted,
+                onSelected: (v) => _commentMenu(p, c, v),
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'report', child: Text('신고')),
+                  PopupMenuItem(value: 'block', child: Text('이 사람 차단')),
+                ],
+              )
             : SectionAction('지우기', onTap: () async {
                 try {
                   await _api.deleteComment(p.id, c.id);

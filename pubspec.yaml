@@ -36,6 +36,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/problems/
+    - assets/legal/ # 이용약관·개인정보처리방침 (server/legal 과 같은 글)
     - assets/lesson3d/solvit3d-runtime.js
     - assets/answer_model/model.bin # 답칸 필기 읽기 (숫자·분수·√·π·i) — 출처·이용 조건: assets/answer_model/README.md
   fonts:

@@ -13,6 +13,7 @@ import '../widgets/common.dart';
 import '../widgets/learning_consent.dart';
 import '../widgets/logo.dart';
 import '../widgets/track_picker.dart';
+import 'legal_screen.dart';
 
 /// 첫 화면: 학생으로 시작 · 선생님으로 시작 · 로그인 (또는 로그인 없이 쓰기) → 가입·로그인 칸.
 class WelcomeScreen extends StatefulWidget {
@@ -27,6 +28,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   bool _open = false; // 가입·로그인 칸을 열었는지
   bool _signup = false;
   bool _busy = false;
+  bool _agreed = false; // 이용약관·개인정보 (필수) — 미리 켜 두지 않는다
   bool _learning = false; // "AI 학습에 활용" 선택 동의 — 미리 켜 두지 않는다
   String? _error;
   /// 고른 학년·과정 (복수 선택, 고른 순서대로 — 첫 번째가 대표)
@@ -111,8 +113,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       err = '승인 코드를 입력하세요';
     } else if (_signup && _role == 'student' && _grades.isEmpty) {
       err = '학교·과정을 하나 이상 골라 주세요';
-    } else if (_signup && _role == 'student' && _studentCode.text.trim().isEmpty) {
-      err = '추천코드를 입력하세요 (선생님께 받은 코드)';
+    } else if (_signup && !_agreed) {
+      err = '이용약관과 개인정보 수집·이용에 동의해 주세요';
     }
     if (err != null) {
       setState(() => _error = err);
@@ -135,8 +137,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           teacherCode: _role == 'teacher' ? _code.text : '',
           studentCode: _role == 'student' ? _studentCode.text : '',
           learning: _role == 'student' && _learning,
+          agreed: _agreed,
         );
-        if (_role == 'student') unawaited(app.billing.rememberIfInvite(_studentCode.text));
+        if (_role == 'student' && _studentCode.text.trim().isNotEmpty) unawaited(app.billing.rememberIfInvite(_studentCode.text));
       } else {
         await app.login(server: server, loginId: _id.text, password: _pw.text);
       }
@@ -317,8 +320,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             textCapitalization: TextCapitalization.characters,
             onChanged: _onCodeChanged,
             decoration: InputDecoration(
-              labelText: '추천코드',
-              helperText: _codeNote ?? '선생님이나 친구에게 받은 코드를 입력하세요 (코드가 있어야 가입할 수 있어요)',
+              labelText: '추천코드 (선택)',
+              helperText: _codeNote ?? '선생님이나 친구에게 받은 코드가 있으면 입력하세요',
               helperMaxLines: 2,
               helperStyle: _cohort != null ? const TextStyle(color: AppColors.correct) : null,
             ),
@@ -331,9 +334,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             keyPrefix: 'auth-grade',
             onChanged: () => setState(() {}),
           ),
-          const SizedBox(height: 20),
-          LearningSignupRow(value: _learning, onChanged: (v) => setState(() => _learning = v)),
+          const SizedBox(height: 12),
         ],
+        const SizedBox(height: 8),
+        LegalAgreeRow(value: _agreed, onChanged: (v) => setState(() => _agreed = v)),
+        if (!teacher) LearningSignupRow(value: _learning, onChanged: (v) => setState(() => _learning = v)),
       ],
       const SizedBox(height: 20),
       if (_error != null) ...[

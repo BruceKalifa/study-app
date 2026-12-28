@@ -272,7 +272,19 @@ function createQuestionsApi({ dataDir, accounts, log }) {
     return true;
   }
 
-  return { handle, saveSync: () => store.saveSync() };
+  /** 계정을 지울 때 부른다: 그 사람이 주고받은 질문과 그림을 모두 지운다 */
+  async function removeUser(userId) {
+    const gone = list().filter((q) => q.studentId === userId || q.teacherId === userId);
+    if (!gone.length) return 0;
+    store.data.questions = list().filter((q) => !gone.includes(q));
+    byId = new Map(list().map((q) => [q.id, q]));
+    if (!await store.save()) throw new Error('questions.json 을 저장하지 못했습니다');
+    const images = gone.flatMap((q) => q.messages.map((m) => m.image).filter(Boolean));
+    await Promise.all(images.map((id) => fs.promises.unlink(path.join(imageDir, id)).catch((e) => { if (e.code !== 'ENOENT') log(`질문 그림을 지우지 못했습니다 (${id}): ${e.code}`); })));
+    return gone.length;
+  }
+
+  return { handle, removeUser, saveSync: () => store.saveSync() };
 }
 
 module.exports = { createQuestionsApi, decodeImage };

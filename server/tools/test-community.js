@@ -530,6 +530,63 @@ async function main() {
   u = await upload(rqB.id, X.y, pdf(21 * 1024 * 1024), 'big.pdf');
   ok(u.status === 413, '20MB 초과 → 413', u.status);
 
+  // ───────── 차단 · 댓글 신고 · 거르기 · 이용 제한 ─────────
+  section('올리기 전 거르기');
+  const W = { x: 'uid-WRITER-b1k2m', y: 'uid-READER-n3p4q', z: 'uid-OTHERS-r5s6t' };
+  Object.values(W).forEach((id) => usedIds.add(id));
+  r = await post('/api/community/posts', postBody(W.x, { title: '씨.발 뭐야' }));
+  ok(r.status === 400 && r.json.code === 'bad_word' && /제목/.test(r.json.error), '욕설이 든 제목 → 400', r.json);
+  r = await post('/api/community/posts', postBody(W.x, { author: '병신' }));
+  ok(r.status === 400 && r.json.code === 'bad_word', '욕설 닉네임 → 400', r.json);
+  r = await post('/api/community/posts', postBody(W.x, { board: 'free', title: '벡터의 시발점', body: '새끼손가락이 아파서 풀이를 다 보지 못했어요' }));
+  ok(r.status === 200, '공부 이야기에 나오는 말은 거르지 않는다', r.json);
+  const wx = r.json.post;
+  const wy = (await post('/api/community/posts', postBody(W.y, { board: 'free', title: '읽는 사람의 글' }))).json.post;
+
+  section('차단');
+  r = await post(`/api/community/posts/${enc(wy.id)}/comments`, { userId: W.x, author: '글쓴이', body: '댓글 하나' });
+  const cx = r.json.comment;
+  r = await post(`/api/community/posts/${enc(wx.id)}/block`, { userId: W.x });
+  ok(r.status === 400, '나는 차단할 수 없다', r.json);
+  r = await post(`/api/community/posts/${enc(wy.id)}/block`, { userId: W.y, commentId: cx.id });
+  ok(r.status === 200, '댓글 쓴 사람 차단', r.json);
+  r = await get(`/api/community/posts?board=free&me=${W.y}`);
+  ok(!r.json.posts.some((p) => p.id === wx.id) && r.json.posts.find((p) => p.id === wy.id).comments === 0, '차단한 사람의 글이 목록에서 바로 빠지고 댓글 수에서도 빠진다');
+  r = await get(`/api/community/posts/${enc(wy.id)}?me=${W.y}`);
+  ok(r.json.post.comments.length === 0, '댓글도 안 보인다');
+  r = await get(`/api/community/posts/${enc(wx.id)}?me=${W.y}`);
+  ok(r.status === 404 && r.json.code === 'blocked', '바로 열어도 안 보인다', r.json);
+  r = await get(`/api/community/posts/${enc(wy.id)}?me=${W.z}`);
+  ok(r.json.post.comments.length === 1, '다른 사람에게는 그대로');
+  r = await get(`/api/community/blocks?userId=${W.y}`);
+  ok(r.json.blocks.length === 1 && r.json.blocks[0].name === '글쓴이', '차단 목록에 닉네임으로', r.json);
+  const blockId = r.json.blocks[0].id;
+  r = await get('/api/admin/community/reports', { key: KEY });
+  let row = r.json.posts.find((p) => p.id === wy.id);
+  ok(row && row.reportCount === 0 && row.comments.find((c) => c.id === cx.id).reports.length === 1 && !row.hidden, '운영자 신고 목록에 차단 소식이 남는다 (숨기지는 않는다)', row);
+  r = await req('DELETE', `/api/community/blocks/${enc(blockId)}?userId=${W.z}`);
+  ok((await get(`/api/community/blocks?userId=${W.y}`)).json.blocks.length === 1, '남의 차단은 풀 수 없다');
+  await req('DELETE', `/api/community/blocks/${enc(blockId)}?userId=${W.y}`);
+  r = await get(`/api/community/posts?board=free&me=${W.y}`);
+  ok(r.json.posts.some((p) => p.id === wx.id), '차단을 풀면 다시 보인다');
+
+  section('댓글 신고 · 이용 제한');
+  for (const who of [U.a, U.b, U.c]) r = await post(`/api/community/posts/${enc(wy.id)}/comments/${enc(cx.id)}/report`, { userId: who, reason: '욕설·비방' });
+  r = await get(`/api/community/posts/${enc(wy.id)}?me=${W.z}`);
+  ok(r.status === 200 && r.json.post.comments.length === 0, '댓글도 3명이 신고하면 숨긴다 (글은 그대로)');
+  await post(`/api/admin/community/posts/${enc(wy.id)}/restore`, {}, { key: KEY });
+  ok((await get(`/api/community/posts/${enc(wy.id)}`)).json.post.comments.length === 1, '운영자가 복구하면 다시 보인다');
+  r = await post(`/api/admin/community/posts/${enc(wy.id)}/ban`, { banned: true, commentId: cx.id }, { key: KEY });
+  ok(r.status === 200, '운영자가 댓글 쓴 사람을 막는다', r.json);
+  r = await post(`/api/community/posts/${enc(wy.id)}/comments`, { userId: W.x, author: '글쓴이', body: '또 쓰기' });
+  ok(r.status === 403 && r.json.code === 'banned', '막힌 사람은 댓글을 못 쓴다', r.json);
+  r = await get('/api/admin/community/posts', { key: KEY });
+  ok(r.json.posts.find((p) => p.id === wx.id).banned === true, '운영자 화면에 막힌 사람으로 보인다');
+  await post(`/api/admin/community/posts/${enc(wx.id)}/ban`, { banned: false }, { key: KEY });
+  r = await post(`/api/community/posts/${enc(wy.id)}/comments`, { userId: W.x, author: '글쓴이', body: '풀린 뒤' });
+  ok(r.status === 200 || r.status === 429, '풀면 다시 쓸 수 있다', r.json);
+  ok((await post(`/api/admin/community/posts/${enc(wx.id)}/ban`, { banned: true })).status !== 200, '운영자 키 없이는 막을 수 없다');
+
   // ───────── userId 비노출 ─────────
   section('userId 비노출');
   const leaks = [];

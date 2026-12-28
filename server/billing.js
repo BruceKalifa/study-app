@@ -282,12 +282,18 @@ function createBillingApi({ dataDir, accounts, checkKey, subjects, log, stores, 
     return true;
   }
 
-  const tick = () => Promise.all([sync.tick(), data.seq > ledger.last() ? save() : null]).catch((e) => log(`요금제 정기 확인: ${(e && e.stack) || e}`));
+  const tick = () => Promise.all([sync.tick(), core.dropLeft() ? save() : null, data.seq > ledger.last() ? save() : null]).catch((e) => log(`요금제 정기 확인: ${(e && e.stack) || e}`));
   const timer = setInterval(tick, TICK_MS);
   timer.unref();
   setImmediate(tick); // 이미 가입한 학생에게도 쿠폰을 주고, 꺼져 있던 사이의 일을 맞춘다
 
-  return { handle, covers: core.covers, tick, idle: sync.idle, close: () => clearInterval(timer), saveSync: () => store.saveSync() };
+  /** 계정을 지울 때 부른다. 결제 기록은 법이 정한 기간 동안 남겨야 해서 지우지 않는다 */
+  async function removeUser(userId) {
+    core.forget(userId);
+    if (!await save()) throw new Error('billing.json 을 저장하지 못했습니다');
+  }
+
+  return { handle, removeUser, covers: core.covers, tick, idle: sync.idle, close: () => clearInterval(timer), saveSync: () => store.saveSync() };
 }
 
 module.exports = { createBillingApi };

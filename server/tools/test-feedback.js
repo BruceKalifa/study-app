@@ -219,7 +219,7 @@ async function main() {
   section('자리 비우기와 탈퇴');
   const dir = path.join(tmp, 'unit');
   const people = new Map([['u1', { id: 'u1', role: 'student', name: '하나' }], ['t1', { id: 't1', role: 'teacher', name: '쌤' }]]);
-  const accounts = { auth: (q) => people.get(q.headers.authorization), need: () => {}, userById: (id) => people.get(id) || null };
+  const accounts = { isHere: () => true, auth: (q) => people.get(q.headers.authorization), need: () => {}, userById: (id) => people.get(id) || null };
   const api = createFeedbackApi({ dataDir: dir, accounts, checkKey: () => {}, log: () => {}, limits: { perUser: 3, perHour: 100, groups: 2 } });
   const call = (method, p, body, who = 'u1') => new Promise((resolve) => {
     const { Readable } = require('stream');

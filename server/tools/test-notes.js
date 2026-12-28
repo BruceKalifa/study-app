@@ -242,7 +242,7 @@ async function main() {
   {
     const dataDir = path.join(tmp, 'unit');
     const http = require('http');
-    const api = createNotesApi({ dataDir, accounts: { auth: () => ({ id: 'u_unit' }) }, log: () => {}, limits: { gone: 3, cachedUsers: 1 } });
+    const api = createNotesApi({ dataDir, accounts: { auth: () => ({ id: 'u_unit' }), isHere: () => true }, log: () => {}, limits: { gone: 3, cachedUsers: 1 } });
     const srv = http.createServer((q, s) => api.handle(q, s, new URL(q.url, 'http://x')));
     await new Promise((res) => srv.listen(0, '127.0.0.1', res));
     base = `http://127.0.0.1:${srv.address().port}`;
@@ -256,7 +256,7 @@ async function main() {
     // 목록은 종이 파일을 읽지 않는다: 종이 파일을 모두 망가뜨려도 목록은 나온다
     const dir = path.join(dataDir, 'notes', 'u_unit');
     for (const x of fs.readdirSync(dir)) if (/\.gz$/.test(x)) fs.writeFileSync(path.join(dir, x), 'x');
-    const again = createNotesApi({ dataDir, accounts: { auth: () => ({ id: 'u_unit' }) }, log: () => {} });
+    const again = createNotesApi({ dataDir, accounts: { auth: () => ({ id: 'u_unit' }), isHere: () => true }, log: () => {} });
     const srv2 = http.createServer((q, s) => again.handle(q, s, new URL(q.url, 'http://x')));
     await new Promise((res) => srv2.listen(0, '127.0.0.1', res));
     base = `http://127.0.0.1:${srv2.address().port}`;

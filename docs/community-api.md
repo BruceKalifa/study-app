@@ -60,6 +60,15 @@
 
 ### 신고 `POST /api/community/posts/:id/report` `{ "userId", "reason" }` → `{ "ok": true }`
 같은 사람의 중복 신고는 한 번만 센다. 서로 다른 3명이 신고하면 글이 숨겨진다(`hidden`).
+댓글은 `POST /api/community/posts/:id/comments/:cid/report`. 3명이면 그 댓글만 숨긴다.
+
+### 차단
+- `POST /api/community/posts/:id/block` `{ "userId", "commentId"? }` → `{ "ok": true }`. 글쓴이(또는 그 댓글을 쓴 사람)를 차단한다. 그 사람의 글과 댓글이 나에게 바로 안 보이고, 글을 직접 열면 404 `blocked`. 운영자의 신고 목록에도 남는다(숨기는 데 필요한 3명에는 안 센다).
+- `GET /api/community/blocks?userId=` → `{ "blocks": [ { id, name, at } ] }` · `DELETE /api/community/blocks/:id?userId=` 차단 풀기. 상대의 userId 는 알려 주지 않는다.
+
+### 올리기 전 거르기
+제목·본문·닉네임·댓글에 욕설이 있으면 400 `bad_word`. 말 목록은 `server/word-filter.js`.
+운영자가 막은 사람은 글과 댓글을 쓸 수 없다(403 `banned`).
 
 ### 고정 공지
 게시판마다 운영 공지가 한 개씩 있다 (`notice: true`, 작성자 `솔빗 운영`). 게시판을 골라 첫 쪽(`before` 없음·검색 아님·`sort=new`)을 볼 때만 목록 맨 위에 붙고,
@@ -78,7 +87,8 @@
 
 ### 관리 (x-admin-key)
 
-- `GET /api/admin/community/reports` → 신고된 글 목록(숨김 포함, 신고 사유)
+- `GET /api/admin/community/reports` → 신고된 글 목록(숨김 포함, 신고 사유, 댓글 신고와 차단도)
+- `POST /api/admin/community/posts/:id/ban` `{ "banned": true, "commentId"? }` → 쓴 사람이 글과 댓글을 더 쓰지 못하게 한다(`false` 면 푼다)
 - `POST /api/admin/community/posts/:id/restore` → 숨김 해제
 - `DELETE /api/admin/community/posts/:id` · `DELETE /api/admin/community/posts/:id/comments/:cid`
 

@@ -20,6 +20,8 @@ import 'invite_screen.dart';
 import 'onboarding_screen.dart';
 import 'subscription_screen.dart';
 import '../widgets/update_dialog.dart' show UpdateTile;
+import 'blocks_screen.dart';
+import 'legal_screen.dart';
 import 'teacher_shell.dart' show AccountCard;
 
 class SettingsScreen extends StatefulWidget {
@@ -179,6 +181,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(height: 6),
         _switch('공부시간 순위에 참여', '오늘 공부시간이 이름 첫 글자만(예: 오XX) 보이게 순위에 올라가요', app.learner.rankingOptIn,
             (v) => app.updateLearner((l) => l.rankingOptIn = v)),
+        if (app.community != null)
+          LedgerRow('차단한 사람', key: const Key('blocks'), note: '커뮤니티에서 차단한 사람을 보고 풀 수 있어요', onTap: () => BlocksScreen.open(context)),
       ]),
 
       Section('선생님과 실시간 공유', children: [
@@ -240,6 +244,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onTap: () => _confirmReset(app),
         ),
       ]),
+
+      const LegalSection(),
     ];
   }
 

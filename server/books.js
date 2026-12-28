@@ -286,6 +286,15 @@ function createBooksApi({ dataDir, accounts, covers, log }) {
     return { ok: true };
   }
 
+  /** 계정을 지울 때 부른다. 올린 교재가 있는 선생님은 교재를 먼저 정리해야 한다 (학생들이 쓰고 있을 수 있다) */
+  async function removeUser(u) {
+    if (list().some((b) => b.ownerId === u.id)) throw new HttpError(409, '올린 교재가 있어요. 교재를 먼저 지운 뒤에 계정을 지워 주세요', 'has_books');
+    let n = 0;
+    for (const b of list()) if (Array.isArray(b.students) && b.students.includes(u.id)) { b.students = b.students.filter((x) => x !== u.id); n++; }
+    if (n) await persist();
+    return n;
+  }
+
   function sendFile(res, u, id) {
     const b = byId(id);
     if (!canRead(u, b)) throw new HttpError(404, '없는 교재입니다');
@@ -332,7 +341,7 @@ function createBooksApi({ dataDir, accounts, covers, log }) {
     return true;
   }
 
-  return { handle, subjects, count: () => list().length, saveSync: () => store.saveSync() };
+  return { handle, subjects, removeUser, count: () => list().length, saveSync: () => store.saveSync() };
 }
 
 module.exports = { createBooksApi, readBundle };

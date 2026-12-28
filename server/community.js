@@ -12,6 +12,10 @@
  *    DELETE /api/community/posts/:id/comments/:cid?userId=   (본인만)
  *    POST   /api/community/posts/:id/like           (토글)
  *    POST   /api/community/posts/:id/report
+ *    POST   /api/community/posts/:id/comments/:cid/report
+ *    POST   /api/community/posts/:id/block          { userId, commentId? }   글쓴이(댓글이면 댓글 쓴 사람)를 차단
+ *    GET    /api/community/blocks?userId=           내가 차단한 사람들 { id, name, at }
+ *    DELETE /api/community/blocks/:id?userId=       차단 풀기
  *
  *    POST   /api/community/posts/:id/attachments?userId=&name=   (PDF 원본 바이트, 글쓴이만, 자료요청 게시판만)
  *    GET    /api/community/posts/:id/attachments/:aid/file        (글쓴이 ?userId= / 선생님 Bearer / 관리 키)
@@ -23,6 +27,7 @@
  *    POST   /api/admin/community/posts/:id/restore
  *    DELETE /api/admin/community/posts/:id
  *    DELETE /api/admin/community/posts/:id/comments/:cid
+ *    POST   /api/admin/community/posts/:id/ban      { banned, commentId? }   글(댓글) 쓴 사람이 더는 쓰지 못하게 / 풀기
  *    GET    /api/admin/community/posts/:id/attachments/:aid/file  (첨부 PDF 내려받기)
  *
  * userId 는 저장만 하고 어떤 응답에도 내보내지 않는다 (본인 여부는 mine / liked 로만).
@@ -33,6 +38,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { JsonStore } = require('./json-store');
+const { hasBadWord } = require('./word-filter');
 const { CORS, HttpError, sendJson, sendError, readJson, pathParts, charLen, charSlice, GRADES, IDENTITIES } = require('./http-util');
 
 // tracks: 이 게시판이 맞는 학년·과정 (앱이 가입 때 고른 과정에 맞는 게시판만 칩으로 보여 준다). 빈 배열 = 모두.
@@ -69,7 +75,7 @@ const ATTACH_BOARDS = new Set(BOARDS.filter((b) => b.attach).map((b) => b.id));
 const MAX_ATTACH_BYTES = 20 * 1024 * 1024; // PDF 한 개 20MB
 const MAX_ATTACH_PER_POST = 3;
 const NOTICE_USER = '\u0000notice'; // 공지의 userId (사용자 입력으로는 만들 수 없는 값)
-const NOTICE_VERSION = 2; // 공지 문구를 바꾸면 올린다 → 옛 공지를 새 공지로 바꾼다 (관리자가 지운 공지도 새 버전에서는 한 번 다시 올라온다)
+const NOTICE_VERSION = 3; // 공지 문구를 바꾸면 올린다 → 옛 공지를 새 공지로 바꾼다 (관리자가 지운 공지도 새 버전에서는 한 번 다시 올라온다)
 
 const RULES_TEXT = [
   '서로 응원하며 공부하는 공간이에요. 아래 이용수칙을 꼭 지켜 주세요.',
@@ -81,7 +87,8 @@ const RULES_TEXT = [
   '5. 시험 중 문제를 공유하는 등 부정행위를 부추기는 글은 쓰지 않아요.',
   '6. 게시판 주제에 맞게 써요. 질문은 질문 게시판, 자료는 자료요청 게시판에 올려 주세요.',
   '',
-  '수칙을 어긴 글은 신고가 3건 쌓이면 자동으로 숨겨지고, 반복되면 이용이 제한될 수 있어요.',
+  '불편한 글이나 댓글은 메뉴에서 신고하거나, 쓴 사람을 차단할 수 있어요. 차단하면 그 사람의 글과 댓글이 바로 보이지 않아요.',
+  '신고는 운영자가 확인해요. 신고가 3건 쌓이면 먼저 숨기고, 수칙을 반복해서 어기면 글을 쓸 수 없게 해요.',
 ].join('\n');
 const REQUEST_TEXT = [
   '필요한 문제나 자료가 있으면 이 게시판에 요청해 주세요. 선생님이 확인하고 새 문제를 만들어 드려요.',
@@ -116,6 +123,7 @@ const LIMITS = {
 };
 const POST_INTERVAL_MS = 20 * 1000; // 같은 userId 글 1개 / 20초
 const COMMENT_INTERVAL_MS = 5 * 1000; // 같은 userId 댓글 1개 / 5초
+const MAX_BLOCKS = 500; // 한 사람이 차단할 수 있는 수
 const HIDE_AFTER_REPORTS = 3; // 서로 다른 3명이 신고하면 숨김
 const HOT_DAYS = 7;
 const MAX_BODY_BYTES = 64 * 1024;
@@ -152,6 +160,7 @@ function needText(value, label, max, isBody) {
   const n = charLen(s);
   if (n < 1) throw new HttpError(400, `${josa(label, '을', '를')} 입력하세요`);
   if (n > max) throw new HttpError(400, `${josa(label, '은', '는')} ${max}자까지 쓸 수 있습니다 (지금 ${n}자)`);
+  if (hasBadWord(s)) throw new HttpError(400, `${label}에 쓸 수 없는 말이 들어 있어요. 고쳐서 다시 올려 주세요`, 'bad_word');
   return s;
 }
 // 신분 표시: 빈 값 | 과정 하나('한양대' '취준' …) | 신분 라벨('한양대생' '편입생' …)을 " · " 로 이은 것 (최대 3개)
@@ -186,6 +195,8 @@ function createCommunityApi({ dataDir, checkKey, log, accounts }) {
     log,
   }).load();
   if (!Array.isArray(store.data.posts)) store.data.posts = [];
+  if (!store.data.blocks || typeof store.data.blocks !== 'object') store.data.blocks = {}; // userId → [{ id, userId, name, at }]
+  if (!store.data.banned || typeof store.data.banned !== 'object') store.data.banned = {}; // userId → 막은 때
   // 손으로 고친 파일 등에 빠진 필드를 채운다
   store.data.posts = store.data.posts.filter((p) => p && typeof p.id === 'string').map((p) => Object.assign(p, {
     title: String(p.title || ''),
@@ -255,8 +266,25 @@ function createCommunityApi({ dataDir, checkKey, log, accounts }) {
     }
   }
 
+  // ── 차단 · 이용 제한 ──
+  const NOBODY = new Set();
+  const blocksOf = (me) => (me && Object.hasOwn(store.data.blocks, me) ? store.data.blocks[me] : []);
+  const blockedBy = (me) => { const rows = blocksOf(me); return rows.length ? new Set(rows.map((b) => b.userId)) : NOBODY; };
+  /** 이 사람에게 보일 댓글: 신고로 숨긴 것과 차단한 사람의 것을 뺀다 */
+  function visibleComments(p, blocked) { return p.comments.filter((c) => !c.hidden && !blocked.has(c.userId)); }
+  function needAllowed(userId) {
+    if (Object.hasOwn(store.data.banned, userId)) throw new HttpError(403, '이용수칙을 어겨 글과 댓글을 쓸 수 없어요', 'banned');
+  }
+  /** 글쓴이, 또는 댓글 쓴 사람 */
+  function writerOf(p, commentId) {
+    if (!commentId) return p;
+    const c = p.comments.find((x) => x.id === commentId);
+    if (!c) throw new HttpError(404, '댓글이 없거나 삭제되었습니다');
+    return c;
+  }
+
   // ── 응답 모양 (userId 는 절대 넣지 않는다) ──
-  function postSummary(p, me) {
+  function postSummary(p, me, blocked = blockedBy(me)) {
     return {
       id: p.id,
       board: p.board,
@@ -267,7 +295,7 @@ function createCommunityApi({ dataDir, checkKey, log, accounts }) {
       createdAt: p.createdAt,
       likes: p.likes.length,
       liked: !!me && p.likes.includes(me),
-      comments: p.comments.length,
+      comments: visibleComments(p, blocked).length,
       views: p.views,
       problemId: p.problemId || null,
       mine: !!me && p.userId === me,
@@ -282,7 +310,8 @@ function createCommunityApi({ dataDir, checkKey, log, accounts }) {
     return { id: c.id, author: c.author, grade: c.grade || '', body: c.body, createdAt: c.createdAt, mine: !!me && c.userId === me };
   }
   function postFull(p, me) {
-    return Object.assign(postSummary(p, me), { body: p.body, comments: p.comments.map((c) => commentView(c, me)) });
+    const blocked = blockedBy(me);
+    return Object.assign(postSummary(p, me, blocked), { body: p.body, comments: visibleComments(p, blocked).map((c) => commentView(c, me)) });
   }
   function adminView(p) {
     return {
@@ -302,7 +331,9 @@ function createCommunityApi({ dataDir, checkKey, log, accounts }) {
       hiddenAt: p.hiddenAt || null,
       reportCount: p.reports.length,
       reports: p.reports.map((r) => ({ reason: r.reason, at: r.at })),
-      comments: p.comments.map((c) => ({ id: c.id, author: c.author, grade: c.grade || '', body: c.body, createdAt: c.createdAt })),
+      banned: Object.hasOwn(store.data.banned, p.userId),
+      comments: p.comments.map((c) => ({ id: c.id, author: c.author, grade: c.grade || '', body: c.body, createdAt: c.createdAt,
+        hidden: !!c.hidden, banned: Object.hasOwn(store.data.banned, c.userId), reports: (c.reports || []).map((r) => ({ reason: r.reason, at: r.at })) })),
     };
   }
 
@@ -351,9 +382,11 @@ function createCommunityApi({ dataDir, checkKey, log, accounts }) {
     const limit = parseLimit(sp.get('limit'), 30, 50);
     const me = optUserId(sp.get('me'));
     const since = Date.now() - HOT_DAYS * 86400000;
+    const blocked = blockedBy(me);
 
     let list = posts().filter((p) => !p.hidden
       && !p.notice
+      && !blocked.has(p.userId)
       && (!board || p.board === board)
       && (before == null || p.createdAt < before)
       && (sort !== 'hot' || p.createdAt >= since)
@@ -368,12 +401,13 @@ function createCommunityApi({ dataDir, checkKey, log, accounts }) {
     // 고정 공지: 게시판을 골라 첫 쪽을 볼 때, 검색이 아닐 때만 맨 위에
     const pinned = board && before == null && !q && sort === 'new'
       ? posts().filter((p) => p.notice && p.board === board && !p.hidden) : [];
-    return { posts: pinned.concat(list).map((p) => postSummary(p, me)) };
+    return { posts: pinned.concat(list).map((p) => postSummary(p, me, blocked)) };
   }
 
   async function createPost(req) {
     const b = await readJson(req, MAX_BODY_BYTES);
     const userId = needUserId(b.userId);
+    needAllowed(userId);
     const board = typeof b.board === 'string' ? b.board.trim() : '';
     if (!BOARD_IDS.has(board)) throw new HttpError(400, '게시판을 골라 주세요 (없는 게시판입니다)');
     const title = needText(b.title, '제목', LIMITS.title, false);
@@ -411,6 +445,7 @@ function createCommunityApi({ dataDir, checkKey, log, accounts }) {
   function readPost(id, url) {
     const p = findPost(id);
     const me = optUserId(url.searchParams.get('me'));
+    if (blockedBy(me).has(p.userId)) throw new HttpError(404, '차단한 사람의 글이에요', 'blocked');
     p.views = (p.views || 0) + 1;
     store.save().catch(() => {}); // 조회수는 기다리지 않고 저장
     return { post: postFull(p, me) };
@@ -437,6 +472,7 @@ function createCommunityApi({ dataDir, checkKey, log, accounts }) {
   async function addComment(req, id) {
     const b = await readJson(req, MAX_BODY_BYTES);
     const userId = needUserId(b.userId);
+    needAllowed(userId);
     const p = findPost(id);
     if (p.notice) throw new HttpError(403, '공지에는 댓글을 달 수 없어요');
     const body = needText(b.body, '댓글', LIMITS.comment, true);
@@ -472,21 +508,77 @@ function createCommunityApi({ dataDir, checkKey, log, accounts }) {
     return { likes: p.likes.length, liked: i < 0 };
   }
 
-  async function report(req, id) {
+  /** 신고 한 건 적기. 차단하면서 함께 남기는 것(block)은 운영자가 볼 수만 있고, 숨길지 세는 데는 넣지 않는다 */
+  function addReport(x, userId, reason, block = false) {
+    const rows = (x.reports ||= []);
+    const mine = rows.find((r) => r.userId === userId);
+    if (mine && (block || !mine.block)) return false;
+    if (mine) Object.assign(mine, { reason, at: Date.now(), block: undefined });
+    else rows.push({ userId, reason, at: Date.now(), ...(block ? { block } : {}) });
+    if (!x.hidden && rows.filter((r) => !r.block).length >= HIDE_AFTER_REPORTS) {
+      x.hidden = true;
+      x.hiddenAt = Date.now();
+    }
+    return true;
+  }
+
+  async function report(req, id, commentId = '') {
     const b = await readJson(req, MAX_BODY_BYTES);
     const userId = needUserId(b.userId);
     const p = findPost(id);
     if (p.notice) throw new HttpError(403, '공지는 신고할 수 없어요');
     const reason = charSlice(lineText(b.reason), LIMITS.reason) || '(사유 없음)';
-    if (!p.reports.some((r) => r.userId === userId)) {
-      p.reports.push({ userId, reason, at: Date.now() });
-      if (!p.hidden && p.reports.length >= HIDE_AFTER_REPORTS) {
-        p.hidden = true;
-        p.hiddenAt = Date.now();
-      }
+    if (addReport(writerOf(p, commentId), userId, reason)) await persist();
+    return { ok: true };
+  }
+
+  async function block(req, id) {
+    const b = await readJson(req, MAX_BODY_BYTES);
+    const userId = needUserId(b.userId);
+    const p = findPost(id, { allowHidden: true });
+    if (p.notice) throw new HttpError(403, '운영자는 차단할 수 없어요');
+    const x = writerOf(p, typeof b.commentId === 'string' ? b.commentId : '');
+    if (x.userId === userId) throw new HttpError(400, '나는 차단할 수 없어요');
+    const rows = Object.hasOwn(store.data.blocks, userId) ? store.data.blocks[userId] : [];
+    if (!rows.some((r) => r.userId === x.userId)) {
+      if (rows.length >= MAX_BLOCKS) throw new HttpError(409, `${MAX_BLOCKS}명까지 차단할 수 있어요`);
+      Object.defineProperty(store.data.blocks, userId, { value: [...rows, { id: newId('b'), userId: x.userId, name: x.author, at: Date.now() }], enumerable: true, configurable: true, writable: true });
+      addReport(x, userId, '이 사람을 차단함', true);
       await persist();
     }
     return { ok: true };
+  }
+  function listBlocks(url) {
+    const rows = blocksOf(needUserId(url.searchParams.get('userId')));
+    return { blocks: rows.map((r) => ({ id: r.id, name: r.name, at: r.at })).reverse() };
+  }
+  async function unblock(id, url) {
+    const userId = needUserId(url.searchParams.get('userId'));
+    const rest = blocksOf(userId).filter((r) => r.id !== id);
+    if (rest.length !== blocksOf(userId).length) {
+      if (rest.length) store.data.blocks[userId] = rest; else delete store.data.blocks[userId];
+      await persist();
+    }
+    return { ok: true };
+  }
+
+  /** 계정을 지울 때 부른다: 글(첨부까지) · 댓글 · 응원 · 신고 · 차단에서 그 사람을 모두 지운다 */
+  async function removeUser(userId) {
+    if (!userId) return;
+    for (const p of posts().filter((x) => x.userId === userId)) removePost(p.id);
+    for (const p of posts()) {
+      p.comments = p.comments.filter((c) => c.userId !== userId);
+      p.likes = p.likes.filter((x) => x !== userId);
+      p.reports = p.reports.filter((r) => r.userId !== userId);
+      for (const c of p.comments) if (c.reports) c.reports = c.reports.filter((r) => r.userId !== userId);
+    }
+    delete store.data.blocks[userId];
+    for (const [k, rows] of Object.entries(store.data.blocks)) {
+      const rest = rows.filter((r) => r.userId !== userId);
+      if (rest.length) store.data.blocks[k] = rest; else delete store.data.blocks[k];
+    }
+    delete store.data.banned[userId];
+    if (!await store.save()) throw new Error('community.json 을 저장하지 못했습니다');
   }
 
   // ── 첨부 PDF ──
@@ -566,6 +658,8 @@ function createCommunityApi({ dataDir, checkKey, log, accounts }) {
   async function handlePublic(req, res, parts, url) {
     const m = req.method;
     const [a, id, sub, cid] = parts; // parts: community 다음 조각들
+    if (a === 'blocks' && parts.length === 1 && m === 'GET') return sendJson(res, 200, listBlocks(url));
+    if (a === 'blocks' && parts.length === 2 && m === 'DELETE') return sendJson(res, 200, await unblock(id, url));
     if (a === 'boards' && parts.length === 1 && m === 'GET') return sendJson(res, 200, { boards: BOARDS });
     if (a === 'posts') {
       if (parts.length === 1) {
@@ -580,8 +674,10 @@ function createCommunityApi({ dataDir, checkKey, log, accounts }) {
         if (sub === 'comments') return sendJson(res, 200, await addComment(req, id));
         if (sub === 'like') return sendJson(res, 200, await toggleLike(req, id));
         if (sub === 'report') return sendJson(res, 200, await report(req, id));
+        if (sub === 'block') return sendJson(res, 200, await block(req, id));
         if (sub === 'attachments') return sendJson(res, 200, await addAttachment(req, id, url));
       }
+      if (parts.length === 5 && sub === 'comments' && parts[4] === 'report' && m === 'POST') return sendJson(res, 200, await report(req, id, cid));
       if (parts.length === 4 && sub === 'comments' && m === 'DELETE') return sendJson(res, 200, await deleteComment(req, id, cid, url));
       if (parts.length === 4 && sub === 'attachments' && m === 'DELETE') return sendJson(res, 200, await deleteAttachment(id, cid, url));
       if (parts.length === 5 && sub === 'attachments' && parts[4] === 'file' && m === 'GET') {
@@ -593,8 +689,9 @@ function createCommunityApi({ dataDir, checkKey, log, accounts }) {
 
   // ── 관리 ──
   function adminReports() {
-    const list = posts().filter((p) => p.hidden || p.reports.length > 0);
-    const lastAt = (p) => Math.max(p.hiddenAt || 0, ...p.reports.map((r) => r.at));
+    const said = (p) => [p, ...p.comments].flatMap((x) => x.reports || []);
+    const list = posts().filter((p) => p.hidden || said(p).length > 0);
+    const lastAt = (p) => Math.max(p.hiddenAt || 0, ...said(p).map((r) => r.at));
     list.sort((a, b) => (b.hidden ? 1 : 0) - (a.hidden ? 1 : 0) || lastAt(b) - lastAt(a));
     return { posts: list.map(adminView) };
   }
@@ -626,8 +723,19 @@ function createCommunityApi({ dataDir, checkKey, log, accounts }) {
         const p = findPost(id, { allowHidden: true });
         p.hidden = false;
         delete p.hiddenAt;
+        for (const c of p.comments) { delete c.hidden; delete c.hiddenAt; delete c.reports; }
         p.reports = []; // 복구하면 신고를 비운다 (다시 3명이 신고하면 다시 숨김)
         p.restoredAt = Date.now();
+        await persist();
+        return sendJson(res, 200, { ok: true });
+      }
+      if (parts.length === 3 && sub === 'ban' && m === 'POST') {
+        const b = await readJson(req, 4096);
+        if (typeof b.banned !== 'boolean') throw new HttpError(400, 'banned 는 true/false 여야 합니다');
+        const p = findPost(id, { allowHidden: true });
+        const { userId } = writerOf(p, typeof b.commentId === 'string' ? b.commentId : '');
+        if (userId === NOTICE_USER) throw new HttpError(400, '운영 공지입니다');
+        if (b.banned) store.data.banned[userId] = Date.now(); else delete store.data.banned[userId];
         await persist();
         return sendJson(res, 200, { ok: true });
       }
@@ -664,7 +772,7 @@ function createCommunityApi({ dataDir, checkKey, log, accounts }) {
     return true;
   }
 
-  return { handle, store, saveSync: () => store.saveSync() };
+  return { handle, removeUser, store, saveSync: () => store.saveSync() };
 }
 
 module.exports = { createCommunityApi, BOARDS };

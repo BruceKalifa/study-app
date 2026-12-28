@@ -17,6 +17,7 @@ import '../services/community_api.dart';
 import '../services/content_import.dart';
 import '../services/content_sync.dart';
 import '../services/learning.dart';
+import '../services/legal.dart';
 import '../services/live_sync.dart';
 import '../services/note_sync.dart';
 import 'analysis.dart';
@@ -1406,6 +1407,7 @@ class AppState extends ChangeNotifier {
     String teacherCode = '',
     String studentCode = '',
     bool learning = false,
+    bool agreed = false,
   }) async {
     final (token, info) = await AccountApi(server).signup(
         role: role,
@@ -1416,7 +1418,8 @@ class AppState extends ChangeNotifier {
         grades: grades,
         teacherCode: teacherCode,
         studentCode: studentCode,
-        learningVersion: learning ? LearningConsent.version : 0);
+        learningVersion: learning ? LearningConsent.version : 0,
+        agreed: agreed ? kLegalVersion : 0);
     await _signIn(server: server, token: token, info: info, fresh: true, grade: grade, grades: grades);
   }
 
@@ -1505,6 +1508,34 @@ class AppState extends ChangeNotifier {
     me = null;
     offlineMode = false;
     await _saveProfiles();
+    notifyListeners();
+  }
+
+  /// 계정 삭제: 서버의 자료를 모두 지운 뒤 이 기기에 있는 그 계정의 기록과 필기도 지운다. 못 지웠으면 [ApiError] 이고 아무것도 바뀌지 않는다.
+  Future<void> deleteAccount(String password) async {
+    final a = account;
+    if (a == null) return;
+    await accountApi(a).deleteMe(password);
+    final gone = profile;
+    _meTimer?.cancel();
+    _recordsTimer?.cancel();
+    _reportTimer?.cancel();
+    _saveTimer?.cancel();
+    _noteBoxes.remove(gone.id)?.close(wipe: true);
+    gone.account = null;
+    profiles = profiles.where((p) => p.id != gone.id).toList();
+    var next = profiles.where((p) => !p.isAccountProfile && p.account == null).firstOrNull;
+    if (next == null) {
+      next = Profile(id: _newId(), name: '학생', color: 0xFF2F6BFF, createdAt: _now);
+      profiles = [...profiles, next];
+    }
+    profile = next;
+    offlineMode = false;
+    await billing.load(null, '');
+    await _loadProfileData();
+    await _saveProfiles();
+    await storage.deleteDir('profiles/${gone.id}');
+    _configureLive();
     notifyListeners();
   }
 

@@ -357,6 +357,7 @@ function createNotesApi({ dataDir, accounts, log, limits }) {
   }
 
   async function sync(u, body) {
+    if (!accounts.isHere(u.id)) throw new HttpError(401, '지운 계정이에요');
     if (typeof body.era === 'string' && body.era && body.era !== u.era) {
       throw new HttpError(409, '필기 목록을 처음부터 다시 맞춰야 합니다');
     }
@@ -394,7 +395,16 @@ function createNotesApi({ dataDir, accounts, log, limits }) {
     return true;
   }
 
-  return { handle };
+  /** 계정을 지울 때 부른다: 그 사람의 필기 폴더를 통째로 지운다. 먼저 온 저장이 끝난 뒤에 지우고, 뒤에 온 저장은 sync 가 거절한다 */
+  async function removeUser(userId) {
+    if (!USER_RE.test(userId)) return;
+    await withUser(userId, async () => {
+      await fs.promises.rm(path.join(root, userId), { recursive: true, force: true, maxRetries: 8, retryDelay: 100 });
+      users.get(userId).u = null; // 메모리에 든 목록도 버린다
+    });
+  }
+
+  return { handle, removeUser };
 }
 
 module.exports = { createNotesApi };

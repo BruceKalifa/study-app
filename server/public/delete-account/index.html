@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>솔빗 계정 삭제</title>
+<style>
+body{margin:0;background:#fff;color:#1f2329;font:16px/1.75 -apple-system,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;word-break:keep-all}
+main{max-width:440px;margin:0 auto;padding:48px 24px 80px}
+h1{font-size:28px;line-height:1.35;margin:0 0 16px}
+p{margin:10px 0}
+label{display:block;margin:20px 0 6px;font-size:14px;color:#5b636d}
+input{box-sizing:border-box;width:100%;font:inherit;padding:12px 14px;border:1px solid #cfd4da;border-radius:10px;background:#fff;color:inherit}
+input:focus{outline:2px solid #1f2329;outline-offset:-1px}
+button{width:100%;margin-top:24px;padding:13px;font:inherit;font-weight:600;border:0;border-radius:10px;background:#c5362b;color:#fff;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+#say{min-height:28px;margin-top:14px;color:#c5362b}
+.note{font-size:14px;color:#5b636d}
+a{color:inherit}
+</style>
+</head>
+<body>
+<main>
+  <h1>솔빗 계정 삭제</h1>
+  <div id="ask">
+    <p>계정을 지우면 풀이 기록, 필기, 커뮤니티에 쓴 글과 댓글, 1:1 질문이 모두 바로 지워지고 되살릴 수 없습니다.</p>
+    <p>구독 중이라면 구글 플레이나 앱스토어에서 먼저 해지해 주세요. 계정을 지워도 스토어 구독은 끊기지 않습니다.</p>
+    <form id="f">
+      <label for="id">아이디</label>
+      <input id="id" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      <label for="pw">비밀번호</label>
+      <input id="pw" type="password" autocomplete="current-password" required>
+      <button id="go">계정 삭제</button>
+      <div id="say" role="alert"></div>
+    </form>
+    <p class="note">남는 기록과 보관 기간은 <a href="/privacy">개인정보처리방침</a>에 적혀 있습니다.</p>
+  </div>
+  <p id="done" hidden>계정을 지웠습니다. 그동안 솔빗을 써 주셔서 고맙습니다.</p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+async function post(path, body, token) {
+  const r = await fetch(path, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}), body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || '처리하지 못했습니다. 잠시 뒤에 다시 해 주세요.');
+  return j;
+}
+$('f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!confirm('계정을 지울까요? 되살릴 수 없습니다.')) return;
+  $('go').disabled = true;
+  $('say').textContent = '';
+  try {
+    const password = $('pw').value;
+    const { token } = await post('/api/auth/login', { loginId: $('id').value, password });
+    await post('/api/me/delete', { password }, token);
+    $('ask').hidden = true;
+    $('done').hidden = false;
+  } catch (err) { $('say').textContent = err instanceof TypeError ? '서버에 연결하지 못했습니다.' : err.message; }
+  $('go').disabled = false;
+});
+</script>
+</body>
+</html>

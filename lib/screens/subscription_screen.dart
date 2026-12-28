@@ -9,10 +9,12 @@ import '../app/purchases.dart';
 import '../app/theme.dart';
 import '../services/account_api.dart' show ApiError;
 import '../services/billing_api.dart';
+import '../services/legal.dart';
 import '../widgets/billing_parts.dart';
 import '../widgets/common.dart';
 import '../widgets/phone_verify.dart';
 import '../widgets/track_picker.dart' show PickMark;
+import 'legal_screen.dart';
 
 /// 요금제 이름. 가격은 코드에 없다 — 스토어가 준 글자만 보여 준다.
 String planName(String id) => switch (id) {
@@ -232,6 +234,8 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                   onPressed: _p.busy ? null : _p.restore,
                   child: const Text('구매 복원')),
               TextButton(key: const Key('sub-manage'), style: kFlushButton, onPressed: _manage, child: const Text('구독 관리·해지')),
+              for (final d in LegalDoc.values)
+                TextButton(style: kFlushButton, onPressed: () => LegalScreen.open(context, d), child: Text(d.label)),
             ]),
           ],
         ];

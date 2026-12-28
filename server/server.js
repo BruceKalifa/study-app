@@ -25,6 +25,7 @@ const { createBooksApi } = require('./books');
 const { createNotesApi } = require('./notes');
 const { createFeedbackApi } = require('./feedback');
 const { createLearningApi } = require('./learning');
+const { createLegalApi } = require('./legal');
 const { clientIp, viaProxy, sendError } = require('./http-util');
 const { readText, refuseWhileStuck } = require('./json-store');
 
@@ -176,6 +177,16 @@ function saveNow() {
     });
 }
 
+/** 계정을 지울 때: 실시간 공유의 기록을 지우고 연결을 끊는다 */
+function forgetLive(studentId) {
+  const s = students.get(studentId);
+  if (!s) return;
+  students.delete(studentId);
+  if (s.socket) { s.socket.studentId = null; try { s.socket.close(4401, 'login_required'); } catch (_) { /* 이미 끊김 */ } }
+  scheduleSave();
+  toTeachers({ type: 'student_offline', studentId, name: s.name });
+}
+
 function saveSync() {
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
   try {
@@ -291,7 +302,7 @@ function handleStudent(ws, msg) {
     ws.studentId = studentId;
     scheduleSave();
 
-    console.log(`학생 접속: ${s.name} (${studentId}${s.device ? ', ' + s.device : ''})`);
+    console.log(`학생 접속: ${studentId}${s.device ? ` (${s.device})` : ''}`); // 이름은 로그에 남기지 않는다
     send(ws, { type: 'welcome', studentId, serverTime: Date.now() });
     toTeachers({ type: 'student_online', studentId, name: s.name, device: s.device });
     toTeachers({ type: 'hello', studentId, name: s.name, device: s.device });
@@ -536,6 +547,17 @@ const notesApi = createNotesApi({ dataDir: DATA_DIR, accounts: accountsApi }); /
 const feedbackApi = openOrStop(() => createFeedbackApi({ dataDir: DATA_DIR, accounts: accountsApi, checkKey: contentApi.checkKey })); // 버그·불편 신고 (docs/feedback-api.md)
 const learningApi = createLearningApi({ dataDir: DATA_DIR, accounts: accountsApi }); // 동의한 학생의 답칸 손글씨와 답 (docs/learning-api.md)
 accountsApi.setForgetLearning(learningApi.removeUser);
+// 계정을 지우면 저장소마다 그 사람의 것을 지운다. 새 저장소를 만들면 여기에도 넣는다 (교재가 남은 선생님은 맨 앞에서 멈춘다)
+accountsApi.addEraser((u) => booksApi.removeUser(u));
+accountsApi.addEraser((u) => notesApi.removeUser(u.id));
+accountsApi.addEraser((u) => learningApi.removeUser(u.id));
+accountsApi.addEraser((u) => questionsApi.removeUser(u.id));
+accountsApi.addEraser((u) => communityApi.removeUser(u.communityKey));
+accountsApi.addEraser((u) => rankingApi.removeUser(u.communityKey));
+accountsApi.addEraser((u) => feedbackApi.removeUser(u.id));
+accountsApi.addEraser((u) => billingApi.removeUser(u.id));
+accountsApi.addEraser((u) => forgetLive(`a_${u.id}`));
+const legalApi = createLegalApi({ dataDir: DATA_DIR }); // 개인정보처리방침 · 이용약관 · 도움말 (docs/accounts-api.md)
 
 // ───────────────────────── HTTP (정적 파일) ─────────────────────────
 const MIME = {
@@ -585,6 +607,7 @@ const server = http.createServer((req, res) => {
   if (notesApi.handle(req, res, reqUrl)) return;
   if (feedbackApi.handle(req, res, reqUrl)) return;
   if (learningApi.handle(req, res, reqUrl)) return;
+  if (legalApi.handle(req, res, reqUrl)) return;
   // 문제 콘텐츠 API (앱 다운로드용 /api/content/…, 출제 웹용 /api/admin/…)
   if (contentApi.handle(req, res, reqUrl)) return;
   if (urlPath === '/admin' || urlPath === '/admin/business' || urlPath === '/books') {
@@ -700,7 +723,7 @@ wss.on('connection', (ws, req) => {
       const s = students.get(ws.studentId);
       if (!ws.replaced) {
         detachStudent(ws);
-        console.log(`학생 나감: ${s ? s.name : ws.studentId} (code ${code})`);
+        console.log(`학생 나감: ${ws.studentId} (code ${code})`);
       }
     }
   });

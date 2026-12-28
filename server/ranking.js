@@ -158,7 +158,15 @@ function createRankingApi({ dataDir, log }) {
     return true;
   }
 
-  return { handle, store, saveSync: () => store.saveSync() };
+  /** 계정을 지울 때 부른다 */
+  async function removeUser(userId) {
+    let n = 0;
+    for (const recs of Object.values(days())) if (Object.hasOwn(recs, userId)) { delete recs[userId]; n++; }
+    if (n && !await store.save()) throw new Error('ranking.json 을 저장하지 못했습니다');
+    return n;
+  }
+
+  return { handle, removeUser, store, saveSync: () => store.saveSync() };
 }
 
 module.exports = { createRankingApi, maskName };

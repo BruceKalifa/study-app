@@ -10,15 +10,16 @@
 
 | 요청 | 본문 | 응답 |
 |---|---|---|
-| `POST /api/auth/signup` | `{ role: "student"\|"teacher", loginId, password, name, grades?, studentCode?(학생은 꼭), teacherCode?(선생님은 꼭) }` | `{ token, user, communityKey, counts, inviteCode? \| teachers? }` |
+| `POST /api/auth/signup` | `{ role: "student"\|"teacher", loginId, password, name, grades?, studentCode?, teacherCode?(선생님은 꼭), agreed? }` | `{ token, user, communityKey, counts, inviteCode? \| teachers? }` |
 | `POST /api/auth/login` | `{ loginId, password }` | 위와 같음 |
 | `POST /api/auth/logout` | – | `{ ok }` (이 토큰만 끊김) |
 | `GET /api/me` | – | `{ user, communityKey, counts, inviteCode?, studentCount? \| teachers? }` |
 | `POST /api/me` | `{ name?, grade? }` | `GET /api/me` 와 같음 |
 | `POST /api/me/password` | `{ current, next }` | `{ ok }` (다른 기기의 로그인은 모두 끊김) |
+| `POST /api/me/delete` | `{ password }` | `{ ok }`. 계정과 자료를 모두 바로 지운다 ([계정 삭제](#계정-삭제)) |
 | `POST /api/me/learning` (학생) | `{ on, version }` | `GET /api/me` 와 같음. "AI 학습에 활용" 선택 동의 켜기·끄기 ([learning-api.md](learning-api.md)) |
 
-> **선생님 가입은 승인제.** 서버 환경변수 `TEACHER_SIGNUP_CODE` 와 같은 `teacherCode` 를 내야 선생님 계정을 만들 수 있다 (틀리면 403, 환경변수를 안 정했으면 선생님 가입은 닫힘). 학생은 추천코드(`studentCode`)가 있어야 가입할 수 있다 (맨 아래 [학생 가입 추천코드](#학생-가입-추천코드)). Render 대시보드 → Environment 에서 값을 넣는다.
+> **선생님 가입은 승인제.** 서버 환경변수 `TEACHER_SIGNUP_CODE` 와 같은 `teacherCode` 를 내야 선생님 계정을 만들 수 있다 (틀리면 403, 환경변수를 안 정했으면 선생님 가입은 닫힘). 학생은 추천코드(`studentCode`) 없이도 학교나 과정을 고르면 가입된다 (맨 아래 [학생 가입 추천코드](#학생-가입-추천코드)). Render 대시보드 → Environment 에서 값을 넣는다.
 
 - `loginId`: 영문 소문자·숫자로 시작하는 4~20자 (영문·숫자·`.`·`_`·`-`). 대소문자는 구분하지 않는다(소문자로 저장). 이미 있으면 409.
 - `password`: 6~100자. `name`: 1~20자. `grades`(학생만): 위 값 중 여러 개를 함께 고를 수 있는 배열 (예: `["한양대","편입"]`, 첫 번째가 대표). 옛 앱은 `grade` 하나만 보내도 된다. 값: `대학생`, 학교 이름(`한양대`, `인하대` … — `server/http-util.js` 의 `UNIVERSITIES`), `취준`(인적성), `편입`, 예전 가입자용 `고1 고2 고3 N수`, 또는 빈 값. 응답의 `user.grade` 는 대표 학년, `user.grades` 는 전체다. 선생님 화면에는 `한양대 · 편입` 처럼 이어서 보인다.
@@ -26,6 +27,7 @@
 - `user`: `{ id, role, loginId, name, grade?(학생), createdAt }`
 - `communityKey`: 커뮤니티·순위 API 의 `userId` 로 쓰는 본인 전용 키 (다른 사람에게는 보이지 않는다).
 - `learning`(학생만): `{ on, version, at }` — "AI 학습에 활용" 선택 동의. 가입할 때 `learning: { on: true, version }` 을 보내면 켜진 채로 가입하고, 안 보내면 꺼져 있다. 이 필드가 없으면 옛 서버다: 앱은 스위치를 숨기고 아무것도 모으지 않는다.
+- `agreed`: 가입할 때 동의한 이용약관·개인정보처리방침의 판(정수). 서버가 `{ version, at }` 으로 적어 둔다. 앱의 값은 `lib/services/legal.dart` 의 `kLegalVersion`.
 - `counts`: `{ unreadQuestions, openQuestions }` — 학생은 "선생님이 답한 안 읽은 질문", 선생님은 "답을 기다리는 질문".
 - 선생님: `inviteCode`(6자리, 0/O·1/I 없음), `studentCount`. 학생: `teachers: [{ id, name }]`.
 
@@ -197,6 +199,24 @@
 `books.json` + `books/<id>.pulinote`(올린 교재 파일).
 모두 임시 파일에 쓴 뒤 이름 바꾸기(원자적). 점검: `npm run test:accounts`, `npm run test:records`, `npm run test:books`.
 
+## 계정 삭제
+
+`POST /api/me/delete { password }` (로그인한 학생·선생님). 앱은 설정의 계정 아래, 앱이 없는 사람은 웹 `/delete-account` 를 쓴다(구글 플레이가 요구하는 주소).
+
+- 비밀번호가 틀리면 403 `wrong_password`, 8번 틀리면 10분 429. 지우다 실패하면 503 `delete_failed` 이고 계정은 남는다 — 다시 부르면 이어서 지운다.
+- 지우는 것: 필기, 풀이 기록, 학습용 답칸 손글씨, 1:1 질문과 그림, 커뮤니티 글·댓글·응원·신고·첨부, 순위, 버그 신고, 쓰지 않은 쿠폰, 선생님 연결, 모든 로그인.
+- 올린 교재가 있는 선생님은 409 `has_books`. 교재를 먼저 지워야 한다.
+- 남는 것: 결제 기록(이름·아이디 없이, 전자상거래법 5년), 쿠폰이나 무료 이용을 쓴 휴대폰 번호의 해시(1년), 백업을 정리하는 데 쓰는 `accounts.json` 의 `gone: [{ id, at }]`(90일).
+- 새 저장소를 만들면 `accounts.addEraser` 에 지우는 함수를 꼭 등록하고 `tools/test-delete.js` 에 자료를 남기는 줄을 더한다. 이 시험이 저장 폴더 전체를 뒤져 흔적을 찾는다.
+
+## 약관과 개인정보처리방침
+
+`server/legal.js`. 웹 `/privacy` · `/terms` · `/support` · `/delete-account`, 앱용 `GET /api/legal/privacy|terms` → `{ title, text }`.
+
+- 글은 `server/legal/*.txt`. 앱에도 같은 글이 `assets/legal/` 에 있다(인터넷이 없을 때). 고치면 둘 다 고친다 — `test/legal_test.dart` 가 확인한다. 뜻이 바뀌면 `kLegalVersion` 을 올린다.
+- 운영자 이름·개인정보 보호책임자·연락처는 저장소에 적지 않는다. `DATA_DIR/legal.json` 에 `{ "operator", "officer", "contact", "publicBase" }`. 비어 있으면 서버가 로그로 알린다.
+- **모으는 정보나 보관 기간을 바꾸면 처리방침도 함께 고친다.**
+
 ## 나중에 (실서비스)
 
 - 클라우드 서버 + HTTPS (Render, `render.yaml`).
@@ -204,7 +224,7 @@
 
 ## 학생 가입 추천코드
 
-학생은 **추천코드가 있어야** 가입할 수 있다. 코드는 한 부류의 학생만 가입시킨다 — 대학생(`univ`: 모든 학교), 한양대생(`hyu`), 취준생(`job`), 편입생(`transfer`).
+추천코드는 **선택**이다. 비우면 고른 학교·과정으로 부류를 정한다(아무것도 안 고르면 400, 닫힌 과정이 섞이면 403). 코드를 적었으면 맞아야 하고, 코드는 한 부류의 학생만 가입시킨다 — 대학생(`univ`: 모든 학교), 한양대생(`hyu`), 취준생(`job`), 편입생(`transfer`).
 고등학생(`high`)·N수생(`nsu`) 부류도 남아 있지만 **지금은 새 가입을 받지 않는다**(403). 이미 가입한 학생은 그대로 쓴다. 바꾸려면 환경변수 `CLOSED_COHORTS`(기본 `high,nsu`).
 고른 학년·과정이 코드의 부류 밖이면 403. 받는 과정이 하나뿐인 코드(한양대·취준·편입)는 과정을 안 써도 자동으로 채운다. 대학생 코드는 학교를 골라야 한다.
 

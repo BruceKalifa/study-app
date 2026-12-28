@@ -14,8 +14,10 @@ import '../widgets/common.dart';
 import '../widgets/logo.dart';
 import '../widgets/problem_brief.dart';
 import '../widgets/update_dialog.dart' show UpdateTile;
+import '../widgets/delete_account.dart';
 import 'community_screen.dart' show CommunityScreen, plainLine;
 import 'feedback_screen.dart';
+import 'legal_screen.dart';
 import 'library_screen.dart' show CourseBrowser;
 import 'questions_screen.dart';
 
@@ -817,6 +819,8 @@ class TeacherSettingsScreen extends StatelessWidget {
               ]),
               const SizedBox(height: 28),
               const FeedbackSection(),
+              const SizedBox(height: 28),
+              const LegalSection(),
             ]),
           ),
         ),
@@ -928,6 +932,9 @@ class AccountCard extends StatelessWidget {
         trailing: SectionAction('로그아웃', key: const Key('logout'), onTap: () => _logout(context)),
       ),
       LedgerRow('비밀번호', trailing: SectionAction('바꾸기', onTap: () => _password(context))),
+      LedgerRow('계정 삭제',
+          note: a.isTeacher ? '계정과 서버에 있는 내 정보를 모두 지워요' : '계정과 풀이 기록, 필기를 모두 지워요',
+          trailing: SectionAction('삭제', key: const Key('delete-account'), onTap: () => showDeleteAccount(context))),
       if (!a.isTeacher) ...[
         LedgerRow(
           '서버 저장',

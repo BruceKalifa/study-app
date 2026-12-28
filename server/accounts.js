@@ -4,13 +4,14 @@
  *
  *  인증:  Authorization: Bearer <token>   (로그인/가입 응답의 token)
  *
- *    POST   /api/auth/signup         { role: student|teacher, loginId, password, name, grades?, studentCode (학생: 추천코드 필수), teacherCode? (선생님만) }
+ *    POST   /api/auth/signup         { role: student|teacher, loginId, password, name, grades?, studentCode? (추천코드가 있을 때만), agreed? (동의한 약관의 판), teacherCode? (선생님만) }
  *    POST   /api/auth/signup-code    { code }          추천코드가 맞는지 → { cohort, label, grades } (가입 화면이 학년 칸을 좁히는 데 쓴다)
  *    POST   /api/auth/login          { loginId, password }
  *    POST   /api/auth/logout
  *    GET    /api/me
  *    POST   /api/me                  { name?, grade? }
  *    POST   /api/me/password         { current, next }
+ *    POST   /api/me/delete           { password }      계정과 그 사람의 자료를 모두 지운다 (되돌릴 수 없다)
  *    POST   /api/me/learning         { on, version }   (학생) "AI 학습에 활용" 선택 동의 켜기·끄기. 끄면 모아 둔 손글씨가 지워진다 (docs/learning-api.md)
  *
  *  학생:
@@ -49,6 +50,7 @@ const MAX_ATTEMPTS_PER_SYNC = 2000;
 const MAX_ATTEMPTS_KEPT = 30000; // 학생 한 명당 보관하는 풀이 수
 const MAX_LEARNER_BYTES = 64 * 1024;
 const SESSION_DAYS = 180;
+const GONE_DAYS = 90; // 지운 계정의 번호를 백업 정리용으로 남기는 날수
 const DAY_MS = 86400000;
 const TZ_OFFSET_MS = (Number(process.env.TZ_OFFSET_MIN) || 540) * 60000; // 날짜 계산: 한국 시간
 /** 가입 추천코드가 정하는 대상: 코드 하나는 한 부류의 학생만 가입시킨다 (고른 학년·과정이 그 안에 있어야 한다). */
@@ -65,6 +67,9 @@ const COHORTS = {
 };
 for (const [k, v] of Object.entries(COHORTS)) v.closed = CLOSED.has(k);
 const CLOSED_MSG = '지금은 고등학생·N수생 가입을 받지 않아요 (대학생·취준생·편입생만 가입할 수 있어요)';
+/** 추천코드 없이 가입할 때의 부류: 고른 첫 과정이 들어 있는, 지금 받고 있는 부류 */
+const OPEN_ORDER = ['hyu', 'job', 'transfer', 'univ', 'high', 'nsu'];
+const cohortOf = (grade) => OPEN_ORDER.find((k) => !COHORTS[k].closed && COHORTS[k].grades.includes(grade)) || null;
 const DEFAULT_COHORTS = ['univ', 'hyu', 'job', 'transfer']; // 처음 켤 때(또는 그 부류 코드가 하나도 없을 때) 코드를 만들어 두는 부류
 const MAX_CONSENT_LOG = 200; // 켜고 끈 이력
 const CODE_RE = /^[A-Z0-9][A-Z0-9-]{3,23}$/;
@@ -212,7 +217,7 @@ function createAccountsApi({ dataDir, log, seedFile }) {
   reindex();
 
   // ── 가입 추천코드 ──
-  // 학생은 추천코드가 있어야 가입한다. 코드는 accounts.json 에 저장하고, 처음 켤 때 대학생·한양대생·취준생·편입생 코드를 무작위로 만들어 둔다.
+  // 추천코드는 없어도 가입한다 (2026-12-29 Une). 적었으면 맞아야 하고, 그 부류 안에서만 고를 수 있다. 코드는 accounts.json 에 저장하고, 처음 켤 때 대학생·한양대생·취준생·편입생 코드를 무작위로 만들어 둔다.
   // 고정하고 싶으면 환경변수 STUDENT_SIGNUP_CODES="코드1:univ,코드2:hyu,코드3:job" (콤마로 여러 개, 코드:부류).
   if (!Array.isArray(accounts.data.signupCodes)) accounts.data.signupCodes = [];
   const codes = () => accounts.data.signupCodes;
@@ -281,6 +286,9 @@ function createAccountsApi({ dataDir, log, seedFile }) {
 
   // 요금제(billing.js)가 설정한다. 친구 초대 코드도 가입 추천코드로 쓸 수 있고(가입만으로는 소모되지 않는다), 가입하면 쿠폰을 준다.
   let hooks = { inviteFor: () => null, onStudentSignup: async () => {} };
+  // 계정을 지울 때 다른 저장소의 자료도 지운다. server.js 가 저장소마다 하나씩 넣는다: async (u) => …  (여러 번 불러도 괜찮아야 한다)
+  let erasers = [];
+  const leaving = new Set(); // 지우는 중인 계정. 그사이 온 요청이 자료를 다시 만들지 않게 막는다
   // 초대장 하나로 계정을 끝없이 만들어 쿠폰을 받지 못하게 한다
   if (!accounts.data.inviteSignups) accounts.data.inviteSignups = {}; // 초대장 → 가입한 수
   function needInviteRoom(id) {
@@ -363,15 +371,17 @@ function createAccountsApi({ dataDir, log, seedFile }) {
     if (!token) throw new HttpError(401, '로그인이 필요합니다');
     const sess = sessions()[sha256(token)];
     const u = sess && byId.get(sess.userId);
-    if (!u || sess.lastUsed < Date.now() - SESSION_DAYS * DAY_MS) throw new HttpError(401, '로그인이 만료되었습니다. 다시 로그인하세요.');
+    if (!u || leaving.has(u.id) || sess.lastUsed < Date.now() - SESSION_DAYS * DAY_MS) throw new HttpError(401, '로그인이 만료되었습니다. 다시 로그인하세요.');
     if (Date.now() - sess.lastUsed > 3600000) { sess.lastUsed = Date.now(); accounts.save().catch(() => {}); }
     return u;
   }
+  /** 아직 있는 계정인가 (본문을 읽는 사이 계정이 지워졌을 수 있다) */
+  const isHere = (id) => byId.has(id) && !leaving.has(id);
   function need(u, role) {
     if (u.role !== role) throw new HttpError(403, role === 'teacher' ? '선생님 계정만 쓸 수 있습니다' : '학생 계정만 쓸 수 있습니다');
   }
   function isLinked(studentId, teacherId) {
-    const st = byId.get(studentId);
+    const st = isHere(studentId) ? byId.get(studentId) : null;
     return !!st && st.role === 'student' && st.teachers.includes(teacherId);
   }
   function studentsOf(teacher) {
@@ -424,8 +434,12 @@ function createAccountsApi({ dataDir, log, seedFile }) {
     const password = needPassword(b.password);
     const name = needName(b.name);
     let grades = role === 'student' ? needGrades(b.grades, b.grade) : [];
-    // 학생은 추천코드가 있어야 하고, 고른 학년·과정이 그 코드의 부류 안에 있어야 한다
-    const sc = role === 'student' ? needSignupCode(b.studentCode, req) : null;
+    // 추천코드를 적었으면 맞아야 하고, 고른 학년·과정이 그 코드의 부류 안에 있어야 한다
+    const sc = role === 'student' && normCode(b.studentCode) ? needSignupCode(b.studentCode, req) : null;
+    if (role === 'student' && !sc) {
+      if (!grades.length) throw new HttpError(400, '학교나 과정을 골라 주세요');
+      if (!grades.every(cohortOf)) throw new HttpError(403, CLOSED_MSG);
+    }
     if (sc) {
       if (COHORTS[sc.cohort].closed) throw new HttpError(403, CLOSED_MSG);
       const allowed = COHORTS[sc.cohort].grades;
@@ -453,7 +467,9 @@ function createAccountsApi({ dataDir, log, seedFile }) {
       createdAt: Date.now(),
     };
     if (school) u.school = school;
-    if (role === 'student') { u.grade = grade; u.grades = grades; u.teachers = []; u.signupCode = sc.code; u.cohort = sc.cohort; sc.uses = (sc.uses || 0) + 1; }
+    if (Number.isInteger(b.agreed) && b.agreed > 0 && b.agreed < 10000) u.agreed = { version: b.agreed, at: u.createdAt };
+    if (role === 'student') { u.grade = grade; u.grades = grades; u.teachers = []; u.cohort = sc ? sc.cohort : cohortOf(grade); }
+    if (sc) { u.signupCode = sc.code; sc.uses = (sc.uses || 0) + 1; }
     if (role === 'student' && learning) noteConsent(u, true, learning);
     if (role === 'teacher') u.inviteCode = uniqueInvite();
     if (byLogin.has(loginId)) throw new HttpError(409, '이미 쓰고 있는 아이디입니다'); // scrypt 기다리는 사이 같은 아이디
@@ -530,6 +546,47 @@ function createAccountsApi({ dataDir, log, seedFile }) {
     return { ok: true };
   }
 
+  /**
+   * 계정 지우기: 다른 저장소의 자료 → 풀이 기록 → 계정과 로그인 순서로 지운다.
+   * 도중에 막히면 계정은 남아 있어서 다시 로그인해 이어서 지울 수 있다.
+   */
+  async function deleteMe(req, u) {
+    const b = await readJson(req, 16 * 1024);
+    checkLoginRate(u.loginId);
+    const hash = await scrypt(typeof b.password === 'string' ? b.password : '', u.salt);
+    if (!crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(u.passHash, 'hex'))) {
+      markLoginFail(u.loginId);
+      throw new HttpError(403, '비밀번호가 맞지 않아요', 'wrong_password');
+    }
+    if (leaving.has(u.id) || !byId.has(u.id)) throw new HttpError(409, '이미 지우고 있어요');
+    leaving.add(u.id);
+    try {
+      for (const erase of erasers) await erase(u);
+      delete study.data.students[u.id];
+      if (!await study.save()) throw new Error('study.json 을 저장하지 못했습니다');
+      for (const st of users()) {
+        if (!Array.isArray(st.teachers) || !st.teachers.includes(u.id)) continue;
+        st.teachers = st.teachers.filter((t) => t !== u.id);
+        if (st.joinedAt) delete st.joinedAt[u.id];
+      }
+      for (const [k, v] of Object.entries(sessions())) if (v.userId === u.id) delete sessions()[k];
+      accounts.data.users = users().filter((x) => x.id !== u.id);
+      // 백업에서도 지울 수 있게 번호와 때만 남긴다 (이름·아이디는 남기지 않는다)
+      const cutoff = Date.now() - GONE_DAYS * DAY_MS;
+      accounts.data.gone = [...(accounts.data.gone || []).filter((x) => x.at > cutoff), { id: u.id, at: Date.now() }];
+      reindex();
+      if (!await accounts.save()) throw new Error('accounts.json 을 저장하지 못했습니다');
+      loginFails.delete(u.loginId);
+    } catch (e) {
+      if (e instanceof HttpError) throw e;
+      log(`계정 지우기 (${u.id}): ${(e && e.stack) || e}`);
+      throw new HttpError(503, '아직 다 지우지 못했어요. 잠시 뒤에 다시 해 주세요', 'delete_failed');
+    } finally {
+      leaving.delete(u.id);
+    }
+    return { ok: true };
+  }
+
   // ── 학생 ──
   async function joinTeacher(req, u) {
     need(u, 'student');
@@ -570,6 +627,7 @@ function createAccountsApi({ dataDir, log, seedFile }) {
   async function sync(req, u) {
     need(u, 'student');
     const b = await readJson(req, MAX_BODY_BYTES);
+    if (!isHere(u.id)) throw new HttpError(401, '지운 계정이에요');
     const r = recordOf(u.id);
     const resetBefore = r.reset || 0;
     const merge = openSync(r, b);
@@ -824,6 +882,7 @@ function createAccountsApi({ dataDir, log, seedFile }) {
       if (parts.length === 1 && m === 'GET') return ok(meView(u));
       if (parts.length === 1 && m === 'POST') return ok(await updateMe(req, u));
       if (parts.length === 2 && b === 'password' && m === 'POST') return ok(await changePassword(req, u));
+      if (parts.length === 2 && b === 'delete' && m === 'POST') return ok(await deleteMe(req, u));
       if (parts.length === 2 && b === 'learning' && m === 'POST') return ok(await setLearning(req, u));
     }
     if (a === 'student') {
@@ -864,8 +923,10 @@ function createAccountsApi({ dataDir, log, seedFile }) {
     brief,
     setCounts: (fn) => { countsFor = fn; },
     setBillingHooks: (h) => { hooks = h; },
+    addEraser: (fn) => { erasers.push(fn); },
+    isHere,
     setForgetLearning: (fn) => { forgetLearning = fn; },
-    learningOf: (id) => learningOf(byId.get(id), study.data.students[id]),
+    learningOf: (id) => learningOf(isHere(id) ? byId.get(id) : null, study.data.students[id]),
     /** 선생님으로 로그인한 요청이면 그 id, 아니면 null */
     teacherOf: (req) => { try { const u = auth(req); return u.role === 'teacher' ? u.id : null; } catch (_) { return null; } },
     allStudents: () => users().filter((u) => u.role === 'student'),

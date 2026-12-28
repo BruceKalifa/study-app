@@ -20,6 +20,8 @@ const CODE_RE = /^[A-Z0-9]{8}$/;
 const LIVE = ['active', 'grace', 'canceled'];
 /** 자동 갱신이 스토어에서 확인되지 않을 때(처리 지연·스토어 장애) 닫지 않고 기다리는 시간 */
 const RENEW_WAIT_MS = 3 * DAY_MS;
+/** 지운 계정이 쿠폰을 쓴 휴대폰 번호의 값을 남겨 두는 기간 (개인정보처리방침에 적은 1년) */
+const LEFT_MS = 365 * DAY_MS;
 
 const emptyData = () => ({
   version: 1, config: defaults(), configUpdatedAt: 0, knownProducts: {}, seq: 0,
@@ -294,6 +296,38 @@ function createCore({ data, accounts, subjects, secret, now, phoneAvailable, sto
     row.endsAt = addMonths(t, row.months);
     record('coupon_used', { uid: u.id, couponId: row.id, months: row.months, endsAt: row.endsAt });
     settleCredits(u.id);
+  }
+
+  // ───────────────────────── 지운 계정 ─────────────────────────
+  /** 계정을 지웠다. 쿠폰이나 무료 이용을 쓴 휴대폰 번호의 값(되돌릴 수 없는 해시)만 다시 받지 못하게 LEFT_MS 동안 남긴다 */
+  function forget(uid) {
+    for (const inv of by.sent.of(uid)) {
+      if (inv.usedBy || inv.canceledAt) continue;
+      inv.canceledAt = now();
+      const ticket = by.ticketId.one(inv.ticketId);
+      ticket.status = 'void';
+      ticket.why = 'left';
+      record('invite_canceled', { uid, inviteId: inv.id, ticketId: inv.ticketId, ticket: 'void' });
+    }
+    if (!purchasesOf(uid).length) for (const [tag, id] of Object.entries(data.tags)) if (id === uid) delete data.tags[tag];
+    const coupon = data.coupons[uid];
+    if (phonesOf(uid).length && ((coupon && coupon.startedAt) || by.pass.of(uid).length)) (data.left ||= {})[uid] = now();
+    else dropPerson(uid);
+  }
+  function dropPerson(uid) {
+    for (const h of phonesOf(uid)) {
+      const rest = (data.phones[h] || []).filter((id) => id !== uid);
+      if (rest.length) data.phones[h] = rest; else delete data.phones[h];
+    }
+    delete data.userPhones[uid];
+    delete data.coupons[uid];
+    if (data.left) delete data.left[uid];
+  }
+  /** 남겨 둘 기간이 지난 것을 지운다. 지운 것이 있으면 true */
+  function dropLeft() {
+    const old = Object.entries(data.left || {}).filter(([, at]) => now() - at > LEFT_MS);
+    for (const [uid] of old) dropPerson(uid);
+    return old.length > 0;
   }
 
   // ───────────────────────── 초대권 ─────────────────────────
@@ -877,7 +911,7 @@ function createCore({ data, accounts, subjects, secret, now, phoneAvailable, sto
     issueTag, keyOf, purchaseOf, googleKind, accessOf, covers, entitlement, plansView, applySnapshot, markRefunded, findPayment, chooseSubject,
     semesterPeriods, subscriptionEnd, settleCredits, settleAllCredits, issueCoupon, issueCoupons, useCoupon, addPhone,
     invitesView, createInvite, cancelInvite, inviteInfo, inviteFor, redeem,
-    canExtend, finishExtension, wantsAck, setConfig, configView: () => ({ config: cfg(), updatedAt: data.configUpdatedAt }),
+    forget, dropLeft, canExtend, finishExtension, wantsAck, setConfig, configView: () => ({ config: cfg(), updatedAt: data.configUpdatedAt }),
   };
 }
 
